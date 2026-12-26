@@ -1,0 +1,109 @@
+"use client";
+
+import { createContext, useContext, useEffect, useMemo, useState } from "react";
+import { quote, type Quote } from "@/lib/delivery";
+import type { DeliverySettings, DistanceBand, PaymentMethod, Store } from "@/lib/types";
+
+export interface CartLine {
+  key: string;
+  name: string;
+  detail?: string;
+  qty: number;
+  unitCents: number;
+}
+
+export interface PlacedOrder {
+  code: string;
+  method: PaymentMethod;
+  totalCents: number;
+  address: string | null;
+  etaMin: number;
+  placedAt: string;
+}
+
+interface CartState {
+  store: Store;
+  bands: DistanceBand[];
+  settings: DeliverySettings;
+  lines: CartLine[];
+  add: (l: Omit<CartLine, "key">) => void;
+  setQty: (key: string, qty: number) => void;
+  clear: () => void;
+  mode: "delivery" | "retirada";
+  setMode: (m: "delivery" | "retirada") => void;
+  address: { text: string; km: number } | null;
+  setAddress: (a: { text: string; km: number } | null) => void;
+  subtotalCents: number;
+  delivery: Quote | null;
+  totalCents: number;
+  count: number;
+  placed: PlacedOrder | null;
+  place: (o: PlacedOrder, clearLines?: boolean) => void;
+}
+
+const Ctx = createContext<CartState | null>(null);
+
+function load<T>(key: string, fallback: T): T {
+  try {
+    const raw = sessionStorage.getItem(key);
+    return raw ? (JSON.parse(raw) as T) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+function save(key: string, v: unknown) {
+  try {
+    sessionStorage.setItem(key, JSON.stringify(v));
+  } catch {
+    /* sessão sem armazenamento: o carrinho vive só na memória */
+  }
+}
+
+export function CartProvider({ store, bands, settings, children }: { store: Store; bands: DistanceBand[]; settings: DeliverySettings; children: React.ReactNode }) {
+  const k = `fornum:${store.slug}`;
+  const [lines, setLines] = useState<CartLine[]>([]);
+  const [mode, setMode] = useState<"delivery" | "retirada">("delivery");
+  const [address, setAddress] = useState<{ text: string; km: number } | null>({ text: "Rua Exemplo, 1200, Canudos", km: 6.4 });
+  const [placed, setPlaced] = useState<PlacedOrder | null>(null);
+  const [ready, setReady] = useState(false);
+
+  useEffect(() => {
+    const s = load(k, null as null | { lines: CartLine[]; mode: "delivery" | "retirada"; address: { text: string; km: number } | null; placed: PlacedOrder | null });
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- restaura a sacola salva na sessão depois da hidratação
+    if (s) { setLines(s.lines); setMode(s.mode); setAddress(s.address); setPlaced(s.placed); }
+    setReady(true);
+  }, [k]);
+  useEffect(() => {
+    if (ready) save(k, { lines, mode, address, placed });
+  }, [k, ready, lines, mode, address, placed]);
+
+  const value = useMemo<CartState>(() => {
+    const subtotalCents = lines.reduce((t, l) => t + l.qty * l.unitCents, 0);
+    const delivery = mode === "delivery" && address ? quote(bands, settings, address.km, subtotalCents) : null;
+    const fee = delivery && delivery.ok ? delivery.feeCents : 0;
+    return {
+      store, bands, settings, lines, mode, setMode, address, setAddress, placed,
+      add: (l) =>
+        setLines((ls) => {
+          const key = `${l.name}|${l.detail ?? ""}|${l.unitCents}`;
+          const found = ls.find((x) => x.key === key);
+          return found ? ls.map((x) => (x.key === key ? { ...x, qty: x.qty + l.qty } : x)) : [...ls, { ...l, key }];
+        }),
+      setQty: (key, qty) => setLines((ls) => (qty <= 0 ? ls.filter((x) => x.key !== key) : ls.map((x) => (x.key === key ? { ...x, qty } : x)))),
+      clear: () => setLines([]),
+      subtotalCents,
+      delivery,
+      totalCents: subtotalCents + fee,
+      count: lines.reduce((t, l) => t + l.qty, 0),
+      place: (o, clearLines = true) => { setPlaced(o); if (clearLines) setLines([]); },
+    };
+  }, [store, bands, settings, lines, mode, address, placed]);
+
+  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+}
+
+export function useCart() {
+  const c = useContext(Ctx);
+  if (!c) throw new Error("useCart fora do CartProvider");
+  return c;
+}

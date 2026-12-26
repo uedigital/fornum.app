@@ -1,0 +1,204 @@
+// Tipos do domínio. Seguem o modelo de dados do blueprint (doc "Fornum.App"):
+// cada registro tem tenant_id, dinheiro em centavos (inteiro) e o pedido guarda
+// preço, taxa, repasse e km do momento da venda.
+// Quando o Supabase entrar, as tabelas usam estes mesmos campos.
+
+export type Cents = number;
+
+export interface Store {
+  id: string;
+  tenantId: string;
+  slug: string;
+  name: string;
+  city: string;
+  tagline: string;
+  address: string;
+  whatsapp: string;
+  /** Cor da pizzaria no cardápio do cliente (tweak por loja). */
+  accent: string;
+  isOpen: boolean;
+}
+
+/** Tabela distance_bands: uma faixa por km de rota da loja até o cliente. */
+export interface DistanceBand {
+  id: string;
+  upToKm: number;
+  etaMin: number;
+  customerFeeCents: Cents;
+  courierPayoutCents: Cents;
+}
+
+export interface DeliverySettings {
+  maxRadiusKm: number;
+  minOrderCents: Cents;
+  /** null = entrega grátis desligada */
+  freeAboveCents: Cents | null;
+}
+
+export interface Category {
+  id: string;
+  name: string;
+  short: string;
+  position: number;
+}
+
+export interface Product {
+  id: string;
+  categoryId: string;
+  name: string;
+  description: string;
+  priceCents: Cents;
+  promoPriceCents: Cents | null;
+  available: boolean;
+  isPizza: boolean;
+}
+
+export interface ComplementGroup {
+  id: string;
+  name: string;
+  options: { id: string; name: string; priceCents: Cents }[];
+}
+
+export type OrderStatus =
+  | "analise"
+  | "preparo"
+  | "pronto"
+  | "entrega"
+  | "finalizado"
+  | "cancelado";
+
+export type OrderType = "delivery" | "retirada";
+
+export type PaymentMethod = "pix" | "credito" | "debito" | "maquininha" | "dinheiro";
+
+export interface Payment {
+  method: PaymentMethod;
+  /** online = Mercado Pago; na_entrega = maquininha ou dinheiro */
+  channel: "online" | "na_entrega";
+  status: "aprovado" | "pendente" | "recusado" | "na_entrega";
+  /** só maquininha */
+  cardOnDelivery?: "credito" | "debito";
+  /** só dinheiro */
+  changeForCents?: Cents;
+}
+
+export interface OrderItem {
+  qty: number;
+  name: string;
+  unitCents: Cents;
+  note?: string;
+}
+
+export interface Order {
+  id: string;
+  code: string;
+  status: OrderStatus;
+  type: OrderType;
+  customerId: string;
+  customerName: string;
+  items: OrderItem[];
+  /** cópia do momento da venda */
+  distanceKm: number | null;
+  deliveryFeeCents: Cents;
+  courierPayoutCents: Cents;
+  courierId: string | null;
+  totalCents: Cents;
+  payment: Payment;
+  /** minutos do turno (0 = abertura) */
+  createdAt: number;
+  /** minutos previstos até entregar ou ficar pronto */
+  promisedMin: number;
+  scheduledFor?: string;
+  customerNotified?: boolean;
+}
+
+export type CustomerSegment = "recorrente" | "primeiro" | "sumido" | "novo_contato";
+
+export interface Customer {
+  id: string;
+  name: string;
+  /** mascarado na tela; telefone do WhatsApp é a chave do cliente */
+  phone: string;
+  orders: number;
+  lastOrder: string | null;
+  avgTicketCents: Cents;
+  totalCents: Cents;
+  segment: CustomerSegment;
+  since?: string;
+}
+
+export type ContactKind = "cliente" | "novo_contato" | "fornecedor";
+
+export interface WaMessage {
+  from: "in" | "out" | "auto";
+  text: string;
+  time: string;
+}
+
+/** Tabela wa_threads */
+export interface WaThread {
+  id: string;
+  customerId: string | null;
+  name: string;
+  kind: ContactKind;
+  kindLabel: string;
+  info: string;
+  orderCode: string | null;
+  unread: number;
+  messages: WaMessage[];
+}
+
+export interface Courier {
+  id: string;
+  name: string;
+  /** sobrescreve a regra da loja quando preenchido */
+  dailyCents?: Cents;
+  minimumCents?: Cents;
+}
+
+/** Tabela courier_pay_rules */
+export interface CourierPayRule {
+  dailyCents: Cents;
+  minimumCents: Cents;
+}
+
+export interface ShiftCourier {
+  courierId: string;
+  deliveries: { orderCode: string; payoutCents: Cents }[];
+  cashReceivedCents: Cents;
+  settled: boolean;
+}
+
+export interface Shift {
+  id: string;
+  label: string;
+  openedAt: string;
+  couriers: ShiftCourier[];
+}
+
+/** Tabela expense_categories */
+export interface ExpenseCategory {
+  id: string;
+  name: string;
+}
+
+/** Tabela purchase_invoices */
+export interface PurchaseInvoice {
+  id: string;
+  date: string;
+  supplier: string;
+  categoryId: string;
+  totalCents: Cents;
+  source: "xml" | "foto";
+}
+
+export interface MonthResult {
+  month: string;
+  label: string;
+  salesCents: Cents;
+  mpFeesCents: Cents;
+  purchasesCents: Cents;
+  fixedCostsCents: Cents;
+  couriersCents: Cents;
+  purchasesByCategory: Record<string, Cents>;
+}

@@ -1,0 +1,75 @@
+import Link from "next/link";
+import { FornumSymbol, Wordmark } from "@/components/brand";
+import "./home.css";
+
+const store = [
+  { href: "/loja/pedidos", title: "Pedidos", text: "Kanban do turno com o WhatsApp da loja ao lado. Ligue “Simular turno” para ver pedidos chegando." },
+  { href: "/loja/entrega", title: "Entrega", text: "Faixas de 1 km com taxa do cliente, repasse do motoboy e saldo da loja. Teste um endereço." },
+  { href: "/loja/motoboys", title: "Motoboys", text: "Fechamento do turno: diária, repasses, mínimo garantido e acerto do dinheiro." },
+  { href: "/loja/cardapio", title: "Cardápio", text: "Categorias, produtos, preço promocional, meia a meia e complementos." },
+  { href: "/loja/clientes", title: "Clientes", text: "Quem pede, quanto e quando, com os sumidos e os novos contatos." },
+  { href: "/loja/financeiro", title: "Financeiro", text: "Notas fiscais por categoria e o resultado do mês." },
+];
+
+const customer = [
+  { href: "/c/hugos-pizza", title: "Cardápio", text: "Escolha, meia a meia, endereço com taxa pela rota e sacola." },
+  { href: "/c/hugos-pizza/pagamento", title: "Pagamento", text: "Pix, crédito e débito pelo Mercado Pago, ou maquininha e dinheiro na entrega." },
+  { href: "/c/hugos-pizza/pix", title: "Pix", text: "QR code e copia e cola com prazo de 15 minutos." },
+  { href: "/c/hugos-pizza/pedido/F-5012", title: "Pedido confirmado", text: "Acompanhamento do pedido depois de pago." },
+];
+
+const states = [
+  { href: "/loja/pedidos?estado=vazio", label: "Pedidos sem nenhum pedido" },
+  { href: "/loja/pedidos?estado=erro", label: "WhatsApp da loja desconectado" },
+  { href: "/loja/motoboys?estado=vazio", label: "Turno sem motoboys" },
+  { href: "/loja/clientes?estado=vazio", label: "Loja sem clientes" },
+  { href: "/c/hugos-pizza?estado=fechada", label: "Cardápio com a loja fechada" },
+  { href: "/c/hugos-pizza/pagamento?estado=erro", label: "Mercado Pago fora do ar" },
+  { href: "/c/hugos-pizza/pagamento?estado=recusado", label: "Cartão recusado" },
+  { href: "/c/hugos-pizza/pix?estado=vencido", label: "Pix vencido" },
+];
+
+export default function Home() {
+  return (
+    <main className="home">
+      <header className="home-head">
+        <span className="brand">
+          <FornumSymbol size={44} />
+          <Wordmark size={34} />
+        </span>
+        <p>Protótipo navegável do Fornum com os dados de exemplo da Hugo’s Pizza. Nada aqui é salvo nem cobra de verdade.</p>
+      </header>
+
+      <section aria-labelledby="h-loja">
+        <h2 id="h-loja">Telas da loja <span>no computador</span></h2>
+        <ul className="home-grid">
+          {store.map((s) => (
+            <li key={s.href}>
+              <Link href={s.href}><strong>{s.title}</strong><span>{s.text}</span></Link>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <section aria-labelledby="h-cli">
+        <h2 id="h-cli">Telas do cliente <span>no celular</span></h2>
+        <ul className="home-grid">
+          {customer.map((s) => (
+            <li key={s.href}>
+              <Link href={s.href}><strong>{s.title}</strong><span>{s.text}</span></Link>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <section aria-labelledby="h-est">
+        <h2 id="h-est">Estados de erro e vazio</h2>
+        <ul className="home-states">
+          {states.map((s) => (
+            <li key={s.href}><Link href={s.href}>{s.label}</Link></li>
+          ))}
+        </ul>
+      </section>
+    </main>
+  );
+}
