@@ -34,8 +34,8 @@ export const store: Store = {
   isOpen: true,
 };
 
-// Tabela da Hugo’s, passada pelo Rodrigo em 27/12. A faixa de 3 a 4 km não veio na lista: ficou igual à de 2 a 3 km até confirmar.
-const fee = [0, 1, 3, 3, 7, 8, 10, 15];
+// Tabela da Hugo’s, passada pelo Rodrigo em 27/12. Até 5 km a loja cobre parte da entrega (o custo está no preço da pizza).
+const fee = [0, 1, 3, 5, 7, 8, 10, 15];
 const payout = [7, 7, 8, 8, 8, 8, 10, 15];
 const eta = [25, 30, 35, 40, 45, 50, 60, 70];
 
@@ -212,7 +212,7 @@ export const marketplaceOrders: Order[] = [
   {
     id: "if7731", code: "iFood 7731", channel: "ifood", status: "entrega", type: "delivery", customerId: "if-cliente", customerName: "Leandro",
     address: "Rua das Acácias, 512, Operário", items: [it(1, "Pizza clássica Calabresa moída picante", 45), it(1, "Guaraná 2 litros", 14)],
-    distanceKm: 3.7, deliveryFeeCents: 300, courierPayoutCents: 800, courierId: "felipe", totalCents: 6200,
+    distanceKm: 3.7, deliveryFeeCents: 500, courierPayoutCents: 800, courierId: "felipe", totalCents: 6400,
     payment: { method: "credito", channel: "online", status: "aprovado" }, createdAt: 66, promisedMin: 40,
   },
 ];
