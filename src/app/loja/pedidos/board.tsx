@@ -242,7 +242,7 @@ function makeOrder(s: State, products: Product[], bands: DistanceBand[], setting
   if (Math.random() < 0.5) items.push({ qty: 1, ...pick(rnd(drinks)) });
   const subtotal = items.reduce((t, i) => t + i.qty * i.unitCents, 0);
   const isDelivery = Math.random() < 0.75;
-  const dist = Math.round((0.6 + Math.random() * 9.2) * 10) / 10;
+  const dist = Math.round((0.6 + Math.random() * 7.2) * 10) / 10;
   const q = isDelivery ? quote(bands, settings, dist, subtotal) : null;
   const okQ = q && q.ok ? q : null;
   const methods = ["pix", "pix", "pix", "credito", "maquininha", "dinheiro"] as const;

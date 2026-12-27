@@ -34,10 +34,10 @@ export const store: Store = {
   isOpen: true,
 };
 
-const fee = [0, 0, 0, 0, 0, 5, 9, 15, 15, 15];
-// proposta para a Hugo’s (27/12): parte de R$ 6 e chega a R$ 12, com R$ 8 (o valor fixo de hoje) na faixa de 5 a 6 km
-const payout = [6, 6, 7, 7, 8, 8, 9, 10, 11, 12];
-const eta = [25, 30, 35, 40, 50, 50, 60, 90, 90, 100];
+// Tabela da Hugo’s, passada pelo Rodrigo em 27/12. A faixa de 3 a 4 km não veio na lista: ficou igual à de 2 a 3 km até confirmar.
+const fee = [0, 1, 3, 3, 7, 8, 10, 15];
+const payout = [7, 7, 8, 8, 8, 8, 10, 15];
+const eta = [25, 30, 35, 40, 45, 50, 60, 70];
 
 export const distanceBands: DistanceBand[] = fee.map((f, i) => ({
   id: `b${i + 1}`,
@@ -48,7 +48,7 @@ export const distanceBands: DistanceBand[] = fee.map((f, i) => ({
 }));
 
 export const deliverySettings: DeliverySettings = {
-  maxRadiusKm: 10,
+  maxRadiusKm: 8,
   minOrderCents: 3000,
   freeAboveCents: null,
 };
@@ -140,8 +140,8 @@ export const currentShift: Shift = {
   couriers: [
     { courierId: "felipe", deliveries: del(["F-4990", "F-4991", "F-4993", "F-4995", "F-4997", "F-4999", "F-5002", "F-5004", "F-4988"], 7), cashReceivedCents: 18600, settled: true },
     { courierId: "patrick", deliveries: [...del(["F-4992", "F-4987"], 10), ...del(["F-4994", "F-4998", "F-5001", "F-5005"], 8)], cashReceivedCents: 0, settled: false },
-    { courierId: "rodrigo", deliveries: del(["F-4996", "F-5000", "F-5003"], 6), cashReceivedCents: 4500, settled: false },
-    { courierId: "thalisson", deliveries: [...del(["F-5006"], 5), ...del(["F-4989"], 6)], cashReceivedCents: 0, settled: false },
+    { courierId: "rodrigo", deliveries: del(["F-4996", "F-5000", "F-5003"], 7), cashReceivedCents: 4500, settled: false },
+    { courierId: "thalisson", deliveries: [...del(["F-5006"], 7), ...del(["F-4989"], 8)], cashReceivedCents: 0, settled: false },
   ],
 };
 
@@ -149,13 +149,13 @@ export const customers: Customer[] = [
   { id: "juliana", name: "Juliana Rocha", phone: "(51) 98120-1203", orders: 12, lastOrder: "26/12", avgTicketCents: 8600, totalCents: 103200, segment: "recorrente", since: "março", addresses: [{ text: "Rua Exemplo, 1200, Canudos", km: 6.4, source: "cardapio" }], registered: true },
   { id: "marcos", name: "Marcos Silveira", phone: "(51) 98330-3318", orders: 3, lastOrder: "26/12", avgTicketCents: 5900, totalCents: 17700, segment: "recorrente", addresses: [], registered: true },
   { id: "paula", name: "Paula Nunes", phone: "(51) 98550-5547", orders: 0, lastOrder: null, avgTicketCents: 0, totalCents: 0, segment: "novo_contato", addresses: [], registered: false },
-  { id: "ana", name: "Ana Paula Lima", phone: "(51) 98260-2690", orders: 4, lastOrder: "26/12", avgTicketCents: 9200, totalCents: 36800, segment: "recorrente", addresses: [{ text: "Rua dos Andradas, 880, Rondônia", km: 9.2, source: "cardapio" }], registered: true },
+  { id: "ana", name: "Ana Paula Lima", phone: "(51) 98260-2690", orders: 4, lastOrder: "26/12", avgTicketCents: 9200, totalCents: 36800, segment: "recorrente", addresses: [{ text: "Rua dos Andradas, 880, Rondônia", km: 7.6, source: "cardapio" }], registered: true },
   { id: "ricardo", name: "Ricardo Mello", phone: "(51) 98880-8841", orders: 6, lastOrder: "12/09", avgTicketCents: 7400, totalCents: 44400, segment: "sumido", addresses: [{ text: "Rua Lima e Silva, 77, Pátria Nova", km: 3.4, source: "cardapio" }], registered: true },
   { id: "fernanda", name: "Fernanda Costa", phone: "(51) 98740-7432", orders: 1, lastOrder: "29/11", avgTicketCents: 4500, totalCents: 4500, segment: "primeiro", addresses: [], registered: true },
   { id: "rafael", name: "Rafael Antunes", phone: "(51) 98600-6015", orders: 2, lastOrder: "26/12", avgTicketCents: 11800, totalCents: 21000, segment: "recorrente", addresses: [{ text: "Rua Bento Gonçalves, 145, Centro", km: 1.8, source: "cardapio" }], registered: true },
   { id: "lucas", name: "Lucas Prado", phone: "(51) 98440-4470", orders: 1, lastOrder: "26/12", avgTicketCents: 4500, totalCents: 4500, segment: "primeiro", addresses: [], registered: true },
   { id: "carla", name: "Carla Wendt", phone: "(51) 98090-0938", orders: 7, lastOrder: "26/12", avgTicketCents: 8100, totalCents: 56700, segment: "recorrente", addresses: [{ text: "Avenida Victor Hugo Kunz, 2300, Liberdade", km: 5.1, source: "cardapio" }], registered: true },
-  { id: "bruno", name: "Bruno Kehl", phone: "(51) 98220-2264", orders: 5, lastOrder: "26/12", avgTicketCents: 9900, totalCents: 49500, segment: "recorrente", addresses: [{ text: "Rua Guia Lopes, 4100, Rincão", km: 8.6, source: "cardapio" }], registered: true },
+  { id: "bruno", name: "Bruno Kehl", phone: "(51) 98220-2264", orders: 5, lastOrder: "26/12", avgTicketCents: 9900, totalCents: 49500, segment: "recorrente", addresses: [{ text: "Rua Guia Lopes, 4100, Rincão", km: 7.4, source: "cardapio" }], registered: true },
 ];
 
 const it = (qty: number, name: string, unit: number) => ({ qty, name, unitCents: unit * 100 });
@@ -172,18 +172,18 @@ export const orders: Order[] = [
   },
   {
     id: "o5012", code: "F-5012", status: "preparo", type: "delivery", customerId: "juliana", customerName: "Juliana", address: "Rua Exemplo, 1200, Canudos",
-    items: [it(2, "Pizza clássica Marguerita", 45), it(1, "Coca-Cola 600ml", 7)], distanceKm: 6.4, deliveryFeeCents: 900, courierPayoutCents: 800, courierId: null,
-    totalCents: 10600, payment: { method: "pix", channel: "online", status: "aprovado" }, createdAt: 68, promisedMin: 60,
+    items: [it(2, "Pizza clássica Marguerita", 45), it(1, "Coca-Cola 600ml", 7)], distanceKm: 6.4, deliveryFeeCents: 1000, courierPayoutCents: 1000, courierId: null,
+    totalCents: 10700, payment: { method: "pix", channel: "online", status: "aprovado" }, createdAt: 68, promisedMin: 60,
   },
   {
     id: "o5009", code: "F-5009", status: "preparo", type: "delivery", customerId: "ana", customerName: "Ana Paula", address: "Rua dos Andradas, 880, Rondônia",
-    items: [it(1, "Combo Duo Clássico", 92)], distanceKm: 9.2, deliveryFeeCents: 1500, courierPayoutCents: 1200, courierId: null,
+    items: [it(1, "Combo Duo Clássico", 92)], distanceKm: 7.6, deliveryFeeCents: 1500, courierPayoutCents: 1500, courierId: null,
     totalCents: 10700, payment: { method: "credito", channel: "online", status: "aprovado" }, createdAt: 46, promisedMin: 20,
   },
   {
     id: "o5011", code: "F-5011", status: "preparo", type: "delivery", customerId: "rafael", customerName: "Rafael", address: "Rua Bento Gonçalves, 145, Centro",
-    items: [it(2, "Pizza gourmet 4 Queijos", 59)], distanceKm: 1.8, deliveryFeeCents: 0, courierPayoutCents: 500, courierId: null,
-    totalCents: 11800, payment: { method: "maquininha", channel: "na_entrega", status: "na_entrega", cardOnDelivery: "credito" }, createdAt: 65, promisedMin: 30,
+    items: [it(2, "Pizza gourmet 4 Queijos", 59)], distanceKm: 1.8, deliveryFeeCents: 100, courierPayoutCents: 700, courierId: null,
+    totalCents: 11900, payment: { method: "maquininha", channel: "na_entrega", status: "na_entrega", cardOnDelivery: "credito" }, createdAt: 65, promisedMin: 30,
   },
   {
     id: "o5010", code: "F-5010", status: "pronto", type: "retirada", customerId: "lucas", customerName: "Lucas", address: null,
@@ -192,12 +192,12 @@ export const orders: Order[] = [
   },
   {
     id: "o5008", code: "F-5008", status: "entrega", type: "delivery", customerId: "carla", customerName: "Carla", address: "Avenida Victor Hugo Kunz, 2300, Liberdade",
-    items: [it(1, "Pizza clássica Capricciosa", 45), it(1, "Guaraná 2 litros", 14)], distanceKm: 5.1, deliveryFeeCents: 500, courierPayoutCents: 700, courierId: "felipe",
-    totalCents: 6400, payment: { method: "dinheiro", channel: "na_entrega", status: "na_entrega", changeForCents: 10000 }, createdAt: 60, promisedMin: 50,
+    items: [it(1, "Pizza clássica Capricciosa", 45), it(1, "Guaraná 2 litros", 14)], distanceKm: 5.1, deliveryFeeCents: 800, courierPayoutCents: 800, courierId: "felipe",
+    totalCents: 6700, payment: { method: "dinheiro", channel: "na_entrega", status: "na_entrega", changeForCents: 10000 }, createdAt: 60, promisedMin: 50,
   },
   {
     id: "o5007", code: "F-5007", status: "entrega", type: "delivery", customerId: "bruno", customerName: "Bruno", address: "Rua Guia Lopes, 4100, Rincão",
-    items: [it(1, "Pizza gourmet Parma e rúcula", 64), it(1, "Pizza clássica Marguerita", 45)], distanceKm: 8.6, deliveryFeeCents: 1500, courierPayoutCents: 1000, courierId: "patrick",
+    items: [it(1, "Pizza gourmet Parma e rúcula", 64), it(1, "Pizza clássica Marguerita", 45)], distanceKm: 7.4, deliveryFeeCents: 1500, courierPayoutCents: 1500, courierId: "patrick",
     totalCents: 12400, payment: { method: "credito", channel: "online", status: "aprovado" }, createdAt: 53, promisedMin: 90,
   },
 ];
@@ -212,7 +212,7 @@ export const marketplaceOrders: Order[] = [
   {
     id: "if7731", code: "iFood 7731", channel: "ifood", status: "entrega", type: "delivery", customerId: "if-cliente", customerName: "Leandro",
     address: "Rua das Acácias, 512, Operário", items: [it(1, "Pizza clássica Calabresa moída picante", 45), it(1, "Guaraná 2 litros", 14)],
-    distanceKm: 3.7, deliveryFeeCents: 0, courierPayoutCents: 700, courierId: "felipe", totalCents: 5900,
+    distanceKm: 3.7, deliveryFeeCents: 300, courierPayoutCents: 800, courierId: "felipe", totalCents: 6200,
     payment: { method: "credito", channel: "online", status: "aprovado" }, createdAt: 66, promisedMin: 40,
   },
 ];

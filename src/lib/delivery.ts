@@ -41,5 +41,5 @@ export function mockRouteDistance(address: string): number {
   if (a.startsWith("rua exemplo, 1200")) return 6.4;
   let h = 0;
   for (const ch of a) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
-  return Math.round(((h % 104) / 10 + 0.6) * 10) / 10; // 0,6 a 10,9 km
+  return Math.round(((h % 84) / 10 + 0.6) * 10) / 10; // 0,6 a 8,9 km
 }

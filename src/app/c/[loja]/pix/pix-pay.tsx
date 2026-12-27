@@ -19,7 +19,7 @@ export function PixPay() {
   const [copied, setCopied] = useState(false);
   const [round, setRound] = useState(0);
   const slug = cart.store.slug;
-  const o = cart.placed ?? (expiredDemo ? { code: "F-5012", method: "pix" as const, totalCents: 10600, address: null, etaMin: 60, placedAt: "19:41" } : null);
+  const o = cart.placed ?? (expiredDemo ? { code: "F-5012", method: "pix" as const, totalCents: 10700, address: null, etaMin: 60, placedAt: "19:41" } : null);
   const code = useMemo(
     () => `00020126580014br.gov.bcb.pix0136exemplo-fornum-${o?.code ?? "pedido"}-${round}5204000053039865406${((o?.totalCents ?? 0) / 100).toFixed(2)}5802BR`,
     [o?.code, o?.totalCents, round],
