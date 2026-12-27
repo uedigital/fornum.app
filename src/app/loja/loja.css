@@ -223,3 +223,17 @@
 .web-slot { flex: 1; display: flex; flex-direction: column; gap: var(--s-md); padding: var(--s-md); background: var(--paper); }
 .web-slot-frame { flex: 1; min-height: 320px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--s-sm); padding: var(--s-lg); border: 1px dashed var(--rule-strong); border-radius: var(--r-card); background: var(--surface); text-align: center; }
 .web-slot-frame p { max-width: 44ch; font-size: var(--t-sm); color: var(--ink-2); }
+
+/* notas fiscais com itens */
+.row-toggle { display: inline-flex; align-items: center; gap: 6px; padding: 2px 0; border: 0; background: none; font-size: var(--t-sm); font-weight: 500; color: var(--ink); cursor: pointer; text-align: left; }
+.row-toggle svg { transition: transform var(--dur) var(--ease); }
+.row-toggle[aria-expanded="true"] svg { transform: rotate(90deg); }
+.row-toggle .muted { font-weight: 400; font-size: var(--t-xs); }
+.items-row > td { background: var(--paper); padding-top: 0; }
+.table--inner { background: var(--surface); border: 1px solid var(--rule); border-radius: var(--r-input); }
+.table--inner td, .table--inner th { padding: 6px 10px; }
+.src-note { display: block; margin-top: 2px; font-size: 0.6875rem; color: var(--muted); }
+.cat-chips { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+dialog.modal--wide { width: min(760px, calc(100vw - 32px)); }
+.modal-body { max-height: calc(100vh - 200px); overflow-y: auto; }
+.bar { grid-template-columns: 170px minmax(0, 1fr) 130px; }

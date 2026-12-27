@@ -256,23 +256,39 @@ export const expenseCategories: ExpenseCategory[] = [
   { id: "bebidas", name: "Bebidas" },
   { id: "gas", name: "Gás e lenha" },
   { id: "molhos", name: "Molhos e conservas" },
+  { id: "limpeza", name: "Limpeza e descartáveis" },
 ];
 
 export const invoices: PurchaseInvoice[] = [
-  { id: "nf1", date: "22/12", supplier: "Laticínios Serra", categoryId: "queijos", totalCents: 98000, source: "xml" },
-  { id: "nf2", date: "20/12", supplier: "Distribuidora Vale", categoryId: "bebidas", totalCents: 48000, source: "xml" },
-  { id: "nf3", date: "19/12", supplier: "Moinho Sul", categoryId: "farinhas", totalCents: 62000, source: "xml" },
-  { id: "nf4", date: "18/12", supplier: "Embalagens RS", categoryId: "embalagens", totalCents: 86000, source: "xml" },
-  { id: "nf5", date: "16/12", supplier: "Frigorífico Bom Corte", categoryId: "carnes", totalCents: 112000, source: "foto" },
+  {
+    id: "nf0", date: "23/12", supplier: "Atacado Exemplo", totalCents: 61500, source: "xml",
+    items: [
+      { description: "Queijo mussarela peça 4kg", ncm: "04069010", totalCents: 28000, categoryId: "queijos", categorySource: "aprendida" },
+      { description: "Refrigerante cola 2L fardo", ncm: "22021000", totalCents: 14500, categoryId: "bebidas", categorySource: "aprendida" },
+      { description: "Caixa pizza 35cm pct 50", ncm: "48191000", totalCents: 12000, categoryId: "embalagens", categorySource: "ncm" },
+      { description: "Detergente 5L", ncm: "34022000", totalCents: 7000, categoryId: "limpeza", categorySource: "ncm" },
+    ],
+  },
+  { id: "nf1", date: "22/12", supplier: "Laticínios Serra", totalCents: 98000, source: "xml", items: [
+    { description: "Mussarela fatiada 4kg", ncm: "04069010", totalCents: 70000, categoryId: "queijos", categorySource: "aprendida" },
+    { description: "Catupiry 1,5kg", ncm: "04061090", totalCents: 28000, categoryId: "queijos", categorySource: "aprendida" },
+  ] },
+  { id: "nf2", date: "20/12", supplier: "Distribuidora Vale", totalCents: 48000, source: "xml", items: [
+    { description: "Refrigerante 600ml fardo 12", ncm: "22021000", totalCents: 48000, categoryId: "bebidas", categorySource: "aprendida" },
+  ] },
+  { id: "nf3", date: "19/12", supplier: "Moinho Sul", totalCents: 62000, source: "xml", items: [
+    { description: "Farinha tipo 00 25kg", ncm: "11010010", totalCents: 62000, categoryId: "farinhas", categorySource: "aprendida" },
+  ] },
+  { id: "nf5", date: "16/12", supplier: "Frigorífico Bom Corte", totalCents: 112000, source: "foto", items: [], categoryId: "carnes" },
 ];
 
 export const monthResults: MonthResult[] = [
   {
     month: "2026-11", label: "novembro", salesCents: 2010000, mpFeesCents: 28000, purchasesCents: 680000, fixedCostsCents: 420000, couriersCents: 361000,
-    purchasesByCategory: { queijos: 205000, farinhas: 118000, carnes: 104000, embalagens: 81000, hortifruti: 52000, bebidas: 46000, gas: 40000, molhos: 34000 },
+    purchasesByCategory: { queijos: 205000, farinhas: 118000, carnes: 104000, embalagens: 81000, hortifruti: 52000, bebidas: 46000, gas: 40000, molhos: 34000, limpeza: 6000 },
   },
   {
     month: "2026-12", label: "dezembro", salesCents: 2240000, mpFeesCents: 31000, purchasesCents: 720000, fixedCostsCents: 420000, couriersCents: 395000,
-    purchasesByCategory: { queijos: 218000, farinhas: 124000, carnes: 112000, embalagens: 86000, hortifruti: 54000, bebidas: 48000, gas: 42000, molhos: 36000 },
+    purchasesByCategory: { queijos: 218000, farinhas: 124000, carnes: 112000, embalagens: 86000, hortifruti: 54000, bebidas: 48000, gas: 42000, molhos: 36000, limpeza: 7000 },
   },
 ];

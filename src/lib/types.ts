@@ -201,13 +201,29 @@ export interface ExpenseCategory {
 }
 
 /** Tabela purchase_invoices */
+/** Linha da nota (vem do XML da NF-e). A categoria é por item: nota de atacado mistura queijo, bebida e caixa. */
+export interface PurchaseInvoiceItem {
+  description: string;
+  /** código fiscal do produto na NF-e, usado para sugerir a categoria */
+  ncm: string;
+  totalCents: Cents;
+  categoryId: string;
+  /** como a categoria foi definida: aprendida do mesmo produto antes, sugerida pelo NCM ou escolhida pela loja */
+  categorySource: "aprendida" | "ncm" | "loja";
+}
+
+/** Tabela purchase_invoices (+ purchase_invoice_items) */
 export interface PurchaseInvoice {
   id: string;
   date: string;
   supplier: string;
-  categoryId: string;
+  supplierCnpj?: string;
   totalCents: Cents;
+  /** xml = itens separados; foto = sem itens, a nota inteira numa categoria */
   source: "xml" | "foto";
+  items: PurchaseInvoiceItem[];
+  /** só para nota por foto */
+  categoryId?: string;
 }
 
 export interface MonthResult {
