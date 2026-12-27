@@ -322,11 +322,6 @@ export const NOW_MIN = 74;
 
 const rawOrders: Order[] = [
   {
-    id: "o5014", code: "F-5014", status: "preparo", type: "mesa", tableNumber: 3, customerId: "mesa-3", customerName: "Mesa 3", address: null,
-    items: [it(1, "Pizza 4 Queijos Tradicional", 59), it(1, "Coca-Cola Zero 600 ml", 9.99)], distanceKm: null, deliveryFeeCents: 0, courierPayoutCents: 0, courierId: null,
-    totalCents: 6400, payment: { method: "maquininha", channel: "na_entrega", status: "na_entrega", cardOnDelivery: "credito" }, createdAt: 68, promisedMin: 25,
-  },
-  {
     id: "o5013", code: "F-5013", status: "analise", type: "retirada", customerId: "marcos", customerName: "Marcos", address: null,
     items: [it(1, "Pizza do Hugo (gorgonzola, calabresa moída e manjericão)", 59)], distanceKm: null, deliveryFeeCents: 0, courierPayoutCents: 0, courierId: null,
     totalCents: 5900, payment: { method: "maquininha", channel: "na_entrega", status: "na_entrega", cardOnDelivery: "debito" },
@@ -370,25 +365,10 @@ export const orders: Order[] = rawOrders.map((o) => ({ ...o, totalCents: o.items
 
 export const FINALIZED_TODAY = 18;
 
-export const diningSettings: DiningSettings = { tables: 20, serviceFeeOn: true, serviceFeePct: 10 };
+/** A Hugo’s não trabalha com mesas: consumo local desligado. Ao ligar, o sistema começa com 100 mesas. */
+export const diningSettings: DiningSettings = { enabled: false, tables: 100, serviceFeeOn: false, serviceFeePct: 10 };
 
-export const tableSessions: TableSession[] = [
-  {
-    table: 3, openedAt: "19:05", guests: 4, billRequested: false,
-    rounds: [
-      { orderCode: "F-4998", status: "servido", at: "19:08", items: [it(1, "Pizza do Hugo (gorgonzola, calabresa moída e manjericão)", 59), it(2, "Coca-Cola 600 ml", 9.99)] },
-      { orderCode: "F-5014", status: "cozinha", at: "19:38", items: [it(1, "Pizza 4 Queijos Tradicional", 59), it(1, "Coca-Cola Zero 600 ml", 9.99)] },
-    ],
-  },
-  {
-    table: 7, openedAt: "18:52", guests: 2, billRequested: true,
-    rounds: [{ orderCode: "F-4994", status: "servido", at: "18:55", items: [it(1, "Pizza Marguerita (mozzarella e tomate cereja)", 45), it(2, "Refrigerante Guaraná 600 ml", 8.99)] }],
-  },
-  {
-    table: 12, openedAt: "19:40", guests: 3, billRequested: false,
-    rounds: [],
-  },
-];
+export const tableSessions: TableSession[] = [];
 
 /**
  * Pedido de marketplace de exemplo, para o app do motoboy. Só aparece no Fornum quando a integração com o iFood

@@ -307,3 +307,12 @@ dialog.modal--wide { width: min(760px, calc(100vw - 32px)); }
 .draft .link-btn { margin-left: auto; }
 .launch-row { display: flex; gap: 8px; }
 .bill .kv dt .check { font-size: var(--t-sm); }
+
+/* configurações */
+.settings { display: flex; flex-direction: column; gap: var(--s-lg); max-width: 760px; }
+.settings-block { display: flex; flex-direction: column; gap: 14px; }
+.settings-row { display: flex; align-items: center; justify-content: space-between; gap: var(--s-md); padding-top: 12px; border-top: 1px solid var(--rule); }
+.settings-row p { font-size: var(--t-sm); }
+.settings-save { display: flex; align-items: center; gap: 12px; }
+.goto { display: flex; gap: 6px; }
+.goto .input { width: 120px; }

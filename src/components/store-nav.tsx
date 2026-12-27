@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { FornumSymbol, Wordmark } from "./brand";
+import { useDiningSettings } from "@/lib/store-settings";
+import type { DiningSettings } from "@/lib/types";
 
 const sections = [
   { href: "/loja/pedidos", label: "Pedidos" },
@@ -13,10 +15,12 @@ const sections = [
   { href: "/loja/cardapio", label: "Cardápio" },
   { href: "/loja/clientes", label: "Clientes" },
   { href: "/loja/financeiro", label: "Financeiro" },
+  { href: "/loja/configuracoes", label: "Configurações" },
 ] as const;
 
-export function StoreNav({ storeName, city }: { storeName: string; city: string }) {
+export function StoreNav({ storeName, city, dining }: { storeName: string; city: string; dining: DiningSettings }) {
   const path = usePathname();
+  const [d] = useDiningSettings(dining);
   return (
     <header className="topbar">
       <Link href="/" className="brand" aria-label="Fornum, início">
@@ -24,7 +28,7 @@ export function StoreNav({ storeName, city }: { storeName: string; city: string 
         <Wordmark size={22} />
       </Link>
       <nav className="topnav" aria-label="Seções">
-        {sections.map((s) => (
+        {sections.filter((s) => s.href !== "/loja/mesas" || d.enabled).map((s) => (
           <Link key={s.href} href={s.href} aria-current={path.startsWith(s.href) ? "page" : undefined}>
             {s.label}
           </Link>

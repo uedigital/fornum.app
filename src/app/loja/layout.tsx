@@ -1,12 +1,12 @@
 import { StoreNav } from "@/components/store-nav";
-import { getCurrentStore } from "@/lib/data";
+import { getCurrentStore, getDining } from "@/lib/data";
 import "./loja.css";
 
 export default async function StoreLayout({ children }: LayoutProps<"/loja">) {
-  const store = await getCurrentStore();
+  const [store, dining] = await Promise.all([getCurrentStore(), getDining()]);
   return (
     <div className="shell">
-      <StoreNav storeName={store.name} city={store.city} />
+      <StoreNav storeName={store.name} city={store.city} dining={dining.settings} />
       {children}
     </div>
   );

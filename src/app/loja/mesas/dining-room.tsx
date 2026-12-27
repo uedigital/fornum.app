@@ -2,7 +2,9 @@
 
 import { useEffect, useRef, useState } from "react";
 import { IconCheck, IconPlus } from "@/components/icons";
+import Link from "next/link";
 import { openChannel } from "@/lib/channel";
+import { useDiningSettings } from "@/lib/store-settings";
 import { money } from "@/lib/money";
 import type { DiningSettings, Order, OrderItem, Product, TableSession } from "@/lib/types";
 
@@ -11,10 +13,11 @@ const sessionTotal = (s: TableSession) => s.rounds.reduce((t, r) => t + sum(r.it
 const nowHHMM = () => new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
 
 export function DiningRoom({ settings: initialSettings, sessions: initialSessions, products }: { settings: DiningSettings; sessions: TableSession[]; products: Product[] }) {
-  const [settings, setSettings] = useState(initialSettings);
+  const [settings] = useDiningSettings(initialSettings);
   const [sessions, setSessions] = useState(initialSessions);
-  const [sel, setSel] = useState<number | null>(3);
-  const [cfgOpen, setCfgOpen] = useState(false);
+  const [sel, setSel] = useState<number | null>(null);
+  const [onlyBusy, setOnlyBusy] = useState(false);
+  const [goTo, setGoTo] = useState("");
   const [notice, setNotice] = useState<string | null>(null);
   const seq = useRef(0);
   const chan = useRef<ReturnType<typeof openChannel> | null>(null);
@@ -41,6 +44,18 @@ export function DiningRoom({ settings: initialSettings, sessions: initialSession
     setNotice(`${code} da mesa ${table} foi para a cozinha. Aparece no gestor de pedidos e na tela da cozinha.`);
   };
 
+  if (!settings.enabled)
+    return (
+      <>
+        <div className="page-head"><div><h1>Mesas</h1></div></div>
+        <div className="panel empty">
+          <p><strong>Consumo local está desligado nesta loja.</strong></p>
+          <p>Quem não atende no salão deixa assim. Para usar mesas, ligue em Configurações: o sistema começa com 100 mesas e você ajusta a quantidade.</p>
+          <p style={{ marginTop: 12 }}><Link className="btn" href="/loja/configuracoes">Ir para Configurações</Link></p>
+        </div>
+      </>
+    );
+
   return (
     <>
       <div className="page-head">
@@ -50,54 +65,45 @@ export function DiningRoom({ settings: initialSettings, sessions: initialSession
         </div>
         <div className="page-actions">
           <span className="status-pill">{occupied} de {settings.tables} ocupadas</span>
-          <button type="button" className="btn" aria-expanded={cfgOpen} onClick={() => setCfgOpen(!cfgOpen)}>Configurar salão</button>
+          <Link className="btn" href="/loja/configuracoes">Configurar mesas e serviço</Link>
         </div>
       </div>
 
-      {cfgOpen && (
-        <section className="panel dining-cfg" aria-label="Configuração do salão">
-          <label className="field">
-            <span>Quantidade de mesas</span>
-            <input
-              className="input num"
-              type="number"
-              min={1}
-              max={100}
-              value={settings.tables}
-              onChange={(e) => setSettings({ ...settings, tables: Math.max(1, Math.min(100, Number(e.target.value) || 1)) })}
-            />
-            <small className="muted">De 1 a 100. As mesas são numeradas na ordem.</small>
-          </label>
-          <div className="field">
-            <span>Taxa de serviço</span>
-            <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-              <button type="button" role="switch" aria-checked={settings.serviceFeeOn} className="switch" onClick={() => setSettings({ ...settings, serviceFeeOn: !settings.serviceFeeOn })}>
-                <span className="switch-track"><span className="switch-knob" /></span>
-                {settings.serviceFeeOn ? "Cobrar" : "Não cobrar"}
-              </button>
-              {settings.serviceFeeOn && (
-                <label className="pct">
-                  <span className="sr-only">Percentual da taxa de serviço</span>
-                  <input className="input num" type="number" min={0} max={20} value={settings.serviceFeePct} onChange={(e) => setSettings({ ...settings, serviceFeePct: Number(e.target.value) || 0 })} />
-                  <span>%</span>
-                </label>
-              )}
-            </div>
-            <small className="muted">O cliente pode recusar: a conta mostra a taxa separada e dá para tirar na hora.</small>
-          </div>
-        </section>
-      )}
-
       {notice && <div className="notice notice--ok" role="status">{notice}</div>}
+
+      <div className="filters">
+        <div className="seg" role="group" aria-label="Quais mesas mostrar">
+          <button type="button" className="btn btn--ghost" aria-pressed={!onlyBusy} onClick={() => setOnlyBusy(false)}>Todas</button>
+          <button type="button" className="btn btn--ghost" aria-pressed={onlyBusy} onClick={() => setOnlyBusy(true)}>Ocupadas <span className="num muted">{occupied}</span></button>
+        </div>
+        <form
+          className="goto"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const n = Number(goTo);
+            if (n >= 1 && n <= settings.tables) {
+              setSel(n);
+              setOnlyBusy(false);
+              document.getElementById(`mesa-${n}`)?.scrollIntoView({ block: "center" });
+            }
+            setGoTo("");
+          }}
+        >
+          <label className="sr-only" htmlFor="ir-mesa">Ir para a mesa</label>
+          <input id="ir-mesa" className="input num" inputMode="numeric" placeholder="Nº da mesa" value={goTo} onChange={(e) => setGoTo(e.target.value.replace(/\D/g, ""))} />
+          <button type="submit" className="btn">Abrir</button>
+        </form>
+      </div>
 
       <div className="dining">
         <section aria-label="Mapa de mesas" className="tables">
-          {Array.from({ length: settings.tables }, (_, i) => i + 1).map((n) => {
+          {onlyBusy && occupied === 0 && <p className="empty">Nenhuma mesa ocupada.</p>}
+          {Array.from({ length: settings.tables }, (_, i) => i + 1).filter((n) => !onlyBusy || sessions.some((x) => x.table === n)).map((n) => {
             const s = sessions.find((x) => x.table === n);
             const kitchen = s?.rounds.some((r) => r.status === "cozinha");
             const state = !s ? "livre" : s.billRequested ? "conta" : "ocupada";
             return (
-              <button key={n} type="button" className={`table-tile table-tile--${state}`} aria-current={sel === n || undefined} onClick={() => setSel(n)}>
+              <button key={n} id={`mesa-${n}`} type="button" className={`table-tile table-tile--${state}`} aria-current={sel === n || undefined} onClick={() => setSel(n)}>
                 <strong className="num">{n}</strong>
                 <span>{state === "livre" ? "Livre" : state === "conta" ? "Pediu a conta" : `${s!.guests} pessoas`}</span>
                 {s && <span className="num">{money(sessionTotal(s))}</span>}

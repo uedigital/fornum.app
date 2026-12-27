@@ -6,7 +6,8 @@ import { FornumSymbol } from "@/components/brand";
 import { IconCheck } from "@/components/icons";
 import { openChannel } from "@/lib/channel";
 import { clock } from "@/lib/order-format";
-import type { Order } from "@/lib/types";
+import { useDiningSettings } from "@/lib/store-settings";
+import type { DiningSettings, Order } from "@/lib/types";
 
 type Filter = "todos" | "delivery" | "retirada" | "mesa";
 const TYPE_LABEL = (o: Order) => (o.type === "mesa" ? `Mesa ${o.tableNumber}` : o.type === "retirada" ? "Retirada" : "Delivery");
@@ -15,7 +16,8 @@ const TYPE_LABEL = (o: Order) => (o.type === "mesa" ? `Mesa ${o.tableNumber}` : 
  * KDS: a tela da cozinha no tablet, no lugar da impressora. Mostra o que está Em preparo, do mais antigo para o
  * mais novo. "Pronto" move o pedido no gestor; "Desfazer" traz de volta se tocou sem querer.
  */
-export function Kds({ initialOrders, initialNow }: { initialOrders: Order[]; initialNow: number }) {
+export function Kds({ initialOrders, initialNow, dining }: { initialOrders: Order[]; initialNow: number; dining: DiningSettings }) {
+  const [diningNow] = useDiningSettings(dining);
   const [orders, setOrders] = useState(initialOrders);
   const [now, setNow] = useState(initialNow);
   const [linked, setLinked] = useState(false);
@@ -66,7 +68,7 @@ export function Kds({ initialOrders, initialNow }: { initialOrders: Order[]; ini
         </Link>
         <span className="kds-clock num">{clock(now)}</span>
         <div className="kds-filters" role="group" aria-label="Filtrar pedidos">
-          {(["todos", "delivery", "retirada", "mesa"] as const).map((f) => (
+          {(["todos", "delivery", "retirada", ...(diningNow.enabled ? (["mesa"] as const) : [])] as const).map((f) => (
             <button key={f} type="button" aria-pressed={filter === f} onClick={() => setFilter(f)}>
               {f === "todos" ? "Todos" : f === "delivery" ? "Delivery" : f === "retirada" ? "Retirada" : "Mesas"} <span className="num">{counts(f)}</span>
             </button>

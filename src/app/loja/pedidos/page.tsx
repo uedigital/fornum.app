@@ -1,12 +1,12 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
-import { getCurrentStore, getDelivery, getMenu, getShiftBoard } from "@/lib/data";
+import { getCurrentStore, getDelivery, getDining, getMenu, getShiftBoard } from "@/lib/data";
 import { Board } from "./board";
 
 export const metadata: Metadata = { title: "Pedidos" };
 
 export default async function PedidosPage() {
-  const [store, board, menu, delivery] = await Promise.all([getCurrentStore(), getShiftBoard(), getMenu(), getDelivery()]);
+  const [store, board, menu, delivery, dining] = await Promise.all([getCurrentStore(), getShiftBoard(), getMenu(), getDelivery(), getDining()]);
   return (
     <Suspense fallback={<main className="loading">Carregando pedidos…</main>}>
       <Board
@@ -16,6 +16,7 @@ export default async function PedidosPage() {
         settings={delivery.settings}
         whatsapp={store.whatsapp}
         store={store}
+        dining={dining.settings}
       />
     </Suspense>
   );

@@ -241,7 +241,9 @@ export interface CourierLocation {
 
 /** Configuração do salão (tabela dining_settings). */
 export interface DiningSettings {
-  /** mesas numeradas de 1 até este número (máximo 100) */
+  /** consumo local ligado? Cada loja decide; quem não tem salão deixa desligado. */
+  enabled: boolean;
+  /** mesas numeradas de 1 até este número: começa em 100, mínimo 1, máximo 999 */
   tables: number;
   serviceFeeOn: boolean;
   serviceFeePct: number;

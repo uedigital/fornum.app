@@ -9,10 +9,12 @@ import { detectAddress } from "@/lib/address-detect";
 import { courierMessage, deliveryCode, routeUrl, waLink } from "@/lib/courier-message";
 import { DeliveryCodeForm } from "@/components/delivery-code-form";
 import { openChannel, type LojaMsg } from "@/lib/channel";
+import { useDiningSettings } from "@/lib/store-settings";
 import { clock, lateBy, paymentLabel } from "@/lib/order-format";
 import type {
   Courier,
   Customer,
+  DiningSettings,
   SavedAddress,
   DeliverySettings,
   DistanceBand,
@@ -339,9 +341,11 @@ export interface BoardProps {
   settings: DeliverySettings;
   whatsapp: string;
   store: Store;
+  dining: DiningSettings;
 }
 
-export function Board({ initial, products, bands, settings, whatsapp, store }: BoardProps) {
+export function Board({ initial, products, bands, settings, whatsapp, store, dining }: BoardProps) {
+  const [diningNow] = useDiningSettings(dining);
   const params = useSearchParams();
   const estado = params.get("estado");
   const [s, dispatch] = useReducer(reducer, undefined, () => ({
@@ -521,7 +525,7 @@ export function Board({ initial, products, bands, settings, whatsapp, store }: B
             {sim ? "Parar simulação" : "Simular turno"}
           </button>
           <div className="seg" role="group" aria-label="Tipo de pedido">
-            {(["todos", "delivery", "retirada", "mesa"] as const).map((v) => (
+            {(["todos", "delivery", "retirada", ...(diningNow.enabled ? (["mesa"] as const) : [])] as const).map((v) => (
               <button key={v} type="button" className="btn btn--ghost" aria-pressed={s.filter === v} onClick={() => dispatch({ t: "filter", v })}>
                 {v === "todos" ? "Todos" : v === "delivery" ? "Delivery" : v === "retirada" ? "Retirada" : "Mesa"}
               </button>
