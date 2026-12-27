@@ -2,11 +2,12 @@ import { Suspense } from "react";
 import type { Metadata } from "next";
 import { getCourierShift } from "@/lib/data";
 import { ShiftTable } from "./shift-table";
+import { TeamPanel } from "./team-panel";
 
 export const metadata: Metadata = { title: "Motoboys" };
 
 export default async function MotoboysPage() {
-  const { rule, couriers, shift } = await getCourierShift();
+  const { rule, couriers, shift, locations, storeLocation } = await getCourierShift();
   return (
     <main className="page">
       <div className="page-head">
@@ -21,6 +22,7 @@ export default async function MotoboysPage() {
       <Suspense fallback={<p className="muted">Carregando o turno…</p>}>
         <ShiftTable rule={rule} couriers={couriers} shift={shift} />
       </Suspense>
+      <TeamPanel couriers={couriers} locations={locations} storeLocation={storeLocation} />
     </main>
   );
 }

@@ -5,8 +5,8 @@ import "./home.css";
 const store = [
   { href: "/loja/pedidos", title: "Pedidos", text: "Kanban do turno com o WhatsApp da loja ao lado. Ligue “Simular turno” para ver pedidos chegando." },
   { href: "/loja/entrega", title: "Entrega", text: "Faixas de 1 km com taxa do cliente, repasse do motoboy e saldo da loja. Teste um endereço." },
-  { href: "/loja/motoboys", title: "Motoboys", text: "Fechamento do turno: diária, repasses, mínimo garantido e acerto do dinheiro." },
-  { href: "/loja/cardapio", title: "Cardápio", text: "Categorias, produtos, preço promocional, meia a meia e complementos." },
+  { href: "/loja/motoboys", title: "Motoboys", text: "Fechamento do turno, onde cada motoboy está e o link pessoal de cada um." },
+  { href: "/loja/cardapio", title: "Cardápio", text: "Categorias, produtos, combos montáveis e as regras da pizza: sabores por pizza e bordas recheadas." },
   { href: "/loja/clientes", title: "Clientes", text: "Quem pede, quanto e quando, com os sumidos e os novos contatos." },
   { href: "/loja/financeiro", title: "Financeiro", text: "Notas fiscais por categoria e o resultado do mês." },
 ];

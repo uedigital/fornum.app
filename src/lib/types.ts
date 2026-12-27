@@ -42,6 +42,32 @@ export interface Category {
   position: number;
 }
 
+/** Borda recheada: cada loja liga, desliga, cria ou remove as suas. */
+export interface Crust {
+  id: string;
+  name: string;
+  priceCents: Cents;
+  active: boolean;
+}
+
+/** Regras da pizza da loja (tabela pizza_rules). Valem para todas as pizzas e para as pizzas dos combos. */
+export interface PizzaRules {
+  /** quantos sabores cabem numa pizza (1 = só inteira, 2 = meia a meia, 3, 4) */
+  maxFlavors: number;
+  /** como cobra a pizza de vários sabores */
+  pricing: "mais_cara" | "media";
+  crusts: Crust[];
+}
+
+/** Combo: o cliente monta as pizzas e escolhe as bebidas dentro do que a loja liberou. */
+export interface ComboRule {
+  pizzas: number;
+  /** de quais categorias saem os sabores (ex.: só clássicas) */
+  flavorCategoryIds: string[];
+  drinks: number;
+  drinkProductIds: string[];
+}
+
 export interface Product {
   id: string;
   categoryId: string;
@@ -51,6 +77,8 @@ export interface Product {
   promoPriceCents: Cents | null;
   available: boolean;
   isPizza: boolean;
+  /** só para produtos da categoria de combos */
+  combo?: ComboRule;
 }
 
 export interface ComplementGroup {
@@ -178,6 +206,18 @@ export interface Courier {
   /** sobrescreve a regra da loja quando preenchido */
   dailyCents?: Cents;
   minimumCents?: Cents;
+}
+
+/** Última posição enviada pelo app do motoboy (tabela courier_locations: só durante o turno, com consentimento). */
+export interface CourierLocation {
+  courierId: string;
+  lat: number;
+  lng: number;
+  /** minutos desde o último envio */
+  minutesAgo: number;
+  status: "em_rota" | "na_loja" | "sem_sinal";
+  orderCode?: string;
+  kmFromStore: number;
 }
 
 /** Tabela courier_pay_rules */

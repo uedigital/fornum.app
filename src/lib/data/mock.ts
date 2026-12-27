@@ -5,6 +5,7 @@ import type {
   Category,
   ComplementGroup,
   Courier,
+  CourierLocation,
   CourierPayRule,
   Customer,
   DeliverySettings,
@@ -12,6 +13,7 @@ import type {
   ExpenseCategory,
   MonthResult,
   Order,
+  PizzaRules,
   Product,
   PurchaseInvoice,
   Shift,
@@ -92,25 +94,37 @@ export const products: Product[] = [
   p("4queijos", "gourmet", "4 Queijos", "Mozzarella, provolone, gorgonzola e catupiry", 59),
   p("parma", "gourmet", "Parma e rúcula", "Presunto parma, rúcula e lascas de grana", 64),
   p("burrata", "gourmet", "Burrata", "Burrata inteira, tomate confit e pesto", 69),
-  p("duo", "combos", "Combo Duo Clássico", "Duas pizzas clássicas e um refri 2 litros", 92),
-  p("familia", "combos", "Combo Família", "Três pizzas clássicas e dois refris 2 litros", 139),
+  p("duo", "combos", "Combo Duo Clássico", "Duas pizzas clássicas, você escolhe os sabores, e um refri 2 litros", 92, {
+    isPizza: false, combo: { pizzas: 2, flavorCategoryIds: ["classicas"], drinks: 1, drinkProductIds: ["guarana2l", "coca2l"] },
+  }),
+  p("familia", "combos", "Combo Família", "Três pizzas clássicas ou veganas e dois refris 2 litros", 139, {
+    isPizza: false, combo: { pizzas: 3, flavorCategoryIds: ["classicas", "veganas"], drinks: 2, drinkProductIds: ["guarana2l", "coca2l"] },
+  }),
   p("nutella", "doces", "Nutella com morango", "Creme de avelã e morangos frescos", 52),
   p("banana", "doces", "Banana com canela", "Banana, açúcar mascavo e canela", 45),
   p("abobrinha", "veganas", "Abobrinha e tomate seco", "Massa vegana, abobrinha grelhada e tomate seco", 52),
   p("cogumelos", "veganas", "Cogumelos", "Shiitake, shimeji e cebola caramelizada", 55),
   p("coca600", "bebidas", "Coca-Cola 600ml", "Gelada", 7, { isPizza: false }),
   p("guarana2l", "bebidas", "Guaraná 2 litros", "Gelado", 14, { isPizza: false }),
+  p("coca2l", "bebidas", "Coca-Cola 2 litros", "Gelada", 16, { isPizza: false }),
   p("agua", "bebidas", "Água com gás 500ml", "Gelada", 5, { isPizza: false }),
 ];
+
+export const pizzaRules: PizzaRules = {
+  maxFlavors: 2,
+  pricing: "mais_cara",
+  crusts: [
+    { id: "catupiry", name: "Catupiry", priceCents: 1000, active: true },
+    { id: "cheddar", name: "Cheddar", priceCents: 1000, active: true },
+    { id: "chocolate", name: "Chocolate", priceCents: 1200, active: false },
+  ],
+};
 
 export const complements: ComplementGroup[] = [
   {
     id: "topping",
     name: "Quer um topping?",
-    options: [
-      { id: "borda", name: "Borda recheada de catupiry", priceCents: 1000 },
-      { id: "burrata", name: "Burrata extra", priceCents: 1500 },
-    ],
+    options: [{ id: "burrata", name: "Burrata extra", priceCents: 1500 }],
   },
   {
     id: "molho",
@@ -127,6 +141,15 @@ export const couriers: Courier[] = [
   { id: "patrick", name: "Patrick", phone: "(51) 99118-2093", token: "patrick-m3x8" },
   { id: "rodrigo", name: "Rodrigo", phone: "(51) 98274-6650", token: "rodrigo-p9d4" },
   { id: "thalisson", name: "Thalisson", phone: "(51) 99645-1188", token: "thalisson-w2b6" },
+];
+
+/** Posição de exemplo da loja (centro de Novo Hamburgo, aproximado) e dos motoboys no turno. */
+export const storeLocation = { lat: -29.6783, lng: -51.1309 };
+export const courierLocations: CourierLocation[] = [
+  { courierId: "felipe", lat: -29.6912, lng: -51.1178, minutesAgo: 1, status: "em_rota", orderCode: "F-5008", kmFromStore: 2.1 },
+  { courierId: "patrick", lat: -29.6421, lng: -51.1012, minutesAgo: 0, status: "em_rota", orderCode: "F-5007", kmFromStore: 5.0 },
+  { courierId: "rodrigo", lat: -29.6785, lng: -51.1306, minutesAgo: 2, status: "na_loja", kmFromStore: 0 },
+  { courierId: "thalisson", lat: -29.6650, lng: -51.1510, minutesAgo: 14, status: "sem_sinal", kmFromStore: 2.5 },
 ];
 
 export const courierPayRule: CourierPayRule = { dailyCents: 3000, minimumCents: 8000 };

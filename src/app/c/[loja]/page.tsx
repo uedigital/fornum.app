@@ -9,7 +9,7 @@ export default async function CustomerMenuPage() {
   const menu = await getMenu();
   return (
     <Suspense fallback={<p className="cx-loading">Carregando o cardápio…</p>}>
-      <Menu categories={menu.categories} products={menu.products} complements={menu.complements} />
+      <Menu categories={menu.categories} products={menu.products} complements={menu.complements} pizzaRules={menu.pizzaRules} />
     </Suspense>
   );
 }

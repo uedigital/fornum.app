@@ -28,3 +28,10 @@
 .mb-done li span { color: var(--ink); }
 .mb-done li .muted { color: var(--muted); font-size: var(--t-xs); }
 .mb-foot { margin-top: var(--s-md); font-size: var(--t-xs); color: var(--muted); }
+.mb-gps { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; padding: 12px; border-radius: 12px; background: var(--paper-2); font-size: var(--t-sm); }
+.mb-gps span { font-size: var(--t-xs); color: var(--ink-2); }
+.mb-gps .btn { margin-top: 4px; }
+.mb-gps--on { background: var(--ok-soft); }
+.mb-gps--on strong { color: var(--ok); }
+.mb-gps--denied { background: var(--alert-soft); }
+.mb-gps--denied strong { color: var(--alert-ink); }

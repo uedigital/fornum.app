@@ -20,6 +20,7 @@ export async function getMenu() {
     categories: clone(mock.categories),
     products: clone(mock.products),
     complements: clone(mock.complements),
+    pizzaRules: clone(mock.pizzaRules),
   };
 }
 export async function getShiftBoard() {
@@ -33,7 +34,13 @@ export async function getShiftBoard() {
   };
 }
 export async function getCourierShift() {
-  return { rule: clone(mock.courierPayRule), couriers: clone(mock.couriers), shift: clone(mock.currentShift) };
+  return {
+    rule: clone(mock.courierPayRule),
+    couriers: clone(mock.couriers),
+    shift: clone(mock.currentShift),
+    locations: clone(mock.courierLocations),
+    storeLocation: clone(mock.storeLocation),
+  };
 }
 /** App do motoboy: link pessoal (token), sem senha. A loja pode trocar o link a qualquer momento. */
 export async function getCourierApp(token: string) {

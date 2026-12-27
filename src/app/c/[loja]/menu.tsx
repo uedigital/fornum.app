@@ -6,12 +6,13 @@ import { useSearchParams } from "next/navigation";
 import { IconAlert, IconBag, IconImage, IconPlus } from "@/components/icons";
 import { km, money } from "@/lib/money";
 import { mockRouteDistance } from "@/lib/delivery";
-import type { Category, ComplementGroup, Product } from "@/lib/types";
+import type { Category, ComplementGroup, Crust, PizzaRules, Product } from "@/lib/types";
+import { activeCrusts, FLAVOR_WORD, flavorLabel, pizzaPrice } from "@/lib/pizza";
 import { useCart } from "./cart";
 import { Sheet } from "./sheet";
 import { MadeWith } from "./made-with";
 
-export function Menu({ categories, products, complements }: { categories: Category[]; products: Product[]; complements: ComplementGroup[] }) {
+export function Menu({ categories, products, complements, pizzaRules }: { categories: Category[]; products: Product[]; complements: ComplementGroup[]; pizzaRules: PizzaRules }) {
   const cart = useCart();
   const closed = useSearchParams().get("estado") === "fechada";
   const [product, setProduct] = useState<Product | null>(null);
@@ -101,12 +102,14 @@ export function Menu({ categories, products, complements }: { categories: Catego
         </div>
       )}
 
-      {product && (
+      {product && product.combo && <ComboSheet key={product.id} product={product} products={products} rules={pizzaRules} onClose={() => setProduct(null)} />}
+      {product && !product.combo && (
         <ProductSheet
           key={product.id}
           product={product}
-          pizzas={products.filter((x) => x.isPizza && x.available && x.categoryId !== "combos" && x.id !== product.id)}
+          pizzas={products.filter((x) => x.isPizza && x.available && x.id !== product.id)}
           complements={complements}
+          rules={pizzaRules}
           onClose={() => setProduct(null)}
         />
       )}
@@ -177,19 +180,104 @@ export function Totals() {
   );
 }
 
-function ProductSheet({ product, pizzas, complements, onClose }: { product: Product; pizzas: Product[]; complements: ComplementGroup[]; onClose: () => void }) {
+function FlavorPicker({
+  label,
+  fixed,
+  pool,
+  max,
+  value,
+  onChange,
+}: {
+  label: string;
+  fixed?: Product;
+  pool: Product[];
+  max: number;
+  value: string[];
+  onChange: (ids: string[]) => void;
+}) {
+  const [adding, setAdding] = useState("");
+  const chosen = value.map((id) => pool.find((p) => p.id === id) ?? (fixed?.id === id ? fixed : undefined)).filter(Boolean) as Product[];
+  const n = chosen.length;
+  const left = max - n;
+  const options = pool.filter((p) => !value.includes(p.id));
+  return (
+    <fieldset className="cx-group">
+      <legend>
+        {label} <span>{max === 1 ? "1 sabor" : `até ${max} sabores`}</span>
+      </legend>
+      <ul className="cx-flavors">
+        {chosen.map((f) => (
+          <li key={f.id}>
+            {n > 1 && <span className="cx-frac num">1/{n}</span>}
+            <span className="cx-fl-name">{f.name}</span>
+            {f.id !== fixed?.id && (
+              <button type="button" className="cx-link" onClick={() => onChange(value.filter((x) => x !== f.id))} aria-label={`Tirar ${f.name}`}>Tirar</button>
+            )}
+          </li>
+        ))}
+      </ul>
+      {left > 0 && options.length > 0 && (
+        <label className="cx-field">
+          <span className="sr-only">{n === 0 ? "Escolher sabor" : "Adicionar outro sabor"}</span>
+          <select
+            value={adding}
+            onChange={(e) => {
+              if (!e.target.value) return;
+              onChange([...value, e.target.value]);
+              setAdding("");
+            }}
+          >
+            <option value="">{n === 0 ? "Escolher sabor" : `Adicionar mais um sabor (faltam ${left})`}</option>
+            {options.map((p) => (
+              <option key={p.id} value={p.id}>{p.name}, {money(p.promoPriceCents ?? p.priceCents)}</option>
+            ))}
+          </select>
+        </label>
+      )}
+    </fieldset>
+  );
+}
+
+function CrustPicker({ crusts, value, onChange, name }: { crusts: Crust[]; value: string; onChange: (id: string) => void; name: string }) {
+  if (crusts.length === 0) return null;
+  return (
+    <fieldset className="cx-group">
+      <legend>Borda <span>opcional</span></legend>
+      <label className="cx-opt" data-checked={value === "" || undefined}>
+        <input type="radio" name={name} checked={value === ""} onChange={() => onChange("")} />
+        <span>Sem borda recheada</span>
+      </label>
+      {crusts.map((c) => (
+        <label key={c.id} className="cx-opt" data-checked={value === c.id || undefined}>
+          <input type="radio" name={name} checked={value === c.id} onChange={() => onChange(c.id)} />
+          <span>Borda de {c.name.toLowerCase()}</span>
+          <span className="num">+{money(c.priceCents)}</span>
+        </label>
+      ))}
+    </fieldset>
+  );
+}
+
+function ProductSheet({ product, pizzas, complements, rules, onClose }: { product: Product; pizzas: Product[]; complements: ComplementGroup[]; rules: PizzaRules; onClose: () => void }) {
   const cart = useCart();
   const [qty, setQty] = useState(1);
-  const [half, setHalf] = useState<string>("");
+  const [flavors, setFlavors] = useState<string[]>([product.id]);
+  const [crust, setCrust] = useState("");
   const [opts, setOpts] = useState<string[]>([]);
   const [note, setNote] = useState("");
-  const price = (p: Product) => p.promoPriceCents ?? p.priceCents;
-  const second = pizzas.find((p) => p.id === half);
-  const base = second ? Math.max(price(product), price(second)) : price(product);
+  const crusts = activeCrusts(rules);
+  const chosen = flavors.map((id) => (id === product.id ? product : pizzas.find((p) => p.id === id)!)).filter(Boolean);
+  const base = product.isPizza ? pizzaPrice(chosen, rules.pricing) : product.promoPriceCents ?? product.priceCents;
+  const crustObj = crusts.find((c) => c.id === crust);
   const allOpts = complements.flatMap((g) => g.options);
-  const extras = opts.reduce((t, id) => t + (allOpts.find((o) => o.id === id)?.priceCents ?? 0), 0);
+  const extras = opts.reduce((t, id) => t + (allOpts.find((o) => o.id === id)?.priceCents ?? 0), 0) + (crustObj?.priceCents ?? 0);
   const unit = base + extras;
-  const detail = [second && `meia ${product.name}, meia ${second.name}`, ...opts.map((id) => allOpts.find((o) => o.id === id)?.name), note && `obs: ${note}`]
+  const detail = [
+    chosen.length > 1 && flavorLabel(chosen),
+    crustObj && `borda de ${crustObj.name.toLowerCase()}`,
+    ...opts.map((id) => allOpts.find((o) => o.id === id)?.name),
+    note && `obs: ${note}`,
+  ]
     .filter(Boolean)
     .join("; ");
 
@@ -209,7 +297,7 @@ function ProductSheet({ product, pizzas, complements, onClose }: { product: Prod
             type="button"
             className="cx-cta"
             onClick={() => {
-              cart.add({ name: second ? `Pizza meia a meia` : product.name, detail: detail || undefined, qty, unitCents: unit });
+              cart.add({ name: chosen.length > 1 ? `Pizza ${FLAVOR_WORD[chosen.length]}` : product.name, detail: detail || undefined, qty, unitCents: unit });
               onClose();
             }}
           >
@@ -221,18 +309,19 @@ function ProductSheet({ product, pizzas, complements, onClose }: { product: Prod
     >
       <div className="cx-photo" aria-hidden="true"><IconImage size={22} /><span>Foto da pizza</span></div>
       <p className="cx-desc">{product.description}</p>
-      {product.isPizza && product.categoryId !== "combos" && (
+      {product.isPizza && (
         <>
-          <label className="cx-field">
-            <span>Meia a meia</span>
-            <select value={half} onChange={(e) => setHalf(e.target.value)}>
-              <option value="">Pizza inteira de {product.name}</option>
-              {pizzas.map((p) => (
-                <option key={p.id} value={p.id}>Metade {p.name}, {money(price(p))}</option>
-              ))}
-            </select>
-            {second && <small>Cobramos pela metade mais cara: {money(base)}.</small>}
-          </label>
+          {rules.maxFlavors > 1 && (
+            <>
+              <FlavorPicker label="Sabores" fixed={product} pool={pizzas} max={rules.maxFlavors} value={flavors} onChange={setFlavors} />
+              {chosen.length > 1 && (
+                <p className="cx-help">
+                  {rules.pricing === "mais_cara" ? "Cobramos pelo sabor mais caro" : "Cobramos a média dos sabores"}: {money(base)}.
+                </p>
+              )}
+            </>
+          )}
+          <CrustPicker crusts={crusts} value={crust} onChange={setCrust} name={`borda-${product.id}`} />
           {complements.map((g) => (
             <fieldset key={g.id} className="cx-group">
               <legend>{g.name} <span>opcional</span></legend>
@@ -251,6 +340,83 @@ function ProductSheet({ product, pizzas, complements, onClose }: { product: Prod
         <span>Alguma observação?</span>
         <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Ex.: cortar em 8 fatias" maxLength={120} />
       </label>
+    </Sheet>
+  );
+}
+
+function ComboSheet({ product, products, rules, onClose }: { product: Product; products: Product[]; rules: PizzaRules; onClose: () => void }) {
+  const cart = useCart();
+  const combo = product.combo!;
+  const pool = products.filter((p) => p.isPizza && p.available && combo.flavorCategoryIds.includes(p.categoryId));
+  const drinks = products.filter((p) => combo.drinkProductIds.includes(p.id) && p.available);
+  const crusts = activeCrusts(rules);
+  const [pizzas, setPizzas] = useState<{ flavors: string[]; crust: string }[]>(Array.from({ length: combo.pizzas }, () => ({ flavors: [], crust: "" })));
+  const [drinkSel, setDrinkSel] = useState<string[]>(Array.from({ length: combo.drinks }, () => drinks[0]?.id ?? ""));
+  const [tried, setTried] = useState(false);
+  const crustTotal = pizzas.reduce((t, p) => t + (crusts.find((c) => c.id === p.crust)?.priceCents ?? 0), 0);
+  const unit = (product.promoPriceCents ?? product.priceCents) + crustTotal;
+  const missing = pizzas.findIndex((p) => p.flavors.length === 0);
+  const name = (id: string) => products.find((p) => p.id === id)?.name ?? "";
+  const cats = combo.flavorCategoryIds.map((id) => (id === "classicas" ? "clássicas" : id)).join(" ou ");
+
+  return (
+    <Sheet
+      open
+      onClose={onClose}
+      title={product.name}
+      footer={
+        <>
+          {tried && missing >= 0 && <p className="cx-warn">Escolha o sabor da pizza {missing + 1}.</p>}
+          <button
+            type="button"
+            className="cx-cta"
+            onClick={() => {
+              setTried(true);
+              if (missing >= 0) return;
+              const detail = [
+                ...pizzas.map((p, i) => {
+                  const fl = flavorLabel(p.flavors.map((id) => pool.find((x) => x.id === id)!));
+                  const cr = crusts.find((c) => c.id === p.crust);
+                  return `pizza ${i + 1}: ${fl}${cr ? `, borda de ${cr.name.toLowerCase()}` : ""}`;
+                }),
+                `bebida: ${drinkSel.map(name).join(", ")}`,
+              ].join("; ");
+              cart.add({ name: product.name, detail, qty: 1, unitCents: unit });
+              onClose();
+            }}
+          >
+            <span>Adicionar combo</span>
+            <span className="num">{money(unit)}</span>
+          </button>
+        </>
+      }
+    >
+      <p className="cx-desc">
+        {combo.pizzas} pizzas {cats}, até {rules.maxFlavors} sabores cada, e {combo.drinks} {combo.drinks === 1 ? "bebida" : "bebidas"}. Borda recheada é à parte.
+      </p>
+      {pizzas.map((p, i) => (
+        <div key={i} className="cx-combo-pizza">
+          <FlavorPicker
+            label={`Pizza ${i + 1}`}
+            pool={pool}
+            max={rules.maxFlavors}
+            value={p.flavors}
+            onChange={(ids) => setPizzas(pizzas.map((x, j) => (j === i ? { ...x, flavors: ids } : x)))}
+          />
+          <CrustPicker crusts={crusts} value={p.crust} name={`borda-${product.id}-${i}`} onChange={(id) => setPizzas(pizzas.map((x, j) => (j === i ? { ...x, crust: id } : x)))} />
+        </div>
+      ))}
+      <fieldset className="cx-group">
+        <legend>{combo.drinks === 1 ? "Bebida" : "Bebidas"}</legend>
+        {drinkSel.map((d, i) => (
+          <label key={i} className="cx-field">
+            <span className="sr-only">Bebida {i + 1}</span>
+            <select value={d} onChange={(e) => setDrinkSel(drinkSel.map((x, j) => (j === i ? e.target.value : x)))}>
+              {drinks.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+            </select>
+          </label>
+        ))}
+      </fieldset>
     </Sheet>
   );
 }

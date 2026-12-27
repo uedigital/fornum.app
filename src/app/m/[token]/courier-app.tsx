@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { FornumSymbol } from "@/components/brand";
 import { DeliveryCodeForm } from "@/components/delivery-code-form";
 import { IconCheck } from "@/components/icons";
@@ -33,6 +33,8 @@ export function CourierApp(props: {
           <span>{store.name}, {props.shiftLabel.toLowerCase()}</span>
         </div>
       </header>
+
+      <LocationShare active={open.length > 0} />
 
       <section className="mb-sum" aria-label="Seu turno">
         <div><span>Entregas</span><strong className="num">{done.length}</strong></div>
@@ -91,5 +93,66 @@ export function CourierApp(props: {
       </ul>
       <p className="mb-foot">Link pessoal de {courier.name}. Não repasse: com ele dá para finalizar entregas. A loja pode trocar o link quando quiser.</p>
     </div>
+  );
+}
+
+/**
+ * Localização do motoboy: só com permissão dele, só durante o turno. Nesta página web, o navegador envia a posição
+ * enquanto ela estiver aberta e a tela ligada; com o celular bloqueado ou outro app na frente, o envio para.
+ * No sistema real, cada leitura vai para o servidor (a cada 15 s ou 50 m) e aparece no mapa da loja.
+ */
+function LocationShare({ active }: { active: boolean }) {
+  const [state, setState] = useState<"off" | "asking" | "on" | "denied" | "unsupported">("off");
+  const [fix, setFix] = useState<{ lat: number; lng: number; acc: number; at: string } | null>(null);
+  const watch = useRef<number | null>(null);
+
+  useEffect(() => () => {
+    if (watch.current !== null) navigator.geolocation.clearWatch(watch.current);
+  }, []);
+
+  const start = () => {
+    if (!("geolocation" in navigator)) return setState("unsupported");
+    setState("asking");
+    watch.current = navigator.geolocation.watchPosition(
+      (p) => {
+        setState("on");
+        setFix({ lat: p.coords.latitude, lng: p.coords.longitude, acc: Math.round(p.coords.accuracy), at: new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", second: "2-digit" }) });
+      },
+      (err) => setState(err.code === err.PERMISSION_DENIED ? "denied" : "off"),
+      { enableHighAccuracy: true, maximumAge: 10000, timeout: 20000 },
+    );
+  };
+  const stop = () => {
+    if (watch.current !== null) navigator.geolocation.clearWatch(watch.current);
+    watch.current = null;
+    setState("off");
+  };
+
+  return (
+    <section className={`mb-gps mb-gps--${state}`} aria-live="polite">
+      {state === "on" ? (
+        <>
+          <strong>Localização ligada</strong>
+          <span>A loja vê onde você está enquanto esta página estiver aberta. Última posição às {fix?.at}, precisão de {fix?.acc} m.</span>
+          <button type="button" className="link-btn" onClick={stop}>Desligar</button>
+        </>
+      ) : state === "denied" ? (
+        <>
+          <strong>Localização bloqueada</strong>
+          <span>Libere a localização para este site nas configurações do navegador e toque em ligar de novo.</span>
+          <button type="button" className="btn btn--sm" onClick={start}>Tentar de novo</button>
+        </>
+      ) : state === "unsupported" ? (
+        <><strong>Este navegador não envia localização.</strong><span>Abra o link no Chrome ou no Safari.</span></>
+      ) : (
+        <>
+          <strong>{active ? "Ligue a localização para a loja acompanhar a entrega" : "Localização desligada"}</strong>
+          <span>Só durante o turno. Fora dele, nada é enviado.</span>
+          <button type="button" className="btn btn--sm btn--strong" onClick={start} aria-busy={state === "asking"}>
+            {state === "asking" ? "Pedindo permissão…" : "Ligar localização"}
+          </button>
+        </>
+      )}
+    </section>
   );
 }
