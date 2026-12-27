@@ -179,3 +179,12 @@
 .order-tags .tag { white-space: normal; min-height: 22px; padding: 2px 8px; line-height: 1.35; max-width: 100%; }
 .facts dt { white-space: nowrap; }
 .bands .input { min-height: 32px; } .bands .table td { padding-top: 6px; padding-bottom: 6px; } .settings-row { max-width: 900px; }
+
+/* telas de 1366px (comum no computador do balcão): WhatsApp mais estreito para o kanban respirar */
+@media (max-width: 1500px) {
+  .work { grid-template-columns: minmax(0, 1fr) 420px; }
+  .wa-body { grid-template-columns: 168px minmax(0, 1fr); }
+  .board { padding: var(--s-sm) 12px 12px; }
+  .columns { gap: 8px; }
+  .order { padding: 10px; }
+}
