@@ -32,7 +32,7 @@ async function Invite({ params, searchParams }: PageProps<"/convite/[token]">) {
       roleHelp={ROLE_HELP[inv.role]}
       storeName={store.name}
       erro={typeof erro === "string" ? (erro === "google" ? "Não foi possível entrar com o Google. Tente de novo." : erro) : undefined}
-      google={<GoogleButton convite={token} label={`Continuar com Google (${inv.email})`} />}
+      google={await GoogleButton({ convite: token, label: `Continuar com Google (${inv.email})` })}
     />
   );
 }

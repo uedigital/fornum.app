@@ -9,7 +9,13 @@ export const metadata: Metadata = { title: "Entrar no painel" };
 async function Google({ searchParams }: { searchParams: PageProps<"/entrar">["searchParams"] }) {
   const sp = await searchParams;
   const volta = typeof sp.volta === "string" ? sp.volta : undefined;
-  return <GoogleButton volta={volta} />;
+  const btn = await GoogleButton({ volta });
+  return btn ? (
+    <>
+      {btn}
+      <p className="login-or">ou com e-mail e senha</p>
+    </>
+  ) : null;
 }
 
 export default function EntrarPage({ searchParams }: PageProps<"/entrar">) {
@@ -18,7 +24,6 @@ export default function EntrarPage({ searchParams }: PageProps<"/entrar">) {
       <Suspense fallback={null}>
         <Google searchParams={searchParams} />
       </Suspense>
-      <p className="login-or">ou com e-mail e senha</p>
       <Suspense fallback={null}>
         <LoginForm />
       </Suspense>

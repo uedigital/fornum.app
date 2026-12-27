@@ -31,10 +31,10 @@ export function InviteWizard(p: { token: string; email: string; role: Role; role
   }
   if (step === 2) {
     return (
-      <AuthShell step={label(2)} title="Como você quer entrar?" lead="Com o Google é mais rápido e você não precisa decorar senha. Use a conta do e-mail do convite.">
+      <AuthShell step={label(2)} title="Como você quer entrar?" lead={p.google ? "Com o Google é mais rápido e você não precisa decorar senha. Use a conta do e-mail do convite." : "Crie uma senha para a sua conta."}>
         {p.erro && <p className="notice notice--alert" role="alert"><span>{p.erro}</span></p>}
         {p.google}
-        <p className="login-or">ou</p>
+        {p.google && <p className="login-or">ou</p>}
         <button type="button" className="btn btn-line" onClick={() => setStep(3)}>Criar uma senha</button>
         <button type="button" className="link-btn" onClick={() => setStep(1)}>Voltar</button>
       </AuthShell>

@@ -1,4 +1,19 @@
+import { supabaseEnv } from "@/lib/supabase/env";
 import { entrarGoogle } from "../actions";
+
+/** O botão só aparece com o Google ligado no Supabase (Sign In / Providers). Confere a cada 5 minutos. */
+async function googleOn(): Promise<boolean> {
+  const env = supabaseEnv();
+  if (!env) return false;
+  try {
+    const res = await fetch(`${env.url}/auth/v1/settings`, { headers: { apikey: env.key }, next: { revalidate: 300 } });
+    if (!res.ok) return false;
+    const s = (await res.json()) as { external?: { google?: boolean } };
+    return s.external?.google === true;
+  } catch {
+    return false;
+  }
+}
 
 /** Logo oficial do Google (marca de terceiro exigida pelo botão). */
 function GoogleG() {
@@ -12,7 +27,8 @@ function GoogleG() {
   );
 }
 
-export function GoogleButton({ volta, convite, label = "Continuar com Google" }: { volta?: string; convite?: string; label?: string }) {
+export async function GoogleButton({ volta, convite, label = "Continuar com Google", fallback = null }: { volta?: string; convite?: string; label?: string; fallback?: React.ReactNode }) {
+  if (!(await googleOn())) return fallback;
   return (
     <form action={entrarGoogle}>
       {volta && <input type="hidden" name="volta" value={volta} />}
