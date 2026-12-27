@@ -16,7 +16,12 @@ const TYPE_LABEL = (o: Order) => (o.type === "mesa" ? `Mesa ${o.tableNumber}` : 
  * KDS: a tela da cozinha no tablet, no lugar da impressora. Mostra o que está Em preparo, do mais antigo para o
  * mais novo. "Pronto" move o pedido no gestor; "Desfazer" traz de volta se tocou sem querer.
  */
-export function Kds({ initialOrders, initialNow, dining }: { initialOrders: Order[]; initialNow: number; dining: DiningSettings }) {
+type LiveOrder = Order & { customerPhone: string; createdAtIso: string };
+
+const patch = (code: string, status: "pronto" | "preparo", loja: string) =>
+  fetch(`/api/pedidos/${encodeURIComponent(code)}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ loja, status }) }).catch(() => undefined);
+
+export function Kds({ initialOrders, initialNow, dining, storeSlug, account, canBack = true }: { initialOrders: Order[]; initialNow: number; dining: DiningSettings; storeSlug: string; account?: React.ReactNode; canBack?: boolean }) {
   const [diningNow] = useDiningSettings(dining);
   const [orders, setOrders] = useState(initialOrders);
   const [now, setNow] = useState(initialNow);
@@ -25,6 +30,34 @@ export function Kds({ initialOrders, initialNow, dining }: { initialOrders: Orde
   const [done, setDone] = useState<Record<string, number[]>>({});
   const [recent, setRecent] = useState<Order[]>([]);
   const chan = useRef<ReturnType<typeof openChannel> | null>(null);
+  // pedidos do cardápio vindos do banco: o tablet da cozinha funciona sem o gestor aberto no mesmo aparelho
+  const [dbRaw, setDbOrders] = useState<(Order & { ageMin: number })[]>([]);
+  const [dbOn, setDbOn] = useState(false);
+  useEffect(() => {
+    let stop = false;
+    const pull = async () => {
+      try {
+        const res = await fetch(`/api/pedidos?loja=${storeSlug}`, { cache: "no-store" });
+        if (!res.ok) return;
+        const { orders: list } = (await res.json()) as { orders: LiveOrder[] };
+        if (stop) return;
+        setDbOn(true);
+        const t = Date.now();
+        setDbOrders(list.map(({ customerPhone, createdAtIso, ...o }) => {
+          void customerPhone;
+          return { ...o, ageMin: Math.max(0, Math.round((t - Date.parse(createdAtIso)) / 60000)) };
+        }));
+      } catch {
+        /* sem rede: tenta de novo */
+      }
+    };
+    void pull();
+    const id = window.setInterval(pull, 4000);
+    return () => {
+      stop = true;
+      window.clearInterval(id);
+    };
+  }, [storeSlug]);
 
   useEffect(() => {
     const ch = openChannel((m) => {
@@ -43,18 +76,31 @@ export function Kds({ initialOrders, initialNow, dining }: { initialOrders: Orde
     };
   }, []);
 
-  const queue = orders
+  // idade real de cada pedido, no relógio da tela
+  const dbOrders: Order[] = dbRaw.map(({ ageMin, ...o }) => ({ ...o, createdAt: now - ageMin }));
+  // ligado ao gestor neste aparelho: a lista dele manda; sozinho e com banco: só pedidos reais
+  const chanCodes = new Set(orders.map((o) => o.code));
+  const all = linked ? [...orders, ...dbOrders.filter((o) => !chanCodes.has(o.code))] : dbOn ? dbOrders : orders;
+  const queue = all
     .filter((o) => o.status === "preparo" && (filter === "todos" || o.type === filter))
     .sort((a, b) => a.createdAt - b.createdAt);
-  const counts = (t: Filter) => orders.filter((o) => o.status === "preparo" && (t === "todos" || o.type === t)).length;
+  const counts = (t: Filter) => all.filter((o) => o.status === "preparo" && (t === "todos" || o.type === t)).length;
 
   const bump = (o: Order) => {
     chan.current?.post({ kind: "bump", id: o.id });
+    if (o.id.startsWith("db_")) {
+      void patch(o.code, "pronto", storeSlug);
+      setDbOrders((os) => os.map((x) => (x.id === o.id ? { ...x, status: "pronto" as const } : x)));
+    }
     setOrders((os) => os.map((x) => (x.id === o.id ? { ...x, status: "pronto" } : x)));
     setRecent((r) => [o, ...r].slice(0, 5));
   };
   const recall = (o: Order) => {
     chan.current?.post({ kind: "recall", id: o.id });
+    if (o.id.startsWith("db_")) {
+      void patch(o.code, "preparo", storeSlug);
+      setDbOrders((os) => os.map((x) => (x.id === o.id ? { ...x, status: "preparo" as const } : x)));
+    }
     setOrders((os) => os.map((x) => (x.id === o.id ? { ...x, status: "preparo" } : x)));
     setRecent((r) => r.filter((x) => x.id !== o.id));
   };
@@ -62,10 +108,17 @@ export function Kds({ initialOrders, initialNow, dining }: { initialOrders: Orde
   return (
     <div className="kds">
       <header className="kds-bar">
-        <Link href="/loja/pedidos" className="kds-brand" aria-label="Voltar ao gestor de pedidos">
-          <FornumSymbol size={24} />
-          <span>Cozinha</span>
-        </Link>
+        {canBack ? (
+          <Link href="/loja/pedidos" className="kds-brand" aria-label="Voltar ao gestor de pedidos">
+            <FornumSymbol size={24} />
+            <span>Cozinha</span>
+          </Link>
+        ) : (
+          <span className="kds-brand">
+            <FornumSymbol size={24} />
+            <span>Cozinha</span>
+          </span>
+        )}
         <span className="kds-clock num">{clock(now)}</span>
         <div className="kds-filters" role="group" aria-label="Filtrar pedidos">
           {(["todos", "delivery", "retirada", ...(diningNow.enabled ? (["mesa"] as const) : [])] as const).map((f) => (
@@ -74,8 +127,9 @@ export function Kds({ initialOrders, initialNow, dining }: { initialOrders: Orde
             </button>
           ))}
         </div>
-        <span className={`kds-link${linked ? " kds-link--on" : ""}`}>{linked ? "Ligado ao gestor de pedidos" : "Exemplo: abra o gestor em outra aba para ligar"}</span>
+        <span className={`kds-link${linked || dbOn ? " kds-link--on" : ""}`}>{linked ? "Ligado ao gestor de pedidos" : dbOn ? "Pedidos do cardápio ao vivo" : "Exemplo: abra o gestor em outra aba para ligar"}</span>
         <button type="button" className="kds-full" onClick={() => document.documentElement.requestFullscreen?.().catch(() => {})}>Tela cheia</button>
+        {account}
       </header>
 
       {queue.length === 0 ? (

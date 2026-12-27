@@ -59,8 +59,11 @@ Teste: no cartão, nome do titular `APRO` (aprovado) ou `OTHE` (recusado), CPF 1
 
 Pendente até os pedidos irem para o banco: o total ainda vem da tela do cliente (o servidor só confere a soma dos itens); o webhook só registra o aviso.
 
-## Login do painel
+## Login, equipe e níveis de acesso
 
-Painel da loja (`/loja/*`), cozinha (`/cozinha`) e a lista de pedidos (`GET/PATCH /api/pedidos`) exigem login (Supabase Auth, e-mail e senha), conferido em `src/proxy.ts`. Cardápio, pagamento, envio de pedido e link do motoboy seguem abertos.
-
-Contas: criadas no painel do Supabase (Authentication > Users > Add user, com Auto Confirm), com o cadastro público desligado. `FORNUM_EQUIPE` (opcional) limita a uma lista de e-mails separados por vírgula. Na Vercel, sem as variáveis do Supabase, o painel fica bloqueado.
+- **Níveis:** Administrador (tudo, com verificação em 2 etapas obrigatória), Gerente (operação e financeiro; no cardápio só marca em falta; entrega só leitura; sem Configurações) e Cozinha (só o KDS). Regras em `src/lib/roles.ts`, aplicadas no `src/proxy.ts`, nas rotas e nas telas.
+- **Equipe:** o Administrador convida em Configurações (e-mail e nível). O link `/convite/<código>` vale 7 dias e uma vez; a pessoa entra com Google (mesmo e-mail do convite) ou cria senha. O banco guarda só o hash do código.
+- **Dono inicial:** `FORNUM_DONO` (e-mails separados por vírgula) vira Administrador no primeiro acesso, se o e-mail da conta estiver confirmado ou for Google.
+- **Proteções:** Cloudflare Turnstile (`NEXT_PUBLIC_TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY`, e a mesma chave secreta no captcha do Supabase), senha forte com checagem no Have I Been Pwned (k-anonimidade), 5 erros no mesmo e-mail travam 15 min, registro de acessos em `access_log`.
+- **Esqueci a senha:** link do Supabase volta por `/auth/callback` para `/entrar/nova-senha`; trocar a senha encerra as outras sessões.
+- **Chaves:** `SUPABASE_SERVICE_ROLE_KEY` (criar a conta de quem aceita convite com senha) vem da integração Supabase da Vercel.

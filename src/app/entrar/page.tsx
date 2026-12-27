@@ -1,27 +1,27 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
-import { FornumSymbol, Wordmark } from "@/components/brand";
+import { AuthShell } from "./_ui/shell";
+import { GoogleButton } from "./_ui/google-button";
 import { LoginForm } from "./login-form";
-import "./entrar.css";
 
 export const metadata: Metadata = { title: "Entrar no painel" };
 
-export default function EntrarPage() {
+async function Google({ searchParams }: { searchParams: PageProps<"/entrar">["searchParams"] }) {
+  const sp = await searchParams;
+  const volta = typeof sp.volta === "string" ? sp.volta : undefined;
+  return <GoogleButton volta={volta} />;
+}
+
+export default function EntrarPage({ searchParams }: PageProps<"/entrar">) {
   return (
-    <main className="login">
-      <div className="login-card">
-        <span className="brand" aria-label="Fornum">
-          <FornumSymbol size={30} />
-          <Wordmark size={22} />
-        </span>
-        <div>
-          <h1>Entrar no painel da loja</h1>
-          <p className="muted">Pedidos, cozinha, clientes e financeiro. As contas da equipe são criadas pelo dono da loja.</p>
-        </div>
-        <Suspense fallback={null}>
-          <LoginForm />
-        </Suspense>
-      </div>
-    </main>
+    <AuthShell title="Entrar no painel da loja" lead="Pedidos, cozinha, clientes e financeiro. Só entra quem foi convidado pelo Administrador.">
+      <Suspense fallback={null}>
+        <Google searchParams={searchParams} />
+      </Suspense>
+      <p className="login-or">ou com e-mail e senha</p>
+      <Suspense fallback={null}>
+        <LoginForm />
+      </Suspense>
+    </AuthShell>
   );
 }

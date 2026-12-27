@@ -1,6 +1,26 @@
 .login { display: grid; place-items: center; min-height: 100dvh; padding: var(--s-lg); background: var(--paper); }
-.login-card { display: flex; flex-direction: column; gap: var(--s-lg); width: min(400px, 100%); padding: var(--s-xl) var(--s-lg); border: 1px solid var(--rule); border-radius: var(--r-card); background: var(--surface); }
-.login-card h1 { font-size: var(--t-xl); font-weight: 600; }
-.login-card p { font-size: var(--t-sm); }
+.login-card { display: flex; flex-direction: column; gap: var(--s-lg); width: min(420px, 100%); padding: var(--s-xl) var(--s-lg); border: 1px solid var(--rule); border-radius: var(--r-card); background: var(--surface); }
+.login-head { display: flex; flex-direction: column; gap: 6px; }
+.login-head h1 { font-size: var(--t-xl); font-weight: 600; overflow-wrap: break-word; }
+.login-head p { font-size: var(--t-sm); }
+.login-step { color: var(--muted); font-size: var(--t-xs); }
 .login-form { display: flex; flex-direction: column; gap: var(--s-md); }
-.login-form .btn { min-height: 44px; }
+.login-form .btn, .btn-google { min-height: 44px; width: 100%; justify-content: center; }
+.btn-google { display: inline-flex; align-items: center; gap: 10px; border: 1px solid var(--rule-strong, var(--rule)); background: var(--surface); color: var(--ink); font-weight: 600; }
+.btn-google:hover { background: var(--paper); }
+.login-or { display: flex; align-items: center; gap: var(--s-sm); color: var(--muted); font-size: var(--t-xs); }
+.login-or::before, .login-or::after { content: ""; flex: 1; border-top: 1px solid var(--rule); }
+.login-links { display: flex; justify-content: space-between; gap: var(--s-sm); flex-wrap: wrap; font-size: var(--t-sm); }
+.login-links a { color: var(--accent); }
+.field-hint { color: var(--muted); font-size: var(--t-xs); }
+.pw { position: relative; }
+.pw .input { width: 100%; padding-right: 84px; }
+.pw-toggle { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); padding: 4px 8px; border: 0; border-radius: 6px; background: none; color: var(--accent); font: inherit; font-size: var(--t-xs); font-weight: 600; cursor: pointer; }
+.pw-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.totp-qr { display: grid; place-items: center; padding: var(--s-sm); border: 1px solid var(--rule); border-radius: 10px; background: var(--surface); }
+.totp-qr img { width: 180px; height: 180px; }
+.totp-secret { font-size: var(--t-xs); letter-spacing: .04em; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.code-input { width: 100%; letter-spacing: .3em; font-size: var(--t-lg); text-align: center; font-variant-numeric: tabular-nums; }
+.steps-list { display: flex; flex-direction: column; gap: 8px; margin: 0; padding-left: 20px; font-size: var(--t-sm); }
+.role-card { display: flex; flex-direction: column; gap: 4px; padding: var(--s-sm) var(--s-md); border: 1px solid var(--rule); border-radius: 10px; background: var(--paper); font-size: var(--t-sm); }
+.btn-line { min-height: 44px; width: 100%; justify-content: center; border-color: var(--rule-strong); }

@@ -42,3 +42,8 @@
 .kds-recent button span { font-weight: 400; color: var(--kds-dim); margin-left: 4px; }
 .kds :focus-visible { outline: 3px solid var(--tijolo-claro); outline-offset: 2px; }
 .ticket-bar { padding: 0 14px 8px; font-size: var(--t-xs); color: var(--kds-dim); }
+.account--dark { margin-left: auto; border-left-color: var(--kds-line); }
+.account--dark .account-email, .account--dark .account-email small { color: var(--kds-text); }
+.account--dark .btn { color: var(--kds-text); }
+.account { display: flex; align-items: center; gap: 8px; padding-left: 12px; border-left: 1px solid var(--kds-line); }
+.account-email { display: flex; flex-direction: column; max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t-xs); }

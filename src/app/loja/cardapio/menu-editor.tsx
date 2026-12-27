@@ -7,7 +7,9 @@ import { MoneyField } from "@/components/money-field";
 import { money } from "@/lib/money";
 import type { Category, ComboRule, ComplementGroup, Crust, PizzaRules, Product } from "@/lib/types";
 
-export function MenuEditor(props: { categories: Category[]; products: Product[]; complements: ComplementGroup[]; pizzaRules: PizzaRules; storeSlug: string }) {
+export function MenuEditor(props: { categories: Category[]; products: Product[]; complements: ComplementGroup[]; pizzaRules: PizzaRules; storeSlug: string; canEdit?: boolean }) {
+  // Gerente: só marca disponível ou em falta. Preços, itens e regras ficam com o Administrador.
+  const canEdit = props.canEdit ?? true;
   const [tab, setTab] = useState<"produtos" | "regras">("produtos");
   const [rules, setRules] = useState(props.pizzaRules);
   const [cats, setCats] = useState(props.categories);
@@ -59,15 +61,19 @@ export function MenuEditor(props: { categories: Category[]; products: Product[];
       <div className="page-head">
         <div>
           <h1>Cardápio</h1>
-          <p>Categorias, produtos e regras da pizza. O que muda aqui aparece na hora no cardápio do cliente.</p>
+          <p>
+            {canEdit
+              ? "Categorias, produtos e regras da pizza. O que muda aqui aparece na hora no cardápio do cliente."
+              : "Marque o que acabou como Em falta e volte para Disponível quando repor. Preços, itens e adicionais só o Administrador muda."}
+          </p>
         </div>
         <div className="page-actions">
           <div className="seg" role="group" aria-label="O que editar">
             <button type="button" className="btn btn--ghost" aria-pressed={tab === "produtos"} onClick={() => setTab("produtos")}>Produtos</button>
-            <button type="button" className="btn btn--ghost" aria-pressed={tab === "regras"} onClick={() => setTab("regras")}>Sabores e bordas</button>
+            {canEdit && <button type="button" className="btn btn--ghost" aria-pressed={tab === "regras"} onClick={() => setTab("regras")}>Sabores e bordas</button>}
           </div>
           <Link className="btn" href={`/c/${props.storeSlug}`}>Ver como o cliente vê</Link>
-          {tab === "produtos" && <button type="button" className="btn btn--primary" onClick={newProduct}><IconPlus />Novo produto</button>}
+          {tab === "produtos" && canEdit && <button type="button" className="btn btn--primary" onClick={newProduct}><IconPlus />Novo produto</button>}
         </div>
       </div>
 
@@ -78,7 +84,7 @@ export function MenuEditor(props: { categories: Category[]; products: Product[];
         <nav className="panel cats" aria-label="Categorias">
           <div className="cats-head">
             <h2>Categorias</h2>
-            <button type="button" className="btn btn--ghost btn--sm"><IconPlus size={14} />Nova</button>
+            {canEdit && <button type="button" className="btn btn--ghost btn--sm"><IconPlus size={14} />Nova</button>}
           </div>
           {cats.map((c) => (
             <button
@@ -171,6 +177,15 @@ export function MenuEditor(props: { categories: Category[]; products: Product[];
               <h2 id="edit-title">{draft.name || "Novo produto"}</h2>
               <span className={`tag ${draft.available ? "tag--ok" : "tag--alert"}`}>{draft.available ? "Disponível" : "Em falta"}</span>
             </div>
+            {!canEdit && (
+              <>
+                <p className="notice"><span>Você pode deixar este item <strong>em falta</strong> ou <strong>disponível</strong>. O resto só o Administrador muda.</span></p>
+                <button type="button" className={`btn ${draft.available ? "btn--ghost" : "btn--primary"}`} onClick={() => toggle(draft.id)}>
+                  {draft.available ? "Marcar em falta" : "Marcar disponível"}
+                </button>
+              </>
+            )}
+            <fieldset className="plain-fieldset" disabled={!canEdit}>
             <label className="photo">
               <IconImage size={18} />
               Foto do produto
@@ -228,10 +243,13 @@ export function MenuEditor(props: { categories: Category[]; products: Product[];
               </fieldset>
             )}
             {draft.categoryId === "combos" && <ComboFields draft={draft} setDraft={setDraft} products={products} />}
+            </fieldset>
             {savedMsg && <div className="notice notice--ok" role="status">{savedMsg}</div>}
-            <button type="submit" className="btn btn--primary" disabled={nameMissing}>
-              Salvar {draft.name || "produto"}
-            </button>
+            {canEdit && (
+              <button type="submit" className="btn btn--primary" disabled={nameMissing}>
+                Salvar {draft.name || "produto"}
+              </button>
+            )}
           </form>
         ) : (
           <div className="panel empty">Escolha um produto para editar.</div>

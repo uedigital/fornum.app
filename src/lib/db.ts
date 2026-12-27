@@ -14,7 +14,7 @@ export function db(): Sql | null {
     const local = /localhost|127\.0\.0\.1/.test(url);
     // pooler do Supabase (porta 6543) não aceita prepared statements
     // a Vercel põe parâmetros extras no endereço (sslmode, supa); o SSL vai pela opção abaixo
-    g.__fornumSql = postgres(url.split("?")[0], { prepare: false, max: 3, idle_timeout: 20, ssl: local ? false : "require" });
+    g.__fornumSql = postgres(url.split("?")[0], { onnotice: () => {}, prepare: false, max: 3, idle_timeout: 20, ssl: local ? false : "require" });
   }
   return g.__fornumSql;
 }
@@ -68,6 +68,39 @@ export async function ready(): Promise<Sql | null> {
         unique (store_slug, code)
       );
       create index if not exists orders_live on orders (store_slug, created_at desc) where status not in ('finalizado', 'cancelado');
+      create table if not exists store_members (
+        id uuid primary key default gen_random_uuid(),
+        store_slug text not null,
+        email text not null,
+        user_id uuid,
+        name text,
+        role text not null check (role in ('admin', 'gerente', 'cozinha')),
+        status text not null default 'convidado' check (status in ('convidado', 'ativo', 'removido')),
+        invite_hash text,
+        invite_expires_at timestamptz,
+        invited_by text,
+        created_at timestamptz not null default now(),
+        accepted_at timestamptz,
+        updated_at timestamptz not null default now(),
+        unique (store_slug, email)
+      );
+      create index if not exists store_members_user on store_members (user_id);
+      create unique index if not exists store_members_invite on store_members (invite_hash) where invite_hash is not null;
+      create table if not exists access_log (
+        id bigserial primary key,
+        store_slug text not null,
+        user_id uuid,
+        email text,
+        action text not null,
+        detail text,
+        ip text,
+        user_agent text,
+        created_at timestamptz not null default now()
+      );
+      create index if not exists access_log_recent on access_log (store_slug, created_at desc);
+      create index if not exists access_log_fail on access_log (email, created_at desc) where action = 'login_falhou';
+      alter table store_members enable row level security;
+      alter table access_log enable row level security;
       alter table customers enable row level security;
       alter table orders enable row level security;
       `,

@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { FornumSymbol, Wordmark } from "./brand";
 import { useDiningSettings } from "@/lib/store-settings";
 import type { DiningSettings } from "@/lib/types";
+import { canOpen, type Role } from "@/lib/roles";
 
 const sections = [
   { href: "/loja/pedidos", label: "Pedidos" },
@@ -18,7 +19,8 @@ const sections = [
   { href: "/loja/configuracoes", label: "Configurações" },
 ] as const;
 
-export function StoreNav({ storeName, city, dining, account }: { storeName: string; city: string; dining: DiningSettings; account?: React.ReactNode }) {
+/** role vazio = ainda carregando: esconde o que é só do Administrador. */
+export function StoreNav({ storeName, city, dining, account, role }: { storeName: string; city: string; dining: DiningSettings; account?: React.ReactNode; role?: Role }) {
   const path = usePathname();
   const [d] = useDiningSettings(dining);
   return (
@@ -28,7 +30,7 @@ export function StoreNav({ storeName, city, dining, account }: { storeName: stri
         <Wordmark size={22} />
       </Link>
       <nav className="topnav" aria-label="Seções">
-        {sections.filter((s) => s.href !== "/loja/mesas" || d.enabled).map((s) => (
+        {sections.filter((s) => (s.href !== "/loja/mesas" || d.enabled) && canOpen(role ?? "gerente", s.href)).map((s) => (
           <Link key={s.href} href={s.href} aria-current={path.startsWith(s.href) ? "page" : undefined}>
             {s.label}
           </Link>

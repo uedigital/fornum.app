@@ -59,7 +59,8 @@ type Action =
   | { t: "move"; id: string; to: OrderStatus; courierId?: string }
   | { t: "saveCustomer"; customer: Customer; threadId: string }
   | { t: "addAddress"; customerId: string; address: SavedAddress }
-  | { t: "live"; order: LiveOrder };
+  | { t: "live"; order: LiveOrder }
+  | { t: "dbStatus"; code: string; status: OrderStatus };
 
 /** Pedido do cardápio que veio do banco (GET /api/pedidos). */
 type LiveOrder = Order & { customerPhone: string; createdAtIso: string };
@@ -235,6 +236,9 @@ function reducer(s: State, a: Action): State {
         ),
       };
     }
+    case "dbStatus":
+      // a cozinha marcou pronto (ou desfez) em outro aparelho
+      return { ...s, orders: s.orders.map((o) => (o.code === a.code && o.id.startsWith("db_") ? { ...o, status: a.status } : o)) };
     case "live": {
       // pedido feito no cardápio: entra com o status do banco (ou vai direto para o preparo com o aceite automático)
       const o = a.order;
@@ -474,7 +478,13 @@ export function Board({ initial, products, bands, settings, whatsapp, store, din
         setLiveOn(true);
         const { orders } = (await res.json()) as { orders: LiveOrder[] };
         for (const o of orders) {
-          if (stop || seenRef.current.has(o.code)) continue;
+          if (stop) break;
+          if (seenRef.current.has(o.code)) {
+            const local = stateRef.current.orders.find((x) => x.code === o.code);
+            const recent = Date.now() - (patchedAt.current.get(o.code) ?? 0) < 8000;
+            if (local && local.status !== o.status && !recent && (o.status === "pronto" || o.status === "preparo")) dispatch({ t: "dbStatus", code: o.code, status: o.status });
+            continue;
+          }
           seenRef.current.add(o.code);
           dispatch({ t: "live", order: o });
           setToast(`Novo pedido ${o.code}, ${o.customerName}, ${money(o.totalCents)}`);
@@ -493,12 +503,15 @@ export function Board({ initial, products, bands, settings, whatsapp, store, din
 
   // grava no banco cada mudança de coluna dos pedidos do cardápio
   const lastStatus = useRef<Map<string, OrderStatus>>(new Map());
+  const patchedAt = useRef<Map<string, number>>(new Map());
   useEffect(() => {
     const now = new Map<string, OrderStatus>();
     for (const o of s.orders) if (o.id.startsWith("db_")) now.set(o.code, o.status);
     for (const o of s.finalized) if (o.id.startsWith("db_")) now.set(o.code, "finalizado");
-    const send = (code: string, status: OrderStatus) =>
-      fetch(`/api/pedidos/${encodeURIComponent(code)}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ loja: store.slug, status }) }).catch(() => undefined);
+    const send = (code: string, status: OrderStatus) => {
+      patchedAt.current.set(code, Date.now());
+      return fetch(`/api/pedidos/${encodeURIComponent(code)}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ loja: store.slug, status }) }).catch(() => undefined);
+    };
     for (const [code, st] of now) if (lastStatus.current.get(code) !== st) void send(code, st);
     // saiu do quadro sem finalizar = recusado pela loja
     for (const code of lastStatus.current.keys()) if (!now.has(code)) void send(code, "cancelado");
