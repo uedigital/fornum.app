@@ -18,7 +18,7 @@ const sections = [
   { href: "/loja/configuracoes", label: "Configurações" },
 ] as const;
 
-export function StoreNav({ storeName, city, dining }: { storeName: string; city: string; dining: DiningSettings }) {
+export function StoreNav({ storeName, city, dining, account }: { storeName: string; city: string; dining: DiningSettings; account?: React.ReactNode }) {
   const path = usePathname();
   const [d] = useDiningSettings(dining);
   return (
@@ -38,6 +38,7 @@ export function StoreNav({ storeName, city, dining }: { storeName: string; city:
         <strong>{storeName}</strong>
         <span>{city}</span>
       </div>
+      {account}
     </header>
   );
 }

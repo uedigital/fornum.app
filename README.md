@@ -58,3 +58,9 @@ Variáveis em `.env.example`. Sem elas, as telas ficam no modo demonstração. H
 Teste: no cartão, nome do titular `APRO` (aprovado) ou `OTHE` (recusado), CPF 12345678909, cartão Mastercard 5480 8328 0103 3311, CVV 123, validade 11/30.
 
 Pendente até os pedidos irem para o banco: o total ainda vem da tela do cliente (o servidor só confere a soma dos itens); o webhook só registra o aviso.
+
+## Login do painel
+
+Painel da loja (`/loja/*`), cozinha (`/cozinha`) e a lista de pedidos (`GET/PATCH /api/pedidos`) exigem login (Supabase Auth, e-mail e senha), conferido em `src/proxy.ts`. Cardápio, pagamento, envio de pedido e link do motoboy seguem abertos.
+
+Contas: criadas no painel do Supabase (Authentication > Users > Add user, com Auto Confirm), com o cadastro público desligado. `FORNUM_EQUIPE` (opcional) limita a uma lista de e-mails separados por vírgula. Na Vercel, sem as variáveis do Supabase, o painel fica bloqueado.

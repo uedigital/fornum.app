@@ -1,0 +1,6 @@
+.login { display: grid; place-items: center; min-height: 100dvh; padding: var(--s-lg); background: var(--paper); }
+.login-card { display: flex; flex-direction: column; gap: var(--s-lg); width: min(400px, 100%); padding: var(--s-xl) var(--s-lg); border: 1px solid var(--rule); border-radius: var(--r-card); background: var(--surface); }
+.login-card h1 { font-size: var(--t-xl); font-weight: 600; }
+.login-card p { font-size: var(--t-sm); }
+.login-form { display: flex; flex-direction: column; gap: var(--s-md); }
+.login-form .btn { min-height: 44px; }

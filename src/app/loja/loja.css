@@ -322,3 +322,5 @@ dialog.modal--wide { width: min(760px, calc(100vw - 32px)); }
 .goto .input { width: 120px; }
 
 .cell-sub { display: block; color: var(--muted); font-size: var(--t-xs); }
+.account { display: flex; align-items: center; gap: var(--s-xs); padding-left: var(--s-sm); border-left: 1px solid var(--rule); min-width: 0; }
+.account-email { max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t-xs); color: var(--muted); }

@@ -469,7 +469,7 @@ export function Board({ initial, products, bands, settings, whatsapp, store, din
     const pull = async () => {
       try {
         const res = await fetch(`/api/pedidos?loja=${store.slug}`, { cache: "no-store" });
-        if (res.status === 503) return setLiveOn(false);
+        if (res.status === 503 || res.status === 401) return setLiveOn(false);
         if (!res.ok) return;
         setLiveOn(true);
         const { orders } = (await res.json()) as { orders: LiveOrder[] };
