@@ -14,12 +14,16 @@ const SEG: Record<CustomerSegment, { label: string; cls: string }> = {
   novo_contato: { label: "Novo contato", cls: "tag--accent" },
 };
 
-const FILTERS: { id: "todos" | CustomerSegment; label: string }[] = [
+type FilterId = "todos" | "promocoes" | CustomerSegment;
+const inFilter = (c: Customer, f: FilterId) => f === "todos" || (f === "promocoes" ? c.marketingOptIn : c.segment === f);
+
+const FILTERS: { id: FilterId; label: string }[] = [
   { id: "todos", label: "Todos" },
   { id: "recorrente", label: "Recorrentes" },
   { id: "primeiro", label: "Primeiro pedido" },
   { id: "sumido", label: "Sumidos há 90 dias" },
   { id: "novo_contato", label: "Novos contatos" },
+  { id: "promocoes", label: "Aceitam promoções" },
 ];
 
 export function CustomerList({ customers }: { customers: Customer[] }) {
@@ -29,7 +33,7 @@ export function CustomerList({ customers }: { customers: Customer[] }) {
   const [seg, setSeg] = useState<(typeof FILTERS)[number]["id"]>("todos");
   const term = q.trim().toLowerCase();
   const list = all.filter(
-    (c) => (seg === "todos" || c.segment === seg) && (!term || c.name.toLowerCase().includes(term) || c.phone.replace(/\D/g, "").includes(term.replace(/\D/g, "") || "§")),
+    (c) => inFilter(c, seg) && (!term || c.name.toLowerCase().includes(term) || c.phone.replace(/\D/g, "").includes(term.replace(/\D/g, "") || "§")),
   );
 
   return (
@@ -43,7 +47,7 @@ export function CustomerList({ customers }: { customers: Customer[] }) {
         <div className="seg" role="group" aria-label="Filtrar por situação">
           {FILTERS.map((f) => (
             <button key={f.id} type="button" className="btn btn--ghost" aria-pressed={seg === f.id} onClick={() => setSeg(f.id)}>
-              {f.label} <span className="muted num">{f.id === "todos" ? all.length : all.filter((c) => c.segment === f.id).length}</span>
+              {f.label} <span className="muted num">{all.filter((c) => inFilter(c, f.id)).length}</span>
             </button>
           ))}
         </div>
@@ -55,7 +59,7 @@ export function CustomerList({ customers }: { customers: Customer[] }) {
         <div className="panel empty">Ninguém encontrado com esse filtro.</div>
       ) : (
         <div className="table-wrap">
-          <table className="table" style={{ minWidth: 860 }}>
+          <table className="table">
             <thead>
               <tr>
                 <th>Cliente</th>
@@ -64,6 +68,7 @@ export function CustomerList({ customers }: { customers: Customer[] }) {
                 <th className="r">Último pedido</th>
                 <th className="r">Ticket médio</th>
                 <th className="r">Total gasto</th>
+                <th>Promoções</th>
                 <th>Situação</th>
                 <th><span className="sr-only">Conversa</span></th>
               </tr>
@@ -71,12 +76,23 @@ export function CustomerList({ customers }: { customers: Customer[] }) {
             <tbody>
               {list.map((c) => (
                 <tr key={c.id}>
-                  <td><strong>{c.name}</strong></td>
+                  <td>
+                    <strong>{c.name}</strong>
+                    {c.email && <small className="cell-sub">{c.email}</small>}
+                    {c.source === "cardapio" && <small className="cell-sub">Cadastro no cardápio</small>}
+                  </td>
                   <td className="num">{c.phone}</td>
                   <td className="r">{c.orders}</td>
                   <td className="r">{c.lastOrder ?? <span className="muted">nunca pediu</span>}</td>
                   <td className="r">{c.orders ? money(c.avgTicketCents) : "—"}</td>
                   <td className="r">{c.orders ? money(c.totalCents) : "—"}</td>
+                  <td>
+                    {c.marketingOptIn ? (
+                      <span className="tag tag--ok" title={c.optInAt ? `Aceitou em ${new Date(c.optInAt).toLocaleString("pt-BR")}: ${c.optInText ?? ""}` : undefined}>Aceita</span>
+                    ) : (
+                      <span className="muted">Não</span>
+                    )}
+                  </td>
                   <td><span className={`tag ${SEG[c.segment].cls}`}>{SEG[c.segment].label}</span></td>
                   <td><Link href="/loja/pedidos" aria-label={`Abrir conversa com ${c.name}`}>Conversa</Link></td>
                 </tr>
@@ -88,6 +104,7 @@ export function CustomerList({ customers }: { customers: Customer[] }) {
 
       <section className="notes">
         <p className="notice"><span><strong>Sumido</strong> é quem pediu antes e está há mais de 90 dias sem pedir. É a lista para chamar de volta, uma pessoa por vez, pela conversa do WhatsApp.</span></p>
+        <p className="notice"><span><strong>Aceitam promoções</strong> são os clientes que marcaram a caixa no cadastro. Só eles podem receber ofertas por WhatsApp ou e-mail; os outros recebem apenas os avisos do pedido. Passe o mouse em Aceita para ver quando e com que texto aceitaram.</span></p>
         <p className="notice"><span><strong>Novo contato</strong> é quem escreveu no WhatsApp e ainda não pediu. Aparece igual na lista de conversas do gestor de pedidos.</span></p>
       </section>
     </>

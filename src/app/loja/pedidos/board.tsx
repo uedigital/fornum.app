@@ -192,7 +192,7 @@ function reducer(s: State, a: Action): State {
         const th = threads.find((t) => t.customerId === order.customerId);
         customers[order.customerId] = {
           id: order.customerId, name: order.customerName, phone: th?.phone ?? "", orders: 1, lastOrder: "26/12",
-          avgTicketCents: order.totalCents, totalCents: order.totalCents, segment: "primeiro", addresses: addr, registered: true,
+          avgTicketCents: order.totalCents, totalCents: order.totalCents, segment: "primeiro", addresses: addr, registered: true, marketingOptIn: false,
         };
       } else if (addr.length && !known.addresses.some((x) => x.text === addr[0].text)) {
         customers[order.customerId] = { ...known, addresses: [...known.addresses, ...addr] };
@@ -1180,7 +1180,7 @@ function CustomerView(props: {
   const fromOrder = props.source === "pedido";
   const base: Customer = customer ?? {
     id: thread.customerId!, name: thread.name, phone: thread.phone, orders: 0, lastOrder: null,
-    avgTicketCents: 0, totalCents: 0, segment: "novo_contato", addresses: [], registered: false,
+    avgTicketCents: 0, totalCents: 0, segment: "novo_contato", addresses: [], registered: false, marketingOptIn: false,
   };
   const [name, setName] = useState(base.registered ? base.name : thread.name);
   const [notes, setNotes] = useState(base.notes ?? "");

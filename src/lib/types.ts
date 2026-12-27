@@ -193,6 +193,24 @@ export interface Customer {
   notes?: string;
   /** false = só existe pela conversa do WhatsApp, ainda sem cadastro salvo */
   registered: boolean;
+  email?: string;
+  /** de onde veio o cadastro */
+  source?: "cardapio" | "whatsapp" | "loja";
+  /** aceitou receber promoções da loja (LGPD: só com aceite explícito) */
+  marketingOptIn: boolean;
+  /** quando aceitou e o texto que leu, para comprovar o consentimento */
+  optInAt?: string;
+  optInText?: string;
+}
+
+/** O que o cliente informa no cadastro do cardápio. */
+export interface CustomerSignup {
+  firstName: string;
+  lastName: string;
+  /** só números, com DDD */
+  phone: string;
+  email: string;
+  marketingOptIn: boolean;
 }
 
 export type ContactKind = "cliente" | "novo_contato" | "fornecedor";

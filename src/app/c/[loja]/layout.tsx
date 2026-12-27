@@ -12,7 +12,7 @@ export default async function CustomerLayout({ children, params }: LayoutProps<"
   return (
     <div className="cx" style={{ ["--store-accent" as string]: store.accent }}>
       <CartProvider store={store} bands={bands} settings={settings}>
-        <CustomerProvider>{children}</CustomerProvider>
+        <CustomerProvider storeSlug={store.slug} storeName={store.name}>{children}</CustomerProvider>
       </CartProvider>
     </div>
   );

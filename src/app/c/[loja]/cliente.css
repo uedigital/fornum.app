@@ -173,3 +173,5 @@ dialog.sheet::backdrop { background: var(--scrim); }
 .cx-card-head { display: flex; justify-content: space-between; align-items: center; gap: var(--s-sm); }
 .cx-step { display: flex; flex-direction: column; gap: 4px; }
 .cx-step p { font-size: var(--t-sm); color: var(--ink-2); }
+.cx-check { display: flex; gap: 10px; align-items: flex-start; font-size: var(--t-sm); color: var(--ink-2); cursor: pointer; }
+.cx-check input { flex: none; width: 20px; height: 20px; margin: 1px 0 0; accent-color: var(--store-accent); }

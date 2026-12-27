@@ -320,3 +320,5 @@ dialog.modal--wide { width: min(760px, calc(100vw - 32px)); }
 .settings-save { display: flex; align-items: center; gap: 12px; }
 .goto { display: flex; gap: 6px; }
 .goto .input { width: 120px; }
+
+.cell-sub { display: block; color: var(--muted); font-size: var(--t-xs); }
