@@ -96,6 +96,8 @@ export interface Order {
   type: OrderType;
   customerId: string;
   customerName: string;
+  /** endereço de entrega copiado no momento do pedido */
+  address: string | null;
   items: OrderItem[];
   /** cópia do momento da venda */
   distanceKm: number | null;
@@ -112,6 +114,14 @@ export interface Order {
   customerNotified?: boolean;
 }
 
+export interface SavedAddress {
+  text: string;
+  /** distância da rota até a loja, do Google Maps (cache por endereço) */
+  km: number;
+  /** de onde veio: digitado no cardápio, na conversa ou pela loja */
+  source: "cardapio" | "conversa" | "loja";
+}
+
 export type CustomerSegment = "recorrente" | "primeiro" | "sumido" | "novo_contato";
 
 export interface Customer {
@@ -125,6 +135,10 @@ export interface Customer {
   totalCents: Cents;
   segment: CustomerSegment;
   since?: string;
+  addresses: SavedAddress[];
+  notes?: string;
+  /** false = só existe pela conversa do WhatsApp, ainda sem cadastro salvo */
+  registered: boolean;
 }
 
 export type ContactKind = "cliente" | "novo_contato" | "fornecedor";
@@ -139,7 +153,10 @@ export interface WaMessage {
 export interface WaThread {
   id: string;
   customerId: string | null;
+  /** nome que a pessoa usa no WhatsApp (vem da API junto com a mensagem) */
   name: string;
+  /** telefone do WhatsApp, vem junto com a primeira mensagem */
+  phone: string;
   kind: ContactKind;
   kindLabel: string;
   info: string;

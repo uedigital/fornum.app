@@ -188,3 +188,34 @@
   .columns { gap: 8px; }
   .order { padding: 10px; }
 }
+
+/* abas da conversa: conversa, pedido e cadastro abrem no lugar do chat */
+.wa-tabs { display: flex; gap: 2px; margin-top: 2px; border-bottom: 1px solid var(--rule); margin-bottom: -13px; }
+.wa-tabs button { position: relative; display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 0 10px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--ink-2); font-size: var(--t-sm); font-weight: 500; cursor: pointer; transition: color var(--dur) var(--ease), border-color var(--dur) var(--ease); }
+.wa-tabs button:hover { color: var(--ink); }
+.wa-tabs button[aria-selected="true"] { color: var(--ink); font-weight: 600; border-bottom-color: var(--accent); }
+.wa-tab-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
+.wa-detail { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: var(--s-md); padding: var(--s-md); background: var(--surface); max-height: calc(100vh - 240px); }
+.wa-detail h3 { font-size: var(--t-xs); font-weight: 600; color: var(--muted); margin-bottom: 6px; }
+.wa-detail section { display: flex; flex-direction: column; gap: 6px; padding-bottom: var(--s-sm); border-bottom: 1px solid var(--rule); }
+.detail-top { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; font-size: var(--t-xs); }
+.detail-items { list-style: none; margin: 0 0 4px; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: var(--t-sm); }
+.detail-items li { display: grid; grid-template-columns: 28px 1fr auto; gap: 8px; align-items: baseline; }
+.detail-items small { display: block; color: var(--muted); font-size: var(--t-xs); }
+.wa-detail .kv dd { text-align: right; }
+.bubble-row { display: flex; flex-direction: column; gap: 4px; }
+.bubble-row--in { align-items: flex-start; }
+.bubble-row--out, .bubble-row--auto { align-items: flex-end; }
+.bubble-row .bubble { align-self: auto; }
+.addr-hint { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; max-width: 85%; padding: 10px 12px; border: 1px dashed var(--accent); border-radius: var(--r-card); background: var(--accent-soft); font-size: var(--t-xs); color: var(--ink-2); }
+.addr-hint > span:first-child { display: inline-flex; align-items: center; gap: 4px; font-weight: 600; color: var(--accent); }
+.addr-hint strong { font-size: var(--t-sm); color: var(--ink); }
+.addr-list { list-style: none; margin: 0 0 6px; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.addr-list li { display: flex; flex-direction: column; padding: 8px 10px; border: 1px solid var(--rule); border-radius: var(--r-input); font-size: var(--t-sm); }
+.addr-list span { font-size: var(--t-xs); color: var(--muted); }
+/* pedido e cadastro usam a largura toda do painel; a lista de contatos volta na aba Conversa */
+.wa-body--wide { grid-template-columns: minmax(0, 1fr) !important; }
+.wa-body--wide .wa-list { display: none; }
+.wa-tabs button { white-space: nowrap; }
+.wa-detail .kv dd { overflow-wrap: anywhere; }
+.wa-detail .kv dd:has(> strong), .detail-items .num { white-space: nowrap; }

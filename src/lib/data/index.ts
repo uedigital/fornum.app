@@ -27,6 +27,7 @@ export async function getShiftBoard() {
     orders: clone(mock.orders),
     threads: clone(mock.waThreads),
     couriers: clone(mock.couriers),
+    customers: clone(mock.customers),
     nowMin: mock.NOW_MIN,
     finalizedToday: mock.FINALIZED_TODAY,
   };

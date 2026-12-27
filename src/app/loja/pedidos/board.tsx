@@ -2,12 +2,15 @@
 
 import { useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { IconAlert, IconCheck, IconPause, IconPlay, IconPlus, IconSearch } from "@/components/icons";
+import { IconAlert, IconCheck, IconInfo, IconPause, IconPlay, IconPlus, IconSearch } from "@/components/icons";
 import { money, km } from "@/lib/money";
-import { quote } from "@/lib/delivery";
+import { mockRouteDistance, quote } from "@/lib/delivery";
+import { detectAddress } from "@/lib/address-detect";
 import { clock, lateBy, paymentLabel } from "@/lib/order-format";
 import type {
   Courier,
+  Customer,
+  SavedAddress,
   DeliverySettings,
   DistanceBand,
   Order,
@@ -31,6 +34,7 @@ interface State {
   finalizedBase: number;
   seq: number;
   paused: boolean;
+  customers: Record<string, Customer>;
 }
 
 type Action =
@@ -45,7 +49,9 @@ type Action =
   | { t: "advance"; id: string; courierId?: string }
   | { t: "arrive"; order: Order; thread?: WaThread }
   | { t: "send"; threadId: string; text: string }
-  | { t: "pause" };
+  | { t: "pause" }
+  | { t: "saveCustomer"; customer: Customer; threadId: string }
+  | { t: "addAddress"; customerId: string; address: SavedAddress };
 
 const NEXT: Record<OrderStatus, OrderStatus> = {
   analise: "preparo",
@@ -167,7 +173,19 @@ function reducer(s: State, a: Action): State {
       );
       // conversa com mensagem nova sobe para o topo
       threads = [...threads.filter((t) => t.customerId === order.customerId), ...threads.filter((t) => t.customerId !== order.customerId)];
-      return { ...s, orders: [...s.orders, order], threads, seq: s.seq + 1 };
+      const customers = { ...s.customers };
+      const known = customers[order.customerId];
+      const addr: SavedAddress[] = order.address && order.distanceKm !== null ? [{ text: order.address, km: order.distanceKm, source: "cardapio" }] : [];
+      if (!known) {
+        const th = threads.find((t) => t.customerId === order.customerId);
+        customers[order.customerId] = {
+          id: order.customerId, name: order.customerName, phone: th?.phone ?? "", orders: 1, lastOrder: "26/12",
+          avgTicketCents: order.totalCents, totalCents: order.totalCents, segment: "primeiro", addresses: addr, registered: true,
+        };
+      } else if (addr.length && !known.addresses.some((x) => x.text === addr[0].text)) {
+        customers[order.customerId] = { ...known, addresses: [...known.addresses, ...addr] };
+      }
+      return { ...s, orders: [...s.orders, order], threads, customers, seq: s.seq + 1 };
     }
     case "send":
       return {
@@ -178,21 +196,36 @@ function reducer(s: State, a: Action): State {
       };
     case "pause":
       return { ...s, paused: !s.paused };
+    case "saveCustomer":
+      return {
+        ...s,
+        customers: { ...s.customers, [a.customer.id]: { ...a.customer, registered: true } },
+        threads: s.threads.map((t) =>
+          t.id === a.threadId && t.kind === "novo_contato" ? { ...t, kindLabel: "Cadastrado, ainda sem pedido" } : t,
+        ),
+      };
+    case "addAddress": {
+      const c = s.customers[a.customerId];
+      if (!c || c.addresses.some((x) => x.text.toLowerCase() === a.address.text.toLowerCase())) return s;
+      return { ...s, customers: { ...s.customers, [a.customerId]: { ...c, addresses: [...c.addresses, a.address] } } };
+    }
   }
 }
 
 /* ---------------- simulação ---------------- */
 
 const SIM_PEOPLE = [
-  { id: "sim-helena", name: "Helena" },
-  { id: "sim-otavio", name: "Otávio" },
-  { id: "sim-bianca", name: "Bianca" },
-  { id: "sim-diego", name: "Diego" },
-  { id: "sim-renata", name: "Renata" },
-  { id: "sim-gustavo", name: "Gustavo" },
-  { id: "juliana", name: "Juliana" },
-  { id: "marcos", name: "Marcos" },
+  { id: "sim-helena", name: "Helena", phone: "(51) 98411-2087" },
+  { id: "sim-otavio", name: "Otávio", phone: "(51) 99702-5530" },
+  { id: "sim-bianca", name: "Bianca", phone: "(51) 98163-9914" },
+  { id: "sim-diego", name: "Diego", phone: "(51) 99258-0461" },
+  { id: "sim-renata", name: "Renata", phone: "(51) 98837-3375" },
+  { id: "sim-gustavo", name: "Gustavo", phone: "(51) 99490-6128" },
+  { id: "juliana", name: "Juliana", phone: "" },
+  { id: "marcos", name: "Marcos", phone: "" },
 ];
+
+const SIM_STREETS = ["Rua Exemplo", "Rua das Acácias", "Rua do Moinho", "Avenida dos Ipês", "Rua da Olaria", "Rua das Palmeiras"];
 
 function rnd<T>(arr: T[]): T {
   return arr[Math.floor(Math.random() * arr.length)];
@@ -220,6 +253,7 @@ function makeOrder(s: State, products: Product[], bands: DistanceBand[], setting
     type: okQ ? "delivery" : "retirada",
     customerId: person.id,
     customerName: person.name,
+    address: okQ ? `${rnd(SIM_STREETS)}, ${100 + Math.floor(Math.random() * 3900)}` : null,
     items,
     distanceKm: okQ ? dist : null,
     deliveryFeeCents: okQ ? okQ.feeCents : 0,
@@ -241,6 +275,7 @@ function makeOrder(s: State, products: Product[], bands: DistanceBand[], setting
         id: `w_${person.id}`,
         customerId: person.id,
         name: person.name,
+        phone: person.phone,
         kind: "cliente",
         kindLabel: "Primeiro pedido",
         info: "Primeiro pedido pelo cardápio do Fornum.",
@@ -263,6 +298,7 @@ export interface BoardProps {
     orders: Order[];
     threads: WaThread[];
     couriers: Courier[];
+    customers: Customer[];
     nowMin: number;
     finalizedToday: number;
   };
@@ -288,6 +324,7 @@ export function Board({ initial, products, bands, settings, whatsapp }: BoardPro
     finalizedBase: estado === "vazio" ? 0 : initial.finalizedToday,
     seq: 0,
     paused: false,
+    customers: Object.fromEntries(initial.customers.map((c) => [c.id, c])),
   }));
   const [sim, setSim] = useState(false);
   const [waOpen, setWaOpen] = useState(true);
@@ -481,6 +518,15 @@ export function Board({ initial, products, bands, settings, whatsapp }: BoardPro
             const o = s.orders.find((x) => x.code === code);
             if (o) dispatch({ t: "pickOrder", id: o.id });
           }}
+          orders={[...s.orders, ...s.finalized]}
+          customers={s.customers}
+          now={s.now}
+          bands={bands}
+          settings={settings}
+          courierName={courierName}
+          onAdvance={(id) => dispatch({ t: "advance", id })}
+          onSaveCustomer={(customer) => thread && dispatch({ t: "saveCustomer", customer, threadId: thread.id })}
+          onAddAddress={(customerId, address) => dispatch({ t: "addAddress", customerId, address })}
         />
       ) : (
         <button type="button" className="strip strip--wa" onClick={() => setWaOpen(true)} aria-label="Abrir o WhatsApp da loja">
@@ -596,45 +642,56 @@ function Dispatch({ couriers, onGo }: { couriers: Courier[]; onGo: (id: string) 
   );
 }
 
+type PanelView = "conversa" | "pedido" | "cadastro";
+
+const STATUS_LABEL: Record<OrderStatus, string> = {
+  analise: "Em análise",
+  preparo: "Em preparo",
+  pronto: "Pronto",
+  entrega: "Em entrega",
+  finalizado: "Finalizado",
+  cancelado: "Cancelado",
+};
+
 function WhatsAppPanel(props: {
   threads: WaThread[];
   thread: WaThread | null;
   whatsapp: string;
   down: boolean;
+  orders: Order[];
+  customers: Record<string, Customer>;
+  now: number;
+  bands: DistanceBand[];
+  settings: DeliverySettings;
+  courierName: (id: string | null) => string;
   onReconnect: () => void;
   onPick: (id: string) => void;
   onSend: (text: string) => void;
   onClose: () => void;
   onOpenOrder: (code: string) => void;
+  onAdvance: (id: string) => void;
+  onSaveCustomer: (c: Customer) => void;
+  onAddAddress: (customerId: string, a: SavedAddress) => void;
 }) {
   const { threads, thread, whatsapp, down } = props;
   const [q, setQ] = useState("");
   const [onlyUnread, setOnlyUnread] = useState(false);
-  const [draft, setDraft] = useState("");
-  const logRef = useRef<HTMLDivElement>(null);
+  const [view, setView] = useState<PanelView>("conversa");
   const unreadCount = threads.filter((t) => t.unread > 0).length;
   const list = useMemo(
-    () =>
-      threads.filter(
-        (t) => (!onlyUnread || t.unread > 0) && t.name.toLowerCase().includes(q.trim().toLowerCase()),
-      ),
+    () => threads.filter((t) => (!onlyUnread || t.unread > 0) && t.name.toLowerCase().includes(q.trim().toLowerCase())),
     [threads, q, onlyUnread],
   );
-
-  useEffect(() => {
-    logRef.current?.scrollTo({ top: logRef.current.scrollHeight });
-  }, [thread?.messages.length, thread?.id]);
+  const order = thread?.orderCode ? props.orders.find((o) => o.code === thread.orderCode) ?? null : null;
+  const customer = thread?.customerId ? props.customers[thread.customerId] ?? null : null;
+  const current: PanelView = view === "pedido" && !order ? "conversa" : view === "cadastro" && !thread?.customerId ? "conversa" : view;
 
   return (
     <aside className="wa" aria-label="WhatsApp da loja">
       <div className="wa-head">
         <div className="wa-title">
           <strong>WhatsApp da loja</strong>
-          {down ? (
-            <span className="wa-down">Desconectado</span>
-          ) : (
-            <span className="wa-on">Conectado, {whatsapp}</span>
-          )}
+          {down ? <span className="wa-down">Desconectado</span> : <span className="wa-on">Conectado, {whatsapp}</span>}
         </div>
         <button type="button" className="btn btn--ghost btn--sm" onClick={props.onClose}>Recolher</button>
       </div>
@@ -647,7 +704,7 @@ function WhatsAppPanel(props: {
           <button type="button" className="btn btn--primary" onClick={props.onReconnect}>Reconectar</button>
         </div>
       ) : (
-        <div className="wa-body">
+        <div className={`wa-body${current !== "conversa" ? " wa-body--wide" : ""}`}>
           <div className="wa-list">
             <div className="wa-search">
               <label className="sr-only" htmlFor="busca-contato">Buscar contato</label>
@@ -687,43 +744,59 @@ function WhatsAppPanel(props: {
             <div className="wa-chat">
               <div className="wa-chat-head">
                 <div>
-                  <strong>{thread.name}</strong>
+                  <strong>{customer?.registered ? customer.name : thread.name}</strong>
                   <span className={`ct-kind ct-kind--${thread.kind}`}>{thread.kindLabel}</span>
                 </div>
-                <p>{thread.info}</p>
-                <div className="wa-chat-actions">
-                  {thread.orderCode && (
-                    <button type="button" className="btn btn--sm" onClick={() => props.onOpenOrder(thread.orderCode!)}>
-                      Ver pedido {thread.orderCode}
+                <p className="num">{thread.phone}{thread.info ? `. ${thread.info}` : ""}</p>
+                <div className="wa-tabs" role="tablist" aria-label={`Conversa com ${thread.name}`}>
+                  <button type="button" role="tab" aria-selected={current === "conversa"} onClick={() => setView("conversa")}>Conversa</button>
+                  {order && (
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={current === "pedido"}
+                      onClick={() => {
+                        setView("pedido");
+                        props.onOpenOrder(order.code);
+                      }}
+                    >
+                      Pedido {order.code}
                     </button>
                   )}
-                  <a className="btn btn--sm" href="/loja/clientes">
-                    {thread.kind === "novo_contato" ? "Cadastrar cliente" : thread.kind === "fornecedor" ? "Ver contato" : "Ver cadastro"}
-                  </a>
+                  {thread.customerId && (
+                    <button type="button" role="tab" aria-selected={current === "cadastro"} onClick={() => setView("cadastro")}>
+                      Cadastro
+                      {customer && !customer.registered && <span className="wa-tab-dot" aria-label="sem cadastro salvo" />}
+                    </button>
+                  )}
                 </div>
               </div>
-              <div className="wa-log" role="log" aria-label={`Conversa com ${thread.name}`} ref={logRef}>
-                {thread.messages.map((m, i) => (
-                  <div key={i} className={`bubble bubble--${m.from}`}>
-                    {m.from === "auto" && <span className="bubble-auto">Automática</span>}
-                    {m.text}
-                    <span className="bubble-time num">{m.time}</span>
-                  </div>
-                ))}
-              </div>
-              <form
-                className="wa-compose"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  if (!draft.trim()) return;
-                  props.onSend(draft.trim());
-                  setDraft("");
-                }}
-              >
-                <label className="sr-only" htmlFor="wa-msg">Mensagem para {thread.name}</label>
-                <input id="wa-msg" className="input" autoComplete="off" placeholder="Escreva uma mensagem" value={draft} onChange={(e) => setDraft(e.target.value)} />
-                <button type="submit" className="btn" disabled={!draft.trim()}>Enviar</button>
-              </form>
+
+              {current === "conversa" && (
+                <ChatView
+                  key={thread.id}
+                  thread={thread}
+                  customer={customer}
+                  bands={props.bands}
+                  settings={props.settings}
+                  onSend={props.onSend}
+                  onAddAddress={props.onAddAddress}
+                />
+              )}
+              {current === "pedido" && order && (
+                <OrderView order={order} now={props.now} courier={props.courierName(order.courierId)} onAdvance={() => props.onAdvance(order.id)} />
+              )}
+              {current === "cadastro" && thread.customerId && (
+                <CustomerView
+                  key={thread.id}
+                  thread={thread}
+                  customer={customer}
+                  bands={props.bands}
+                  settings={props.settings}
+                  onSave={props.onSaveCustomer}
+                  onAddAddress={props.onAddAddress}
+                />
+              )}
             </div>
           ) : (
             <div className="wa-chat"><p className="empty">Escolha uma conversa.</p></div>
@@ -731,6 +804,275 @@ function WhatsAppPanel(props: {
         </div>
       )}
     </aside>
+  );
+}
+
+function ChatView(props: {
+  thread: WaThread;
+  customer: Customer | null;
+  bands: DistanceBand[];
+  settings: DeliverySettings;
+  onSend: (text: string) => void;
+  onAddAddress: (customerId: string, a: SavedAddress) => void;
+}) {
+  const { thread, customer } = props;
+  const [draft, setDraft] = useState("");
+  const logRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    logRef.current?.scrollTo({ top: logRef.current.scrollHeight });
+  }, [thread.messages.length]);
+  const saved = (text: string) => customer?.addresses.some((a) => a.text.toLowerCase() === text.toLowerCase()) ?? false;
+
+  return (
+    <>
+      <div className="wa-log" role="log" aria-label={`Mensagens com ${thread.name}`} ref={logRef}>
+        {thread.messages.map((m, i) => {
+          const addr = m.from === "in" && thread.customerId ? detectAddress(m.text) : null;
+          return (
+            <div key={i} className={`bubble-row bubble-row--${m.from}`}>
+              <div className={`bubble bubble--${m.from}`}>
+                {m.from === "auto" && <span className="bubble-auto">Automática</span>}
+                {m.text}
+                <span className="bubble-time num">{m.time}</span>
+              </div>
+              {addr && thread.customerId && (
+                <AddressHint
+                  text={addr}
+                  saved={saved(addr)}
+                  bands={props.bands}
+                  settings={props.settings}
+                  onSave={(a) => props.onAddAddress(thread.customerId!, a)}
+                />
+              )}
+            </div>
+          );
+        })}
+      </div>
+      <form
+        className="wa-compose"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!draft.trim()) return;
+          props.onSend(draft.trim());
+          setDraft("");
+        }}
+      >
+        <label className="sr-only" htmlFor="wa-msg">Mensagem para {thread.name}</label>
+        <input id="wa-msg" className="input" autoComplete="off" placeholder="Escreva uma mensagem" value={draft} onChange={(e) => setDraft(e.target.value)} />
+        <button type="submit" className="btn" disabled={!draft.trim()}>Enviar</button>
+      </form>
+    </>
+  );
+}
+
+function AddressHint({ text, saved, bands, settings, onSave }: { text: string; saved: boolean; bands: DistanceBand[]; settings: DeliverySettings; onSave: (a: SavedAddress) => void }) {
+  const dist = mockRouteDistance(text);
+  const q = quote(bands, settings, dist);
+  return (
+    <div className="addr-hint">
+      <span>
+        {saved ? <IconCheck size={14} /> : <IconInfo size={14} />}
+        {saved ? "Endereço salvo no cadastro" : "Endereço na mensagem"}
+      </span>
+      <strong>{text}</strong>
+      <span className="addr-hint-q">
+        {km(dist)} pela rota.{" "}
+        {q.ok ? `Taxa ${q.feeCents ? money(q.feeCents) : "grátis"}, repasse ${money(q.payoutCents)}.` : `Fora do raio de ${settings.maxRadiusKm} km, só retirada.`}
+      </span>
+      {!saved && (
+        <button type="button" className="btn btn--sm" onClick={() => onSave({ text, km: dist, source: "conversa" })}>
+          Salvar no cadastro
+        </button>
+      )}
+    </div>
+  );
+}
+
+function OrderView({ order: o, now, courier, onAdvance }: { order: Order; now: number; courier: string; onAdvance: () => void }) {
+  const subtotal = o.items.reduce((t, i) => t + i.qty * i.unitCents, 0);
+  const pay = paymentLabel(o.payment);
+  const late = lateBy(o, now);
+  const next: Partial<Record<OrderStatus, string>> = {
+    preparo: "Marcar como pronto",
+    pronto: o.type === "retirada" ? "Cliente retirou" : "",
+    entrega: "Marcar como entregue",
+  };
+  return (
+    <div className="wa-detail">
+      <div className="detail-top">
+        <span className={`tag${o.status === "finalizado" ? " tag--ok" : " tag--accent"}`}>{STATUS_LABEL[o.status]}</span>
+        <span className="muted num">Feito às {clock(o.createdAt)}, há {now - o.createdAt} min</span>
+        {late > 0 && <span className="tag tag--alert"><IconAlert size={12} />Passou {late} min do previsto</span>}
+        {o.scheduledFor && <span className="tag">Agendado para {o.scheduledFor}</span>}
+      </div>
+
+      <section aria-label="Itens">
+        <h3>Itens</h3>
+        <ul className="detail-items">
+          {o.items.map((i, k) => (
+            <li key={k}>
+              <span className="num">{i.qty}x</span>
+              <span>{i.name}{i.note && <small>{i.note}</small>}</span>
+              <span className="num">{money(i.qty * i.unitCents)}</span>
+            </li>
+          ))}
+        </ul>
+        <dl className="kv">
+          <dt>Subtotal</dt>
+          <dd>{money(subtotal)}</dd>
+          {o.type === "delivery" && (
+            <>
+              <dt>Taxa de entrega{o.distanceKm !== null ? `, ${km(o.distanceKm)}` : ""}</dt>
+              <dd>{o.deliveryFeeCents ? money(o.deliveryFeeCents) : "grátis"}</dd>
+            </>
+          )}
+          <dt><strong>Total</strong></dt>
+          <dd><strong>{money(o.totalCents)}</strong></dd>
+        </dl>
+      </section>
+
+      <section aria-label="Pagamento">
+        <h3>Pagamento</h3>
+        <span className={`tag${pay.tone === "ok" ? " tag--ok" : ""}`}>{pay.text}</span>
+      </section>
+
+      <section aria-label={o.type === "delivery" ? "Entrega" : "Retirada"}>
+        <h3>{o.type === "delivery" ? "Entrega" : "Retirada"}</h3>
+        {o.type === "delivery" ? (
+          <dl className="kv">
+            <dt>Endereço</dt>
+            <dd>{o.address ?? "não informado"}</dd>
+            <dt>Distância pela rota</dt>
+            <dd>{o.distanceKm !== null ? km(o.distanceKm) : "—"}</dd>
+            <dt>Motoboy</dt>
+            <dd>{courier || "ainda não saiu"}</dd>
+            <dt>Repasse do motoboy</dt>
+            <dd>{money(o.courierPayoutCents)}</dd>
+            <dt>Previsão</dt>
+            <dd>até {clock(o.createdAt + o.promisedMin)}</dd>
+          </dl>
+        ) : (
+          <p className="muted" style={{ fontSize: "var(--t-sm)" }}>Cliente retira na loja{o.scheduledFor ? ` às ${o.scheduledFor}` : ""}.</p>
+        )}
+      </section>
+
+      {next[o.status] && (
+        <button type="button" className="btn btn--block btn--strong" onClick={onAdvance}>
+          <IconCheck size={14} /> {next[o.status]}
+        </button>
+      )}
+      {o.status === "pronto" && o.type === "delivery" && (
+        <p className="muted" style={{ fontSize: "var(--t-xs)" }}>Escolha o motoboy no cartão do pedido, na coluna Pronto.</p>
+      )}
+    </div>
+  );
+}
+
+function CustomerView(props: {
+  thread: WaThread;
+  customer: Customer | null;
+  bands: DistanceBand[];
+  settings: DeliverySettings;
+  onSave: (c: Customer) => void;
+  onAddAddress: (customerId: string, a: SavedAddress) => void;
+}) {
+  const { thread, customer } = props;
+  const base: Customer = customer ?? {
+    id: thread.customerId!, name: thread.name, phone: thread.phone, orders: 0, lastOrder: null,
+    avgTicketCents: 0, totalCents: 0, segment: "novo_contato", addresses: [], registered: false,
+  };
+  const [name, setName] = useState(base.registered ? base.name : thread.name);
+  const [notes, setNotes] = useState(base.notes ?? "");
+  const [newAddr, setNewAddr] = useState("");
+  const [savedMsg, setSavedMsg] = useState(false);
+  const addresses = customer?.addresses ?? [];
+
+  return (
+    <form
+      className="wa-detail"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!name.trim()) return;
+        props.onSave({ ...base, name: name.trim(), phone: thread.phone, notes: notes.trim() || undefined, addresses });
+        setSavedMsg(true);
+      }}
+    >
+      {!base.registered && (
+        <div className="notice">
+          <IconInfo size={18} />
+          <span><strong>Nome e telefone vieram do WhatsApp.</strong> Confira o nome e salve para virar cliente da loja.</span>
+        </div>
+      )}
+      <label className="field">
+        <span>Nome</span>
+        <input className="input" value={name} onChange={(e) => { setName(e.target.value); setSavedMsg(false); }} aria-invalid={!name.trim() || undefined} />
+        <small className="muted" style={{ fontSize: "var(--t-xs)" }}>No WhatsApp aparece como “{thread.name}”.</small>
+      </label>
+      <div className="field">
+        <span>Telefone</span>
+        <input className="input num" value={thread.phone} readOnly aria-readonly="true" />
+        <small className="muted" style={{ fontSize: "var(--t-xs)" }}>Vem do WhatsApp e identifica o cliente. Não muda.</small>
+      </div>
+
+      <div className="field">
+        <span>Endereços</span>
+        {addresses.length === 0 ? (
+          <p className="muted" style={{ fontSize: "var(--t-sm)" }}>Nenhum endereço ainda. Se o cliente mandar o endereço na conversa, aparece um botão para salvar aqui.</p>
+        ) : (
+          <ul className="addr-list">
+            {addresses.map((a) => {
+              const q = quote(props.bands, props.settings, a.km);
+              return (
+                <li key={a.text}>
+                  <strong>{a.text}</strong>
+                  <span>
+                    {km(a.km)}, {q.ok ? `taxa ${q.feeCents ? money(q.feeCents) : "grátis"}` : "fora do raio"}.{" "}
+                    {a.source === "conversa" ? "Salvo da conversa." : a.source === "cardapio" ? "Do cardápio." : "Digitado pela loja."}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+        <div className="tester-form">
+          <label className="sr-only" htmlFor="novo-end">Novo endereço</label>
+          <input id="novo-end" className="input" placeholder="Rua, número e bairro" value={newAddr} onChange={(e) => setNewAddr(e.target.value)} />
+          <button
+            type="button"
+            className="btn"
+            disabled={!newAddr.trim() || !customer}
+            title={customer ? undefined : "Salve o cadastro primeiro"}
+            onClick={() => {
+              props.onAddAddress(base.id, { text: newAddr.trim(), km: mockRouteDistance(newAddr), source: "loja" });
+              setNewAddr("");
+            }}
+          >
+            Adicionar
+          </button>
+        </div>
+      </div>
+
+      <label className="field">
+        <span>Observações</span>
+        <textarea className="input" placeholder="Ex.: interfone quebrado, ligar ao chegar" value={notes} onChange={(e) => { setNotes(e.target.value); setSavedMsg(false); }} />
+      </label>
+
+      {base.orders > 0 && (
+        <dl className="kv">
+          <dt>Pedidos</dt>
+          <dd>{base.orders}</dd>
+          <dt>Ticket médio</dt>
+          <dd>{money(base.avgTicketCents)}</dd>
+          <dt>Total gasto</dt>
+          <dd>{money(base.totalCents)}</dd>
+        </dl>
+      )}
+
+      {savedMsg && <div className="notice notice--ok" role="status">Cadastro salvo.</div>}
+      <button type="submit" className="btn btn--primary" disabled={!name.trim()}>
+        {base.registered ? "Salvar alterações" : "Salvar cadastro"}
+      </button>
+    </form>
   );
 }
 
