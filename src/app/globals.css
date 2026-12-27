@@ -139,10 +139,10 @@ textarea.input { padding: 8px 10px; min-height: 72px; resize: vertical; }
 .empty { padding: var(--s-lg) var(--s-md); text-align: center; color: var(--muted); font-size: var(--t-sm); }
 
 /* ---------- tabela ---------- */
-.table-wrap { overflow-x: auto; border: 1px solid var(--rule); border-radius: var(--r-card); background: var(--surface); }
+.table-wrap { overflow: clip; border: 1px solid var(--rule); border-radius: var(--r-card); background: var(--surface); }
 .table { width: 100%; border-collapse: collapse; font-size: var(--t-sm); }
-.table th { padding: 10px 14px; text-align: left; font-weight: 500; color: var(--muted); font-size: var(--t-xs); border-bottom: 1px solid var(--rule); background: var(--surface); white-space: nowrap; }
-.table td { padding: 10px 14px; border-bottom: 1px solid var(--rule); vertical-align: middle; }
+.table th { padding: 10px 14px; text-align: left; font-weight: 500; color: var(--muted); font-size: var(--t-xs); border-bottom: 1px solid var(--rule); background: var(--surface); }
+.table td { padding: 10px 14px; border-bottom: 1px solid var(--rule); vertical-align: middle; overflow-wrap: anywhere; }
 .table tr:last-child td { border-bottom: 0; }
 .table tfoot td { font-weight: 600; background: var(--paper-2); border-top: 1px solid var(--rule-strong); }
 .table .r { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }

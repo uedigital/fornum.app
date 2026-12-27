@@ -23,8 +23,8 @@
 .cx-link { border: 0; background: none; padding: 4px; color: var(--store-accent); font-size: var(--t-sm); font-weight: 600; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
 .cx-center { display: block; text-align: center; margin: var(--s-md) auto 0; }
 
-.cx-tabs { position: sticky; top: 0; z-index: 5; display: flex; gap: 4px; overflow-x: auto; padding: 10px var(--s-md); background: var(--surface); border-bottom: 1px solid var(--rule); scrollbar-width: none; }
-.cx-tabs a { flex: none; padding: 6px 12px; border-radius: var(--r-pill); background: var(--paper-2); color: var(--ink); font-size: var(--t-sm); font-weight: 500; text-decoration: none; }
+.cx-tabs { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; gap: 6px 4px; padding: 8px var(--s-md); background: var(--surface); border-bottom: 1px solid var(--rule); scrollbar-width: none; }
+.cx-tabs a { flex: none; padding: 5px 9px; border-radius: var(--r-pill); background: var(--paper-2); color: var(--ink); font-size: var(--t-xs); font-weight: 500; text-decoration: none; }
 .cx-tabs a:hover { background: var(--paper-3); }
 
 .cx-menu section { padding: var(--s-lg) var(--s-md) 0; scroll-margin-top: 56px; }

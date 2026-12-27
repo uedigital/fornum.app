@@ -122,11 +122,11 @@ export function MenuEditor(props: { categories: Category[]; products: Product[];
                   {inCat.map((p) => (
                     <tr key={p.id} className="prod-row" aria-selected={p.id === prodId} onClick={() => pick(p)}>
                       <td>
-                        <button type="button" className="btn btn--ghost btn--sm" style={{ paddingLeft: 0, fontSize: "var(--t-sm)" }} onClick={() => pick(p)}>
+                        <button type="button" className="cell-link" onClick={() => pick(p)}>
                           {p.name}
                         </button>
                       </td>
-                      <td className="r">
+                      <td className="r price-stack">
                         {p.promoPriceCents !== null ? (
                           <>
                             <span className="strike">{money(p.priceCents)}</span>
