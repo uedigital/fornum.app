@@ -118,6 +118,8 @@ dialog.sheet::backdrop { background: var(--scrim); }
 .cx-sum li { display: flex; justify-content: space-between; gap: 12px; }
 .cx-sum small { display: block; color: var(--muted); font-size: var(--t-xs); }
 .cx-brick { display: flex; flex-direction: column; gap: 4px; padding: 12px; border-radius: 10px; background: var(--paper-2); font-size: var(--t-xs); color: var(--ink-2); }
+.cx-brick-live { min-height: 120px; }
+.cx-qr-blank { display: block; width: 200px; height: 200px; border-radius: 8px; background: var(--paper-2); }
 .cx-brick strong { color: var(--ink); font-size: var(--t-sm); }
 .cx-alert { display: flex; gap: 8px; align-items: flex-start; padding: 10px 12px; border-radius: 10px; background: var(--alert-soft); color: var(--alert-ink); font-size: var(--t-sm); }
 .cx-alert svg { flex: none; margin-top: 2px; }

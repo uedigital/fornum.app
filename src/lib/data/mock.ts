@@ -37,6 +37,8 @@ export const store: Store = {
   whatsapp: "(51) 8907-0983",
   accent: "#8E2A1E",
   isOpen: true,
+  state: "RS",
+  statementName: "HUGOSPIZZA",
 };
 
 // Tabela da Hugo’s, passada pelo Rodrigo em 27/12. Até 5 km a loja cobre parte da entrega (o custo está no preço da pizza).

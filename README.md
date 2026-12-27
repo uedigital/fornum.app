@@ -48,3 +48,13 @@ As telas nunca importam `mock.ts` direto, só `src/lib/data`. Quando o backend e
 Fase 0 do backend: Supabase (Postgres, Auth, RLS por `tenant_id`), cadastro da loja e as tabelas do modelo.
 
 Stack: Next.js 16 (App Router), React 19, TypeScript. Fontes Bricolage Grotesque e Instrument Sans via Fontsource.
+
+## Mercado Pago
+
+Pix e cartão de crédito online usam a API de Orders do Mercado Pago. O servidor do Fornum cria o pagamento (`/api/pagamentos/pix`, `/api/pagamentos/cartao`), a tela do Pix consulta `/api/pagamentos/[id]` a cada 4 s, e o Mercado Pago avisa em `/api/webhooks/mercadopago` (assinatura `x-signature` conferida).
+
+Variáveis em `.env.example`. Sem elas, as telas ficam no modo demonstração. Hoje a credencial é uma só (Hugo's); com mais lojas, cada uma conecta a própria conta por OAuth e só `mpCredentials()` muda.
+
+Teste: no cartão, nome do titular `APRO` (aprovado) ou `OTHE` (recusado), CPF 12345678909, cartão Mastercard 5480 8328 0103 3311, CVV 123, validade 11/30.
+
+Pendente até os pedidos irem para o banco: o total ainda vem da tela do cliente (o servidor só confere a soma dos itens); o webhook só registra o aviso.

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { IconAlert, IconBack } from "@/components/icons";
@@ -9,6 +10,13 @@ import type { PaymentMethod } from "@/lib/types";
 import { useCart } from "../cart";
 import { Totals } from "../menu";
 import { MadeWith } from "../made-with";
+import { api, declineMessage, mpEnabled, payItems } from "@/lib/payments/client";
+import type { CardSubmit } from "./card-brick";
+
+// o SDK do Mercado Pago só roda no navegador
+const CardBrick = dynamic(() => import("./card-brick"), { ssr: false, loading: () => <span className="muted">Carregando o formulário do Mercado Pago…</span> });
+
+const newCode = () => `F-${5014 + Math.floor(Math.random() * 900)}`;
 
 const ONLINE: { id: PaymentMethod; label: string; note: string }[] = [
   { id: "pix", label: "Pix", note: "Aprovação na hora" },
@@ -27,7 +35,8 @@ export function Checkout() {
   const [method, setMethod] = useState<PaymentMethod>(mpDown ? "maquininha" : "pix");
   const [change, setChange] = useState("");
   const [busy, setBusy] = useState(false);
-  const [declined, setDeclined] = useState(false);
+  const [declined, setDeclined] = useState<string | null>(null);
+  const [code] = useState(newCode);
   const [leaving, setLeaving] = useState(false);
   const slug = cart.store.slug;
   // links de estado (erro, recusado) abrem com uma sacola de exemplo
@@ -66,17 +75,48 @@ export function Checkout() {
     dinheiro: "Fazer pedido, pagar em dinheiro",
   };
 
+  const feeCents = cart.delivery?.ok ? cart.delivery.feeCents : 0;
+  const liveCard = method === "credito" && mpEnabled && !mpDown;
+
+  const buildOrder = () => ({
+    code,
+    method,
+    totalCents: total,
+    address: cart.mode === "delivery" ? cart.address?.text ?? null : null,
+    etaMin,
+    placedAt: new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }),
+  });
+
+  /** Cartão de verdade: o formulário do Mercado Pago gera o token e o servidor do Fornum cria o pagamento. */
+  const payCard = async (card: CardSubmit) => {
+    setDeclined(null);
+    let res;
+    try {
+      res = await api("/api/pagamentos/cartao", {
+        method: "POST",
+        body: JSON.stringify({ loja: slug, pedido: code, totalCents: total, items: payItems(cart.lines, feeCents), cartao: card, tipo: card.tipo }),
+      });
+    } catch (e) {
+      setDeclined(e instanceof Error ? e.message : "Não foi possível falar com o Mercado Pago.");
+      throw e;
+    }
+    if (!res) {
+      setDeclined("O pagamento com cartão ainda não está ativo nesta loja. Pague com Pix ou na entrega.");
+      throw new Error("nao_configurado");
+    }
+    if (res.status === "recusado") {
+      setDeclined(declineMessage(res.detail));
+      throw new Error(res.detail);
+    }
+    // aprovado ou em análise: o pedido segue e a tela do pedido mostra o andamento
+    setLeaving(true);
+    cart.place(buildOrder());
+    router.push(`/c/${slug}/pedido/${code}`);
+  };
+
   const submit = () => {
-    if (changeBad) return;
-    const code = `F-${5014 + Math.floor(Math.random() * 80)}`;
-    const order = {
-      code,
-      method,
-      totalCents: total,
-      address: cart.mode === "delivery" ? cart.address?.text ?? null : null,
-      etaMin,
-      placedAt: new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }),
-    };
+    if (changeBad || liveCard) return;
+    const order = buildOrder();
     if (method === "pix") {
       cart.place(order, false);
       router.push(`/c/${slug}/pix`);
@@ -84,12 +124,12 @@ export function Checkout() {
     }
     if (method === "credito") {
       setBusy(true);
-      setDeclined(false);
+      setDeclined(null);
       // no sistema real: Card Payment Brick do Mercado Pago tokeniza o cartão e o servidor cria o pagamento
       window.setTimeout(() => {
         setBusy(false);
         if (estado === "recusado") {
-          setDeclined(true);
+          setDeclined(declineMessage("recusado"));
           return;
         }
         setLeaving(true);
@@ -138,7 +178,8 @@ export function Checkout() {
         {ONLINE.map((o) => (
           <PayOption key={o.id} o={o} checked={method === o.id} disabled={mpDown || busy} onPick={() => setMethod(o.id)} />
         ))}
-        {method === "credito" && (
+        {liveCard && <CardBrick totalCents={total} onPay={payCard} />}
+        {method === "credito" && !liveCard && (
           <div className="cx-brick">
             <strong>Formulário do Mercado Pago</strong>
             <span>Número do cartão, validade, código de segurança, nome e CPF. Os dados vão direto para o Mercado Pago, o Fornum não vê o cartão.</span>
@@ -161,16 +202,18 @@ export function Checkout() {
       </fieldset>
 
       {declined && (
-        <p className="cx-alert" role="alert"><IconAlert size={16} /> O cartão foi recusado pelo banco. Confira os dados, tente outro cartão ou pague com Pix.</p>
+        <p className="cx-alert" role="alert"><IconAlert size={16} /> {declined}</p>
       )}
 
       <p className="cx-help">Pagamentos online são processados pelo Mercado Pago. O pedido vai para a cozinha assim que o pagamento é aprovado.</p>
 
+      {!liveCard && (
       <div className="cx-sticky">
         <button type="button" className="cx-cta" onClick={submit} disabled={busy || changeBad} aria-busy={busy}>
           {busy ? "Aprovando com o Mercado Pago…" : labels[method]}
         </button>
       </div>
+      )}
       <MadeWith />
     </main>
   );

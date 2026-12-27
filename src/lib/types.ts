@@ -17,6 +17,10 @@ export interface Store {
   /** Cor da pizzaria no cardápio do cliente (tweak por loja). */
   accent: string;
   isOpen: boolean;
+  /** UF da loja, vai para o Mercado Pago (config.location.state_id). */
+  state: string;
+  /** Nome que aparece na fatura do cartão do cliente. */
+  statementName: string;
 }
 
 /** Tabela distance_bands: uma faixa por km de rota da loja até o cliente. */
