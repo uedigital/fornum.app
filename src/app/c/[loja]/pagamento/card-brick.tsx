@@ -27,7 +27,7 @@ export interface CardSubmit {
  * Formulário de cartão do Mercado Pago (Card Payment Brick).
  * Os dados do cartão vão direto para o Mercado Pago; o Fornum só recebe um token.
  */
-export default function CardBrick({ totalCents, onPay }: { totalCents: number; onPay: (data: CardSubmit) => Promise<void> }) {
+export default function CardBrick({ totalCents, email, onPay }: { totalCents: number; email?: string; onPay: (data: CardSubmit) => Promise<void> }) {
   const [ready, setReady] = useState(false);
   const [stuck, setStuck] = useState(false);
   // bloqueador de anúncios ou rede ruim podem impedir o script do Mercado Pago
@@ -69,7 +69,7 @@ export default function CardBrick({ totalCents, onPay }: { totalCents: number; o
       )}
       <CardPayment
         locale="pt-BR"
-        initialization={{ amount: totalCents / 100 }}
+        initialization={{ amount: totalCents / 100, payer: email ? { email } : undefined }}
         customization={customization}
         onReady={() => setReady(true)}
         onError={(e) => console.error("[mercadopago brick]", e)}

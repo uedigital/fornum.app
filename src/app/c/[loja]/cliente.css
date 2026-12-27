@@ -73,7 +73,7 @@ dialog.sheet::backdrop { background: var(--scrim); }
 .cx-photo { aspect-ratio: 16 / 10; display: flex; align-items: center; justify-content: center; gap: 8px; border-radius: 12px; background: var(--paper-2); color: var(--muted); font-size: var(--t-sm); }
 .cx-desc { color: var(--ink-2); font-size: var(--t-sm); }
 .cx-field { display: flex; flex-direction: column; gap: 6px; font-size: var(--t-sm); }
-.cx-field > span { font-weight: 600; }
+.cx-field > span, .cx-field > label { font-weight: 600; }
 .cx-field input, .cx-field select { min-height: 44px; padding: 0 12px; border: 1px solid var(--rule-strong); border-radius: 10px; background: var(--surface); font-size: var(--t-md); }
 .cx-field input:focus-visible, .cx-field select:focus-visible { outline: 2px solid var(--store-accent); outline-offset: 1px; }
 .cx-field input[aria-invalid="true"] { border-color: var(--alert); }
@@ -163,3 +163,13 @@ dialog.sheet::backdrop { background: var(--scrim); }
 .cx-fl-name { flex: 1; }
 .cx-frac { min-width: 34px; padding: 2px 6px; border-radius: 6px; background: var(--store-accent); color: var(--store-accent-ink); font-size: var(--t-xs); text-align: center; }
 .cx-combo-pizza { display: flex; flex-direction: column; gap: 10px; padding: 12px; border-radius: 12px; background: var(--paper); }
+
+/* ---------- cadastro do cliente ---------- */
+.cx-signup { max-width: 480px; margin: 0 auto; min-height: 100dvh; }
+.cx-signup-head { display: flex; flex-direction: column; gap: 6px; padding-top: var(--s-lg); }
+.cx-signup-head p { font-size: var(--t-sm); }
+.cx-form { display: flex; flex-direction: column; gap: var(--s-md); }
+.cx-form-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--s-sm); }
+.cx-card-head { display: flex; justify-content: space-between; align-items: center; gap: var(--s-sm); }
+.cx-step { display: flex; flex-direction: column; gap: 4px; }
+.cx-step p { font-size: var(--t-sm); color: var(--ink-2); }

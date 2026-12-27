@@ -1,5 +1,5 @@
 import { getStoreBySlug } from "@/lib/data";
-import { MpError, mpCredentials, type OrderItem } from "@/lib/payments/mercadopago";
+import { MpError, mpCredentials, type OrderItem, type Payer } from "@/lib/payments/mercadopago";
 import type { Store } from "@/lib/types";
 
 export interface PayRequest {
@@ -7,6 +7,15 @@ export interface PayRequest {
   pedido: string;
   totalCents: number;
   items: OrderItem[];
+}
+
+/** Cadastro do cliente que veio da tela; só passa adiante o que for válido. */
+export function readCustomer(raw: unknown): Payer | null {
+  const c = raw as { firstName?: unknown; lastName?: unknown; phone?: unknown; email?: unknown } | null;
+  if (!c || typeof c.email !== "string" || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(c.email) || c.email.length > 128) return null;
+  const str = (v: unknown, max: number) => (typeof v === "string" && v.trim() ? v.trim().slice(0, max) : undefined);
+  const phone = typeof c.phone === "string" ? c.phone.replace(/\D/g, "") : "";
+  return { email: c.email.trim(), firstName: str(c.firstName, 60), lastName: str(c.lastName, 60), phone: phone.length >= 10 && phone.length <= 11 ? phone : undefined };
 }
 
 export const fail = (status: number, erro: string) => Response.json({ erro }, { status });

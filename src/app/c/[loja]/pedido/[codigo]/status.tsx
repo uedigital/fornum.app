@@ -6,6 +6,7 @@ import { money } from "@/lib/money";
 import type { PaymentMethod } from "@/lib/types";
 import { useCart } from "../../cart";
 import { MadeWith } from "../../made-with";
+import { formatPhone, useCustomer } from "../../customer";
 
 const METHOD: Record<PaymentMethod, string> = {
   pix: "Pix",
@@ -16,6 +17,8 @@ const METHOD: Record<PaymentMethod, string> = {
 
 export function OrderStatus({ code }: { code: string }) {
   const cart = useCart();
+  const { customer } = useCustomer();
+  const last4 = customer?.phone.slice(-4);
   const slug = cart.store.slug;
   // pedido feito nesta sessão; sem ele, mostra um pedido de exemplo
   const o =
@@ -40,8 +43,8 @@ export function OrderStatus({ code }: { code: string }) {
     <main className="cx-page">
       <div className="cx-ok-head">
         <span className="cx-ok-icon" aria-hidden="true"><IconCheck size={22} /></span>
-        <h1 className="cx-title">Pedido {o.code} confirmado</h1>
-        <p className="muted">Já está na cozinha. Você recebe cada novidade no WhatsApp.</p>
+        <h1 className="cx-title">{customer ? `${customer.firstName}, seu pedido ${o.code} está confirmado` : `Pedido ${o.code} confirmado`}</h1>
+        <p className="muted">Já está na cozinha. Cada novidade chega no seu WhatsApp{customer ? ` ${formatPhone(customer.phone)}` : ""}.</p>
       </div>
 
       <ol className="cx-track">
@@ -65,8 +68,8 @@ export function OrderStatus({ code }: { code: string }) {
 
       {o.address && (
         <p className="cx-card cx-code">
-          <strong>Código de entrega: os 4 últimos números do seu celular.</strong>
-          <span>O motoboy pede esse código na porta para finalizar a entrega, como no iFood. Não passe o código antes de receber o pedido.</span>
+          <strong>Código de entrega: {last4 ?? "os 4 últimos números do seu celular"}</strong>
+          <span>São os 4 últimos números do seu WhatsApp. O motoboy pede esse código na porta para finalizar a entrega, como no iFood. Não passe o código antes de receber o pedido.</span>
         </p>
       )}
 

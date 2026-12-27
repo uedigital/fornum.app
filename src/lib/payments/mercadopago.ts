@@ -96,10 +96,25 @@ function baseBody(store: Store, code: string, totalCents: number, items: OrderIt
   };
 }
 
-export function createPixOrder(token: string, store: Store, code: string, attempt: number, totalCents: number, items: OrderItem[], payerEmail: string) {
+export interface Payer {
+  email: string;
+  firstName?: string;
+  lastName?: string;
+  /** Só números, com DDD. */
+  phone?: string;
+}
+
+const payerBody = (p: Payer) => ({
+  email: p.email,
+  first_name: p.firstName,
+  last_name: p.lastName,
+  phone: p.phone ? { area_code: p.phone.slice(0, 2), number: p.phone.slice(2) } : undefined,
+});
+
+export function createPixOrder(token: string, store: Store, code: string, attempt: number, totalCents: number, items: OrderItem[], payer: Payer) {
   const body = {
     ...baseBody(store, code, totalCents, items),
-    payer: { email: payerEmail },
+    payer: payerBody(payer),
     transactions: {
       payments: [{ amount: amount(totalCents), payment_method: { id: "pix", type: "bank_transfer" }, expiration_time: PIX_EXPIRATION }],
     },
@@ -114,10 +129,10 @@ export interface CardData {
   payer: { email?: string; identification?: { type: string; number: string } };
 }
 
-export function createCardOrder(token: string, store: Store, code: string, totalCents: number, items: OrderItem[], card: CardData) {
+export function createCardOrder(token: string, store: Store, code: string, totalCents: number, items: OrderItem[], card: CardData, customer: Payer | null) {
   const body = {
     ...baseBody(store, code, totalCents, items),
-    payer: { email: card.payer.email, identification: card.payer.identification },
+    payer: { ...(customer ? payerBody(customer) : {}), email: card.payer.email ?? customer?.email, identification: card.payer.identification },
     transactions: {
       payments: [
         {

@@ -1,5 +1,5 @@
 import { createCardOrder, toPublic, type CardData } from "@/lib/payments/mercadopago";
-import { fail, mpFailure, readOrder } from "../shared";
+import { fail, mpFailure, readCustomer, readOrder } from "../shared";
 
 export async function POST(req: Request) {
   const r = await readOrder(req);
@@ -11,7 +11,7 @@ export async function POST(req: Request) {
   if (body.tipo !== "credit_card") return fail(400, "No pagamento online aceitamos só cartão de crédito.");
   if (Math.round((card.transaction_amount ?? 0) * 100) !== body.totalCents) return fail(400, "O valor do cartão não confere com o pedido.");
   try {
-    const order = await createCardOrder(token, store, body.pedido, body.totalCents, body.items, { ...card, installments: 1 });
+    const order = await createCardOrder(token, store, body.pedido, body.totalCents, body.items, { ...card, installments: 1 }, readCustomer(body.cliente));
     return Response.json(toPublic(order));
   } catch (e) {
     return mpFailure(e);

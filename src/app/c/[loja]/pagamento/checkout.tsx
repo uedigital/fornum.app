@@ -12,6 +12,7 @@ import { Totals } from "../menu";
 import { MadeWith } from "../made-with";
 import { api, declineMessage, mpEnabled, payItems } from "@/lib/payments/client";
 import type { CardSubmit } from "./card-brick";
+import { CustomerForm, formatPhone, useCustomer } from "../customer";
 
 // o SDK do Mercado Pago só roda no navegador
 const CardBrick = dynamic(() => import("./card-brick"), { ssr: false, loading: () => <span className="muted">Carregando o formulário do Mercado Pago…</span> });
@@ -29,6 +30,8 @@ const ON_DELIVERY: { id: PaymentMethod; label: string; note: string }[] = [
 
 export function Checkout() {
   const cart = useCart();
+  const { customer, ready, save } = useCustomer();
+  const [editing, setEditing] = useState(false);
   const router = useRouter();
   const estado = useSearchParams().get("estado");
   const mpDown = estado === "erro";
@@ -54,6 +57,7 @@ export function Checkout() {
   const etaMin = cart.delivery?.ok ? cart.delivery.band.etaMin : 30;
 
   if (leaving) return <p className="cx-loading">Abrindo o pedido…</p>;
+  if (!ready) return <p className="cx-loading">Carregando…</p>;
 
   if (cart.lines.length === 0) {
     return (
@@ -94,7 +98,7 @@ export function Checkout() {
     try {
       res = await api("/api/pagamentos/cartao", {
         method: "POST",
-        body: JSON.stringify({ loja: slug, pedido: code, totalCents: total, items: payItems(cart.lines, feeCents), cartao: card, tipo: card.tipo }),
+        body: JSON.stringify({ loja: slug, pedido: code, totalCents: total, items: payItems(cart.lines, feeCents), cartao: card, tipo: card.tipo, cliente: customer }),
       });
     } catch (e) {
       setDeclined(e instanceof Error ? e.message : "Não foi possível falar com o Mercado Pago.");
@@ -115,7 +119,7 @@ export function Checkout() {
   };
 
   const submit = () => {
-    if (changeBad || liveCard) return;
+    if (changeBad || liveCard || !customer) return;
     const order = buildOrder();
     if (method === "pix") {
       cart.place(order, false);
@@ -146,7 +150,7 @@ export function Checkout() {
   return (
     <main className="cx-page">
       <Back slug={slug} />
-      <h1 className="cx-title">Finalizar pedido</h1>
+      <h1 className="cx-title">{customer ? `${customer.firstName}, falta pouco` : "Finalizar pedido"}</h1>
 
       <section className="cx-card" aria-labelledby="ent">
         <h2 id="ent">{cart.mode === "delivery" ? "Entrega" : "Retirada na loja"}</h2>
@@ -170,6 +174,32 @@ export function Checkout() {
         <Totals />
       </section>
 
+      <section className="cx-card" aria-labelledby="eu">
+        <div className="cx-card-head">
+          <h2 id="eu">Seus dados</h2>
+          {customer && !editing && <button type="button" className="cx-link" onClick={() => setEditing(true)}>Alterar</button>}
+        </div>
+        {!customer ? (
+          <>
+            <div className="cx-step">
+              <strong>Para fazer o pedido, precisamos de nome, WhatsApp e e-mail.</strong>
+              <p>Fica salvo neste celular. Da próxima vez você só confere e paga.</p>
+            </div>
+            <CustomerForm submitLabel="Continuar para o pagamento" onSave={save} />
+          </>
+        ) : editing ? (
+          <CustomerForm initial={customer} submitLabel="Salvar dados" onSave={(c) => { save(c); setEditing(false); }} onCancel={() => setEditing(false)} />
+        ) : (
+          <>
+            <strong>{customer.firstName} {customer.lastName}</strong>
+            <span className="muted">WhatsApp {formatPhone(customer.phone)}</span>
+            <span className="muted">{customer.email}</span>
+          </>
+        )}
+      </section>
+
+      {customer && !editing && (
+      <>
       <fieldset className="cx-card cx-pay">
         <legend>Pagar agora</legend>
         {mpDown && (
@@ -178,7 +208,7 @@ export function Checkout() {
         {ONLINE.map((o) => (
           <PayOption key={o.id} o={o} checked={method === o.id} disabled={mpDown || busy} onPick={() => setMethod(o.id)} />
         ))}
-        {liveCard && <CardBrick totalCents={total} onPay={payCard} />}
+        {liveCard && <CardBrick totalCents={total} email={customer?.email} onPay={payCard} />}
         {method === "credito" && !liveCard && (
           <div className="cx-brick">
             <strong>Formulário do Mercado Pago</strong>
@@ -205,7 +235,10 @@ export function Checkout() {
         <p className="cx-alert" role="alert"><IconAlert size={16} /> {declined}</p>
       )}
 
-      <p className="cx-help">Pagamentos online são processados pelo Mercado Pago. O pedido vai para a cozinha assim que o pagamento é aprovado.</p>
+      <p className="cx-help">
+        Pagamentos online são processados pelo Mercado Pago. O pedido vai para a cozinha assim que o pagamento é aprovado
+        {method === "pix" || method === "credito" ? `, e o comprovante chega em ${customer.email}.` : "."}
+      </p>
 
       {!liveCard && (
       <div className="cx-sticky">
@@ -213,6 +246,8 @@ export function Checkout() {
           {busy ? "Aprovando com o Mercado Pago…" : labels[method]}
         </button>
       </div>
+      )}
+      </>
       )}
       <MadeWith />
     </main>

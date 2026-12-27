@@ -9,6 +9,7 @@ import { useCart } from "../cart";
 import { Back } from "../pagamento/checkout";
 import { MadeWith } from "../made-with";
 import { api, mpEnabled, payItems } from "@/lib/payments/client";
+import { formatPhone, useCustomer } from "../customer";
 
 // O Mercado Pago exige no mínimo 30 minutos para o Pix vencer.
 const PIX_SECONDS = 30 * 60;
@@ -23,6 +24,7 @@ interface LivePix {
 
 export function PixPay() {
   const cart = useCart();
+  const { customer, ready } = useCustomer();
   const router = useRouter();
   const expiredDemo = useSearchParams().get("estado") === "vencido";
   const [left, setLeft] = useState(expiredDemo ? 0 : PIX_SECONDS);
@@ -43,7 +45,7 @@ export function PixPay() {
 
   // Pede o Pix ao servidor do Fornum (uma vez por pedido e tentativa; a chave fica na sessão)
   useEffect(() => {
-    if (!live || !o) return;
+    if (!live || !o || !ready) return;
     const key = `fornum:pix:${o.code}:${round}`;
     let cancelled = false;
     const cached = (() => {
@@ -60,6 +62,10 @@ export function PixPay() {
       setLeft(Math.max(0, PIX_SECONDS - Math.floor((Date.now() - cached.createdAt) / 1000)));
       return;
     }
+    if (!customer) {
+      setError("Faltam seus dados para gerar o Pix. Volte ao pagamento e preencha nome, WhatsApp e e-mail.");
+      return;
+    }
     if (lines.length === 0) {
       setError("A sacola deste pedido não está mais aqui. Volte ao cardápio e monte o pedido de novo.");
       return;
@@ -68,7 +74,7 @@ export function PixPay() {
     setPix(null);
     api("/api/pagamentos/pix", {
       method: "POST",
-      body: JSON.stringify({ loja: slug, pedido: o.code, tentativa: round, totalCents: o.totalCents, items: payItems(lines, feeCents) }),
+      body: JSON.stringify({ loja: slug, pedido: o.code, tentativa: round, totalCents: o.totalCents, items: payItems(lines, feeCents), cliente: customer }),
     })
       .then((res) => {
         if (cancelled) return;
@@ -89,7 +95,7 @@ export function PixPay() {
     };
     // a sacola não muda nesta tela; o Pix depende só do pedido e da tentativa
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [live, o?.code, round]);
+  }, [live, o?.code, round, ready]);
 
   // Confere o pagamento até cair, vencer ou ser recusado
   useEffect(() => {
@@ -138,7 +144,7 @@ export function PixPay() {
   return (
     <main className="cx-page">
       <Back slug={slug} label="Voltar" />
-      <h1 className="cx-title">Pague com Pix</h1>
+      <h1 className="cx-title">{customer ? `${customer.firstName}, pague com Pix` : "Pague com Pix"}</h1>
       <section className="cx-card cx-pix">
         <span className="muted">Total do pedido</span>
         <strong className="cx-pix-total num">{money(o.totalCents)}</strong>
@@ -216,7 +222,7 @@ export function PixPay() {
           </ol>
           <div className="cx-card cx-wait" role="status">
             <span className="cx-spinner" aria-hidden="true" />
-            <span><strong>Aguardando o pagamento.</strong> Assim que o Mercado Pago confirmar, o pedido vai para a cozinha e você recebe a confirmação no WhatsApp.</span>
+            <span><strong>Aguardando o pagamento.</strong> Assim que o Mercado Pago confirmar, o pedido vai para a cozinha e a confirmação chega no seu WhatsApp{customer ? ` ${formatPhone(customer.phone)}` : ""}.</span>
           </div>
           {!live && (
             <button

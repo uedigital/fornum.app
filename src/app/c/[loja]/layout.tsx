@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { getDelivery, getStoreBySlug } from "@/lib/data";
 import { CartProvider } from "./cart";
+import { CustomerProvider } from "./customer";
 import "./cliente.css";
 
 export default async function CustomerLayout({ children, params }: LayoutProps<"/c/[loja]">) {
@@ -11,7 +12,7 @@ export default async function CustomerLayout({ children, params }: LayoutProps<"
   return (
     <div className="cx" style={{ ["--store-accent" as string]: store.accent }}>
       <CartProvider store={store} bands={bands} settings={settings}>
-        {children}
+        <CustomerProvider>{children}</CustomerProvider>
       </CartProvider>
     </div>
   );
