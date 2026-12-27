@@ -58,7 +58,11 @@ type Action =
   | { t: "pause" }
   | { t: "move"; id: string; to: OrderStatus; courierId?: string }
   | { t: "saveCustomer"; customer: Customer; threadId: string }
-  | { t: "addAddress"; customerId: string; address: SavedAddress };
+  | { t: "addAddress"; customerId: string; address: SavedAddress }
+  | { t: "live"; order: LiveOrder };
+
+/** Pedido do cardápio que veio do banco (GET /api/pedidos). */
+type LiveOrder = Order & { customerPhone: string; createdAtIso: string };
 
 const ORDER_RANK: Record<OrderStatus, number> = { analise: 0, preparo: 1, pronto: 2, entrega: 3, finalizado: 4, cancelado: 5 };
 const PREV: Partial<Record<OrderStatus, OrderStatus>> = { preparo: "analise", pronto: "preparo", entrega: "pronto" };
@@ -230,6 +234,25 @@ function reducer(s: State, a: Action): State {
             : x,
         ),
       };
+    }
+    case "live": {
+      // pedido feito no cardápio: entra com o status do banco (ou vai direto para o preparo com o aceite automático)
+      const o = a.order;
+      const age = Math.max(0, Math.round((Date.now() - Date.parse(o.createdAtIso)) / 60000));
+      const status: OrderStatus = o.status === "analise" && s.auto ? "preparo" : o.status;
+      const { customerPhone, createdAtIso, ...order } = o;
+      void createdAtIso;
+      const customers = s.customers[o.customerId]
+        ? s.customers
+        : {
+            ...s.customers,
+            [o.customerId]: {
+              id: o.customerId, name: o.customerName, phone: customerPhone, orders: 1, lastOrder: null, avgTicketCents: o.totalCents,
+              totalCents: o.totalCents, segment: "primeiro" as const, addresses: o.address && o.distanceKm !== null ? [{ text: o.address, km: o.distanceKm, source: "cardapio" as const }] : [],
+              registered: true, marketingOptIn: false,
+            },
+          };
+      return { ...s, orders: [...s.orders, { ...order, status, createdAt: s.now - age }], customers, seq: s.seq + 1 };
     }
     case "saveCustomer":
       return {
@@ -438,6 +461,50 @@ export function Board({ initial, products, bands, settings, whatsapp, store, din
     chanRef.current?.post({ kind: "snapshot", orders: s.orders, now: s.now });
   }, [s.orders, s.now]);
 
+  // pedidos do cardápio: busca no banco a cada 4 s (com o Supabase Realtime, vira aviso na hora)
+  const seenRef = useRef<Set<string>>(new Set(initial.orders.map((o) => o.code)));
+  const [liveOn, setLiveOn] = useState<boolean | null>(null);
+  useEffect(() => {
+    let stop = false;
+    const pull = async () => {
+      try {
+        const res = await fetch(`/api/pedidos?loja=${store.slug}`, { cache: "no-store" });
+        if (res.status === 503) return setLiveOn(false);
+        if (!res.ok) return;
+        setLiveOn(true);
+        const { orders } = (await res.json()) as { orders: LiveOrder[] };
+        for (const o of orders) {
+          if (stop || seenRef.current.has(o.code)) continue;
+          seenRef.current.add(o.code);
+          dispatch({ t: "live", order: o });
+          setToast(`Novo pedido ${o.code}, ${o.customerName}, ${money(o.totalCents)}`);
+        }
+      } catch {
+        /* sem rede: tenta de novo */
+      }
+    };
+    void pull();
+    const id = window.setInterval(pull, 4000);
+    return () => {
+      stop = true;
+      window.clearInterval(id);
+    };
+  }, [store.slug]);
+
+  // grava no banco cada mudança de coluna dos pedidos do cardápio
+  const lastStatus = useRef<Map<string, OrderStatus>>(new Map());
+  useEffect(() => {
+    const now = new Map<string, OrderStatus>();
+    for (const o of s.orders) if (o.id.startsWith("db_")) now.set(o.code, o.status);
+    for (const o of s.finalized) if (o.id.startsWith("db_")) now.set(o.code, "finalizado");
+    const send = (code: string, status: OrderStatus) =>
+      fetch(`/api/pedidos/${encodeURIComponent(code)}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ loja: store.slug, status }) }).catch(() => undefined);
+    for (const [code, st] of now) if (lastStatus.current.get(code) !== st) void send(code, st);
+    // saiu do quadro sem finalizar = recusado pela loja
+    for (const code of lastStatus.current.keys()) if (!now.has(code)) void send(code, "cancelado");
+    lastStatus.current = now;
+  }, [s.orders, s.finalized, store.slug]);
+
   const visible = s.orders.filter((o) => s.filter === "todos" || o.type === s.filter);
   const by = (st: OrderStatus) => visible.filter((o) => o.status === st);
   const analise = by("analise");
@@ -510,6 +577,11 @@ export function Board({ initial, products, bands, settings, whatsapp, store, din
         <div className="board-head">
           <h1 id="board-title">Pedidos de hoje</h1>
           <span className="board-clock num" aria-label={`Agora, ${clock(s.now)}`}>{clock(s.now)}</span>
+          {liveOn !== null && (
+            <span className={`tag ${liveOn ? "tag--ok" : "tag--muted"}`} title={liveOn ? "Pedidos feitos no cardápio entram aqui sozinhos" : "Sem banco de dados: só pedidos de exemplo"}>
+              {liveOn ? "Cardápio conectado" : "Sem banco: só exemplo"}
+            </span>
+          )}
           <button type="button" role="switch" aria-checked={s.auto} className="switch" onClick={() => dispatch({ t: "toggleAuto" })}>
             <span className="switch-track"><span className="switch-knob" /></span>
             Aceite automático

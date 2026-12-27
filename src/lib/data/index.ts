@@ -3,7 +3,7 @@
 // políticas de RLS garantem que cada loja só vê o que é dela).
 // As telas não importam mock.ts diretamente: sempre passam por aqui.
 import * as mock from "./mock";
-import type { Customer, CustomerSignup } from "@/lib/types";
+import { listSignups } from "./orders";
 
 const clone = <T>(v: T): T => structuredClone(v);
 
@@ -65,49 +65,11 @@ export async function getDining() {
   return { settings: clone(mock.diningSettings), sessions: clone(mock.tableSessions), products: clone(mock.products) };
 }
 
-// Cadastros feitos no cardápio. No protótipo ficam na memória do servidor
-// (somem quando a Vercel reinicia); com o Supabase viram um upsert na tabela
-// customers por (tenant_id, phone).
-// globalThis: a rota da API e as páginas carregam cópias separadas deste módulo.
-const g = globalThis as typeof globalThis & { __fornumSignups?: Map<string, Customer> };
-const signups = (g.__fornumSignups ??= new Map<string, Customer>());
-
-export async function getCustomers() {
-  const base = clone(mock.customers).filter((c) => !signups.has(digits(c.phone)));
-  return [...[...signups.values()].map(clone).reverse(), ...base];
-}
-
-const digits = (s: string) => s.replace(/\D/g, "");
-const fmtPhone = (d: string) => `(${d.slice(0, 2)}) ${d.length === 11 ? `${d.slice(2, 7)}-${d.slice(7)}` : `${d.slice(2, 6)}-${d.slice(6)}`}`;
-
-/** Grava ou atualiza o cliente pela chave WhatsApp. Guarda quando e com que texto aceitou promoções. */
-export async function upsertCustomerSignup(storeSlug: string, s: CustomerSignup, optInText: string) {
-  if (storeSlug !== mock.store.slug) return null;
-  const key = digits(s.phone);
-  const existing = signups.get(key) ?? clone(mock.customers.find((c) => digits(c.phone) === key));
-  const now = new Date().toISOString();
-  const optInChanged = !existing || existing.marketingOptIn !== s.marketingOptIn;
-  const c: Customer = {
-    id: existing?.id ?? `c_${key}`,
-    name: `${s.firstName} ${s.lastName}`,
-    phone: fmtPhone(key),
-    email: s.email,
-    orders: existing?.orders ?? 0,
-    lastOrder: existing?.lastOrder ?? null,
-    avgTicketCents: existing?.avgTicketCents ?? 0,
-    totalCents: existing?.totalCents ?? 0,
-    segment: existing?.segment === "novo_contato" || !existing ? "novo_contato" : existing.segment,
-    since: existing?.since,
-    addresses: existing?.addresses ?? [],
-    notes: existing?.notes,
-    registered: true,
-    source: existing?.source ?? "cardapio",
-    marketingOptIn: s.marketingOptIn,
-    optInAt: optInChanged ? (s.marketingOptIn ? now : undefined) : existing?.optInAt,
-    optInText: s.marketingOptIn ? (optInChanged ? optInText : existing?.optInText ?? optInText) : undefined,
-  };
-  signups.set(key, c);
-  return c;
+export async function getCustomers(storeSlug: string) {
+  // cadastros do cardápio (banco) primeiro; os de exemplo depois, sem repetir telefone
+  const signups = await listSignups(storeSlug);
+  const known = new Set(signups.map((c) => c.phone.replace(/\D/g, "")));
+  return [...signups, ...clone(mock.customers).filter((c) => !known.has(c.phone.replace(/\D/g, "")))];
 }
 export async function getFinance() {
   return {

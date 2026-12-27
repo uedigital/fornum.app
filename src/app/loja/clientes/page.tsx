@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import { connection } from "next/server";
-import { getCustomers } from "@/lib/data";
+import { getCurrentStore, getCustomers } from "@/lib/data";
 import { CustomerList } from "./customer-list";
 
 export const metadata: Metadata = { title: "Clientes" };
@@ -9,7 +9,7 @@ export const metadata: Metadata = { title: "Clientes" };
 // a lista muda a cada cadastro feito no cardápio: lê na hora do acesso
 async function List() {
   await connection();
-  return <CustomerList customers={await getCustomers()} />;
+  return <CustomerList customers={await getCustomers((await getCurrentStore()).slug)} />;
 }
 
 export default async function ClientesPage() {

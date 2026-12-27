@@ -1,5 +1,6 @@
 import type { NextRequest } from "next/server";
 import { getStoreBySlug } from "@/lib/data";
+import { markPaid } from "@/lib/data/orders";
 import { externalRef, getOrder, mpCredentials, toPublic } from "@/lib/payments/mercadopago";
 import { fail, mpFailure } from "../shared";
 
@@ -15,7 +16,9 @@ export async function GET(req: NextRequest, ctx: RouteContext<"/api/pagamentos/[
     const order = await getOrder(cred.accessToken, id);
     // só devolve o pagamento se for desse pedido dessa loja
     if (order.external_reference !== externalRef(store, pedido)) return fail(404, "Pagamento não encontrado.");
-    return Response.json(toPublic(order));
+    const pub = toPublic(order);
+    if (pub.status === "aprovado") await markPaid(store.slug, pedido, order.id);
+    return Response.json(pub);
   } catch (e) {
     return mpFailure(e);
   }

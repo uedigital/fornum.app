@@ -10,7 +10,7 @@ import type { PaymentMethod } from "@/lib/types";
 import { useCart } from "../cart";
 import { Totals } from "../menu";
 import { MadeWith } from "../made-with";
-import { api, declineMessage, mpEnabled, payItems } from "@/lib/payments/client";
+import { api, declineMessage, draftFromCart, mpEnabled } from "@/lib/payments/client";
 import type { CardSubmit } from "./card-brick";
 import { CustomerForm, formatPhone, useCustomer } from "../customer";
 
@@ -79,7 +79,6 @@ export function Checkout() {
     dinheiro: "Fazer pedido, pagar em dinheiro",
   };
 
-  const feeCents = cart.delivery?.ok ? cart.delivery.feeCents : 0;
   const liveCard = method === "credito" && mpEnabled && !mpDown;
 
   const buildOrder = () => ({
@@ -98,7 +97,7 @@ export function Checkout() {
     try {
       res = await api("/api/pagamentos/cartao", {
         method: "POST",
-        body: JSON.stringify({ loja: slug, pedido: code, totalCents: total, items: payItems(cart.lines, feeCents), cartao: card, tipo: card.tipo, cliente: customer }),
+        body: JSON.stringify({ loja: slug, pedido: draftFromCart(cart, code, etaMin), cartao: card, tipo: card.tipo, cliente: customer }),
       });
     } catch (e) {
       setDeclined(e instanceof Error ? e.message : "Não foi possível falar com o Mercado Pago.");
@@ -142,9 +141,23 @@ export function Checkout() {
       }, 1200);
       return;
     }
-    setLeaving(true);
-    cart.place(order);
-    router.push(`/c/${slug}/pedido/${code}`);
+    // maquininha ou dinheiro: o pedido vai direto para o kanban da loja
+    setBusy(true);
+    setDeclined(null);
+    fetch("/api/pedidos", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ loja: slug, pedido: draftFromCart(cart, code, etaMin, method === "dinheiro" ? changeCents : null), cliente: customer, metodo: method }),
+    })
+      .then(async (res) => {
+        const r = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(r.erro ?? "Não foi possível enviar o pedido. Tente de novo.");
+        setLeaving(true);
+        cart.place(order);
+        router.push(`/c/${slug}/pedido/${code}`);
+      })
+      .catch((e: unknown) => setDeclined(e instanceof Error ? e.message : "Não foi possível enviar o pedido. Tente de novo."))
+      .finally(() => setBusy(false));
   };
 
   return (
@@ -243,7 +256,7 @@ export function Checkout() {
       {!liveCard && (
       <div className="cx-sticky">
         <button type="button" className="cx-cta" onClick={submit} disabled={busy || changeBad} aria-busy={busy}>
-          {busy ? "Aprovando com o Mercado Pago…" : labels[method]}
+          {busy ? (method === "credito" ? "Aprovando com o Mercado Pago…" : "Enviando o pedido…") : labels[method]}
         </button>
       </div>
       )}

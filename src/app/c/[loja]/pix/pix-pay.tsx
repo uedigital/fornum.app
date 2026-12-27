@@ -8,7 +8,7 @@ import { money } from "@/lib/money";
 import { useCart } from "../cart";
 import { Back } from "../pagamento/checkout";
 import { MadeWith } from "../made-with";
-import { api, mpEnabled, payItems } from "@/lib/payments/client";
+import { api, draftFromCart, mpEnabled } from "@/lib/payments/client";
 import { formatPhone, useCustomer } from "../customer";
 
 // O Mercado Pago exige no mínimo 30 minutos para o Pix vencer.
@@ -40,7 +40,6 @@ export function PixPay() {
     () => `00020126580014br.gov.bcb.pix0136exemplo-fornum-${o?.code ?? "pedido"}-${round}5204000053039865406${((o?.totalCents ?? 0) / 100).toFixed(2)}5802BR`,
     [o?.code, o?.totalCents, round],
   );
-  const feeCents = cart.delivery?.ok ? cart.delivery.feeCents : 0;
   const lines = cart.lines;
 
   // Pede o Pix ao servidor do Fornum (uma vez por pedido e tentativa; a chave fica na sessão)
@@ -74,7 +73,7 @@ export function PixPay() {
     setPix(null);
     api("/api/pagamentos/pix", {
       method: "POST",
-      body: JSON.stringify({ loja: slug, pedido: o.code, tentativa: round, totalCents: o.totalCents, items: payItems(lines, feeCents), cliente: customer }),
+      body: JSON.stringify({ loja: slug, pedido: draftFromCart(cart, o.code, o.etaMin), tentativa: round, cliente: customer }),
     })
       .then((res) => {
         if (cancelled) return;

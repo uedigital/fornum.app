@@ -1,17 +1,20 @@
+import { saveOrder } from "@/lib/data/orders";
 import { createPixOrder, toPublic } from "@/lib/payments/mercadopago";
-import { fail, mpFailure, readCustomer, readOrder } from "../shared";
+import { fail, mpFailure, mpItems, readOrder, token } from "../shared";
 
 export async function POST(req: Request) {
   const r = await readOrder(req);
   if (r instanceof Response) return r;
-  const { store, token, body } = r;
+  const { store, order, customer, customerId, body } = r;
+  const tk = token(store);
+  if (!tk) return fail(503, "nao_configurado");
   const attempt = Number.isInteger(body.tentativa) ? (body.tentativa as number) : 0;
-  // O Mercado Pago exige e-mail no Pix: vem do cadastro do cliente no Fornum.
-  const payer = readCustomer(body.cliente);
-  if (!payer) return fail(400, "Faltam seus dados (nome, WhatsApp e e-mail).");
   try {
-    const order = await createPixOrder(token, store, body.pedido, attempt, body.totalCents, body.items, payer);
-    return Response.json(toPublic(order));
+    const mp = await createPixOrder(tk, store, order.code, attempt, order.totalCents, mpItems(order), customer);
+    const pub = toPublic(mp);
+    // fica guardado como "aguardando": só aparece no kanban quando o Pix cair
+    await saveOrder({ storeSlug: store.slug, order, customerId, customerName: `${customer.firstName} ${customer.lastName}`, customerPhone: customer.phone, method: "pix", paymentStatus: pub.status === "aprovado" ? "aprovado" : "aguardando", mpOrderId: mp.id });
+    return Response.json({ ...pub, totalCents: order.totalCents });
   } catch (e) {
     return mpFailure(e);
   }

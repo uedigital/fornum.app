@@ -12,17 +12,32 @@ export interface PayResult {
   pix?: { qrCode: string; qrBase64: string; ticketUrl: string | null };
 }
 
-export interface PayItem {
-  title: string;
-  qty: number;
-  unitCents: number;
+/** Pedido como o servidor confere: itens da sacola, entrega e previsão. A taxa e o total o servidor refaz. */
+export interface OrderDraft {
+  code: string;
+  type: "delivery" | "retirada";
+  address: string | null;
+  distanceKm: number | null;
+  etaMin: number;
+  lines: { name: string; detail?: string; qty: number; unitCents: number }[];
+  changeForCents?: number | null;
 }
 
-/** Itens da sacola mais a taxa de entrega, na forma que o servidor confere. */
-export function payItems(lines: { name: string; detail?: string; qty: number; unitCents: number }[], feeCents: number): PayItem[] {
-  const items = lines.map((l) => ({ title: l.detail ? `${l.name} (${l.detail})` : l.name, qty: l.qty, unitCents: l.unitCents }));
-  if (feeCents > 0) items.push({ title: "Taxa de entrega", qty: 1, unitCents: feeCents });
-  return items;
+export function draftFromCart(
+  cart: { lines: { name: string; detail?: string; qty: number; unitCents: number }[]; mode: "delivery" | "retirada"; address: { text: string; km: number } | null },
+  code: string,
+  etaMin: number,
+  changeForCents?: number | null,
+): OrderDraft {
+  return {
+    code,
+    type: cart.mode,
+    address: cart.mode === "delivery" ? cart.address?.text ?? null : null,
+    distanceKm: cart.mode === "delivery" ? cart.address?.km ?? null : null,
+    etaMin,
+    lines: cart.lines.map((l) => ({ name: l.name, detail: l.detail, qty: l.qty, unitCents: l.unitCents })),
+    changeForCents: changeForCents ?? null,
+  };
 }
 
 /** Chama a API do Fornum. Devolve null quando o Mercado Pago não está configurado no servidor. */
