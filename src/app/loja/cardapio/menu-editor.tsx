@@ -28,7 +28,8 @@ export function MenuEditor(props: { categories: Category[]; products: Product[];
   };
   const newProduct = () => {
     const p: Product = { id: `novo-${Date.now()}`, categoryId: catId, name: "", description: "", priceCents: 0, promoPriceCents: null, available: true, isPizza: !["bebidas", "combos"].includes(catId),
-      ...(catId === "combos" ? { combo: { pizzas: 2, flavorCategoryIds: ["classicas"], drinks: 1, drinkProductIds: [] } } : {}) };
+      complementGroupIds: catId === "bebidas" || catId === "combos" ? [] : ["refri"],
+      ...(catId === "combos" ? { combo: { pizzas: 2, flavorOptions: [], drinks: 0, drinkOptions: [] } } : {}) };
     setProdId(p.id);
     setDraft(p);
     setSavedMsg(null);
@@ -203,20 +204,30 @@ export function MenuEditor(props: { categories: Category[]; products: Product[];
                     <button type="button" className="link-btn" onClick={() => setTab("regras")}>Mudar</button>
                   </span>
                 </p>
-                <div className="field">
-                  <span>Complementos</span>
-                  <ul className="complement-list">
-                    {props.complements.map((g) => (
-                      <li key={g.id}>
-                        {g.name}
-                        <span className="muted">{g.options.length} opções</span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
+
               </>
             )}
-            {draft.categoryId === "combos" && <ComboFields draft={draft} setDraft={setDraft} categories={cats} products={products} />}
+            {draft.categoryId !== "bebidas" && (
+              <fieldset className="rules-radio">
+                <legend>Adicionais neste produto</legend>
+                {props.complements.map((g) => (
+                  <label key={g.id} className="check">
+                    <input
+                      type="checkbox"
+                      checked={draft.complementGroupIds.includes(g.id)}
+                      onChange={() =>
+                        setDraft({
+                          ...draft,
+                          complementGroupIds: draft.complementGroupIds.includes(g.id) ? draft.complementGroupIds.filter((x) => x !== g.id) : [...draft.complementGroupIds, g.id],
+                        })
+                      }
+                    />
+                    <span>{g.name}<small>{g.options.length} opções, cliente marca até {g.max}: {g.options.map((o) => o.name.replace(/^Pote de 70 ml de |^Extra de |^Porção de /, "")).join(", ")}</small></span>
+                  </label>
+                ))}
+              </fieldset>
+            )}
+            {draft.categoryId === "combos" && <ComboFields draft={draft} setDraft={setDraft} products={products} />}
             {savedMsg && <div className="notice notice--ok" role="status">{savedMsg}</div>}
             <button type="submit" className="btn btn--primary" disabled={nameMissing}>
               Salvar {draft.name || "produto"}
@@ -242,9 +253,9 @@ function PizzaRulesPanel({ rules, onChange }: { rules: PizzaRules; onChange: (r:
     <div className="rules">
       <section className="panel rules-block" aria-labelledby="sab">
         <h2 id="sab">Sabores por pizza</h2>
-        <p className="muted">Quantos sabores o cliente pode juntar numa pizza. Vale para todas as pizzas e para as pizzas dos combos.</p>
+        <p className="muted">Quantos sabores o cliente pode juntar numa pizza: só inteira, 2, 4 ou 8. Vale para todas as pizzas do cardápio.</p>
         <div className="seg" role="group" aria-label="Máximo de sabores por pizza">
-          {[1, 2, 3, 4].map((n) => (
+          {[1, 2, 4, 8].map((n) => (
             <button key={n} type="button" className="btn btn--ghost" aria-pressed={rules.maxFlavors === n} onClick={() => set({ ...rules, maxFlavors: n })}>
               {n === 1 ? "Só inteira" : `Até ${n}`}
             </button>
@@ -276,7 +287,7 @@ function PizzaRulesPanel({ rules, onChange }: { rules: PizzaRules; onChange: (r:
             <IconPlus size={14} />Nova borda
           </button>
         </div>
-        <p className="muted">Bordas ligadas aparecem como opção em toda pizza. Para não oferecer borda nenhuma, desligue todas.</p>
+        <p className="muted">Bordas ligadas aparecem como opção em toda pizza. Sem borda cadastrada, o cardápio não mostra a opção.</p>
         {rules.crusts.length === 0 ? (
           <p className="empty">Nenhuma borda cadastrada. O cliente não vê a opção de borda.</p>
         ) : (
@@ -322,51 +333,89 @@ function PizzaRulesPanel({ rules, onChange }: { rules: PizzaRules; onChange: (r:
   );
 }
 
-function ComboFields({ draft, setDraft, categories, products }: { draft: Product; setDraft: (p: Product) => void; categories: Category[]; products: Product[] }) {
-  const combo: ComboRule = draft.combo ?? { pizzas: 2, flavorCategoryIds: ["classicas"], drinks: 1, drinkProductIds: [] };
+function ComboFields({ draft, setDraft, products }: { draft: Product; setDraft: (p: Product) => void; products: Product[] }) {
+  const combo: ComboRule = draft.combo ?? { pizzas: 2, flavorOptions: [], drinks: 0, drinkOptions: [] };
   const set = (patch: Partial<ComboRule>) => setDraft({ ...draft, isPizza: false, combo: { ...combo, ...patch } });
-  const pizzaCats = categories.filter((c) => !["combos", "bebidas"].includes(c.id));
+  const pizzas = products.filter((p) => p.isPizza && !combo.flavorOptions.some((o) => o.name === p.name));
   const drinks = products.filter((p) => p.categoryId === "bebidas");
-  const toggle = (list: string[], id: string) => (list.includes(id) ? list.filter((x) => x !== id) : [...list, id]);
+  const [adding, setAdding] = useState("");
   return (
     <div className="combo-fields">
       <div className="row-2">
         <label className="field">
-          <span>Quantas pizzas</span>
+          <span>Pizzas que o cliente escolhe</span>
           <select className="input" value={combo.pizzas} onChange={(e) => set({ pizzas: Number(e.target.value) })}>
-            {[1, 2, 3, 4, 5].map((n) => <option key={n} value={n}>{n}</option>)}
+            {[0, 1, 2, 3, 4].map((n) => <option key={n} value={n}>{n === 0 ? "Nenhuma (combo fechado)" : n}</option>)}
           </select>
         </label>
         <label className="field">
-          <span>Quantas bebidas</span>
+          <span>Refris incluídos</span>
           <select className="input" value={combo.drinks} onChange={(e) => set({ drinks: Number(e.target.value) })}>
-            {[0, 1, 2, 3].map((n) => <option key={n} value={n}>{n}</option>)}
+            {[0, 1, 2, 3, 4].map((n) => <option key={n} value={n}>{n}</option>)}
           </select>
         </label>
       </div>
-      <fieldset className="rules-radio">
-        <legend>Sabores que o cliente pode escolher</legend>
-        {pizzaCats.map((c) => (
-          <label key={c.id} className="check">
-            <input type="checkbox" checked={combo.flavorCategoryIds.includes(c.id)} onChange={() => set({ flavorCategoryIds: toggle(combo.flavorCategoryIds, c.id) })} />
-            <span>{c.name}</span>
-          </label>
-        ))}
-        {combo.flavorCategoryIds.length === 0 && <span className="field-error">Escolha pelo menos uma categoria de sabores.</span>}
-      </fieldset>
+
+      {combo.pizzas > 0 && (
+        <div className="field">
+          <span>Sabores do combo e acréscimo de cada um</span>
+          {combo.flavorOptions.length === 0 && <span className="field-error">Adicione pelo menos um sabor.</span>}
+          <ul className="flavor-opts">
+            {combo.flavorOptions.map((o) => (
+              <li key={o.id}>
+                <span>{o.name}</span>
+                <MoneyField
+                  key={`${draft.id}-${o.id}`}
+                  label={`Acréscimo de ${o.name}`}
+                  hideLabel
+                  cents={o.extraCents}
+                  onChange={(c) => set({ flavorOptions: combo.flavorOptions.map((x) => (x.id === o.id ? { ...x, extraCents: c } : x)) })}
+                />
+                <button type="button" className="btn btn--ghost btn--sm" onClick={() => set({ flavorOptions: combo.flavorOptions.filter((x) => x.id !== o.id) })} aria-label={`Tirar ${o.name} do combo`}>
+                  Tirar
+                </button>
+              </li>
+            ))}
+          </ul>
+          <select
+            className="input"
+            value={adding}
+            onChange={(e) => {
+              const prod = pizzas.find((p) => p.id === e.target.value);
+              if (prod) set({ flavorOptions: [...combo.flavorOptions, { id: prod.id, name: prod.name, extraCents: 0 }] });
+              setAdding("");
+            }}
+          >
+            <option value="">Adicionar sabor do cardápio…</option>
+            {pizzas.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+          </select>
+        </div>
+      )}
+
       {combo.drinks > 0 && (
         <fieldset className="rules-radio">
-          <legend>Bebidas que entram no combo</legend>
+          <legend>Refris que o cliente pode escolher</legend>
           {drinks.map((d) => (
             <label key={d.id} className="check">
-              <input type="checkbox" checked={combo.drinkProductIds.includes(d.id)} onChange={() => set({ drinkProductIds: toggle(combo.drinkProductIds, d.id) })} />
+              <input
+                type="checkbox"
+                checked={combo.drinkOptions.includes(d.name)}
+                onChange={() => set({ drinkOptions: combo.drinkOptions.includes(d.name) ? combo.drinkOptions.filter((x) => x !== d.name) : [...combo.drinkOptions, d.name] })}
+              />
               <span>{d.name}</span>
             </label>
           ))}
-          {combo.drinkProductIds.length === 0 && <span className="field-error">Escolha pelo menos uma bebida.</span>}
+          {combo.drinkOptions.length === 0 && <span className="field-error">Escolha pelo menos um refri.</span>}
         </fieldset>
       )}
-      <p className="muted" style={{ fontSize: "var(--t-xs)" }}>Cada pizza do combo segue as regras da pizza: até o máximo de sabores e borda recheada cobrada à parte.</p>
+
+      {combo.fixed && combo.fixed.length > 0 && (
+        <div className="field">
+          <span>Já vem no combo</span>
+          <ul className="complement-list">{combo.fixed.map((f) => <li key={f}>{f}</li>)}</ul>
+        </div>
+      )}
+      <p className="muted" style={{ fontSize: "var(--t-xs)" }}>O acréscimo soma ao preço do combo quando o cliente escolhe aquele sabor.</p>
     </div>
   );
 }

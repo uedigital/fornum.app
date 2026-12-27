@@ -1,0 +1,44 @@
+/* KDS: tablet na cozinha, de longe, com mão suja. Fundo escuro, letra grande, toque grande. */
+.kds {
+  --kds-bg: var(--carvao);
+  --kds-card: #2E2622;
+  --kds-line: #4A403A;
+  --kds-text: var(--farinha);
+  --kds-dim: #B9AC9F;
+  min-height: 100vh; display: flex; flex-direction: column; background: var(--kds-bg); color: var(--kds-text);
+}
+.kds-bar { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: var(--s-md); flex-wrap: wrap; padding: 10px 16px; border-bottom: 1px solid var(--kds-line); background: var(--kds-bg); }
+.kds-brand { display: inline-flex; align-items: center; gap: 8px; color: var(--tijolo-claro); text-decoration: none; font: 700 var(--t-lg)/1 var(--font-display); }
+.kds-brand span { color: var(--kds-text); }
+.kds-clock { font-size: var(--t-lg); font-weight: 600; }
+.kds-filters { display: flex; gap: 6px; }
+.kds-filters button, .kds-full { min-height: 44px; padding: 0 14px; border: 1px solid var(--kds-line); border-radius: 8px; background: transparent; color: var(--kds-text); font: 600 var(--t-sm)/1 var(--font-body); cursor: pointer; }
+.kds-filters button[aria-pressed="true"] { background: var(--kds-text); color: var(--kds-bg); }
+.kds-filters .num { opacity: 0.7; margin-left: 4px; }
+.kds-link { margin-left: auto; font-size: var(--t-xs); color: var(--kds-dim); }
+.kds-link--on { color: #8FD19E; }
+.kds-empty { margin: auto; font-size: var(--t-xl); color: var(--kds-dim); }
+.kds-grid { flex: 1; display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; padding: 16px; align-content: start; }
+.ticket { display: flex; flex-direction: column; border-radius: 12px; background: var(--kds-card); border-top: 8px solid var(--kds-line); overflow: hidden; }
+.ticket--delivery { border-top-color: var(--tijolo-claro); }
+.ticket--retirada { border-top-color: #6FBF7E; }
+.ticket--mesa { border-top-color: var(--kds-text); }
+.ticket header { display: flex; align-items: baseline; gap: 8px; padding: 12px 14px 4px; }
+.ticket-type { font: 700 var(--t-lg)/1 var(--font-display); }
+.ticket header strong { font-size: var(--t-sm); color: var(--kds-dim); }
+.ticket-age { margin-left: auto; padding: 4px 8px; border-radius: 6px; font-weight: 700; font-size: var(--t-md); }
+.ticket--warn .ticket-age { background: #E0B44A; color: var(--carvao); }
+.ticket--late .ticket-age { background: var(--alert); color: var(--white); }
+.ticket-name { padding: 0 14px; font-size: var(--t-sm); color: var(--kds-dim); }
+.ticket ul { list-style: none; margin: 8px 0; padding: 0; display: flex; flex-direction: column; }
+.ticket li button { display: grid; grid-template-columns: 44px 1fr; gap: 8px; width: 100%; padding: 10px 14px; border: 0; border-top: 1px solid var(--kds-line); background: transparent; color: var(--kds-text); font: 600 var(--t-lg)/1.3 var(--font-body); text-align: left; cursor: pointer; }
+.ticket li button em { display: block; font: italic 500 var(--t-sm)/1.3 var(--font-body); color: #E0B44A; }
+.ticket li button[aria-pressed="true"] { color: var(--kds-dim); text-decoration: line-through; }
+.ticket-qty { color: var(--tijolo-claro); }
+.ticket-bump { display: inline-flex; align-items: center; justify-content: center; gap: 8px; margin: auto 12px 12px; min-height: 56px; border: 0; border-radius: 10px; background: var(--manjericao); color: var(--white); font: 700 var(--t-lg)/1 var(--font-body); cursor: pointer; }
+.ticket-bump:active { transform: translateY(1px); }
+.kds-recent { position: sticky; bottom: 0; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 10px 16px; border-top: 1px solid var(--kds-line); background: var(--kds-bg); font-size: var(--t-sm); color: var(--kds-dim); }
+.kds-recent button { min-height: 40px; padding: 0 12px; border: 1px solid var(--kds-line); border-radius: 8px; background: transparent; color: var(--kds-text); font-weight: 600; cursor: pointer; }
+.kds-recent button span { font-weight: 400; color: var(--kds-dim); margin-left: 4px; }
+.kds :focus-visible { outline: 3px solid var(--tijolo-claro); outline-offset: 2px; }
+.ticket-bar { padding: 0 14px 8px; font-size: var(--t-xs); color: var(--kds-dim); }

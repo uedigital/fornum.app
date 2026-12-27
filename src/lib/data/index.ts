@@ -60,6 +60,10 @@ export async function getCourierApp(token: string) {
   };
 }
 
+export async function getDining() {
+  return { settings: clone(mock.diningSettings), sessions: clone(mock.tableSessions), products: clone(mock.products) };
+}
+
 export async function getCustomers() {
   return clone(mock.customers);
 }

@@ -6,6 +6,8 @@ import type {
   ComplementGroup,
   Courier,
   CourierLocation,
+  DiningSettings,
+  TableSession,
   CourierPayRule,
   Customer,
   DeliverySettings,
@@ -15,6 +17,7 @@ import type {
   Order,
   PizzaRules,
   Product,
+  ComboFlavorOption,
   PurchaseInvoice,
   Shift,
   Store,
@@ -29,8 +32,8 @@ export const store: Store = {
   slug: "hugos-pizza",
   name: "Hugo’s Pizza",
   city: "Novo Hamburgo",
-  tagline: "Pizza napolitana, Novo Hamburgo",
-  address: "Novo Hamburgo, RS",
+  tagline: "Pizza estilo napolitana, Vila Nova",
+  address: "Vila Nova, Novo Hamburgo, RS",
   whatsapp: "(51) 8907-0983",
   accent: "#8E2A1E",
   isOpen: true,
@@ -55,83 +58,214 @@ export const deliverySettings: DeliverySettings = {
   freeAboveCents: null,
 };
 
+// Cardápio real da Hugo’s Pizza, copiado do cardápio público (pedido.brendi.com.br/hugospizza) em 27/12/2026.
+// Uma pizza tem um sabor só e não há borda recheada. Os adicionais (refri, topping e molho) são os da loja.
+// Grupos de adicionais por produto: conferidos em alguns produtos; os demais seguem o padrão da categoria.
 export const categories: Category[] = [
-  { id: "classicas", name: "Pizzas clássicas", short: "Clássicas", position: 1 },
-  { id: "gourmet", name: "Pizzas gourmet", short: "Gourmet", position: 2 },
-  { id: "combos", name: "Combos", short: "Combos", position: 3 },
-  { id: "doces", name: "Doces", short: "Doces", position: 4 },
-  { id: "veganas", name: "Veganas e vegetarianas", short: "Veganas", position: 5 },
-  { id: "bebidas", name: "Bebidas", short: "Bebidas", position: 6 },
+  { id: "tudo20", name: "Tudo 20% off", short: "20% off", position: 1 },
+  { id: "pop", name: "Pizzas POP a partir de R$ 39", short: "POP", position: 2 },
+  { id: "queridinhas", name: "As queridinhas e mais pedidas da casa", short: "Queridinhas", position: 3 },
+  { id: "combos", name: "Combos para grandes momentos", short: "Combos", position: 4 },
+  { id: "classicas", name: "Pizza estilo napolitana: clássicas", short: "Clássicas", position: 5 },
+  { id: "gourmet", name: "Pizza estilo napolitana: gourmet", short: "Gourmet", position: 6 },
+  { id: "doces", name: "Doce, que ti quero doce!", short: "Doces", position: 7 },
+  { id: "veganas", name: "Pizzas veganas e vegetarianas", short: "Veganas", position: 8 },
+  { id: "bebidas", name: "Bebidas", short: "Bebidas", position: 9 },
 ];
 
+const R = (reais: number) => Math.round(reais * 100);
+const ALL = ["topping", "molho", "refri"];
 const p = (
   id: string,
   categoryId: string,
   name: string,
   description: string,
   price: number,
-  extra: Partial<Product> = {},
-): Product => ({
-  id,
-  categoryId,
-  name,
-  description,
-  priceCents: price * 100,
-  promoPriceCents: null,
-  available: true,
-  isPizza: !["bebidas"].includes(categoryId),
-  ...extra,
-});
+  extra: Partial<Product> & { promo?: number } = {},
+): Product => {
+  const { promo, ...rest } = extra;
+  return {
+    id,
+    categoryId,
+    name,
+    description,
+    priceCents: R(price),
+    promoPriceCents: promo !== undefined ? R(promo) : null,
+    available: true,
+    isPizza: !["bebidas", "combos"].includes(categoryId),
+    complementGroupIds: ["refri"],
+    ...rest,
+  };
+};
 
 export const products: Product[] = [
-  p("marguerita", "classicas", "Marguerita", "Molho de tomate, mozzarella, tomate cereja e manjericão fresco", 45),
-  p("calabresa", "classicas", "Calabresa moída picante", "Calabresa moída, cebola roxa e pimenta calabresa", 45),
-  p("cornbacon", "classicas", "Corn Bacon", "Bacon, milho e mozzarella", 45, { promoPriceCents: 3500 }),
-  p("capricciosa", "classicas", "Capricciosa", "Presunto, champignon, alcachofra e azeitona preta", 45),
-  p("boscaiola", "classicas", "Boscaiola", "Linguiça, champignon e mozzarella", 45, { available: false }),
-  p("alhoeoleo", "classicas", "Alho e óleo", "Mozzarella, alho dourado e azeite", 45),
-  p("diavola", "gourmet", "Diávola", "Pepperoni, mozzarella e molho de tomate", 59),
-  p("4queijos", "gourmet", "4 Queijos", "Mozzarella, provolone, gorgonzola e catupiry", 59),
-  p("parma", "gourmet", "Parma e rúcula", "Presunto parma, rúcula e lascas de grana", 64),
-  p("burrata", "gourmet", "Burrata", "Burrata inteira, tomate confit e pesto", 69),
-  p("duo", "combos", "Combo Duo Clássico", "Duas pizzas clássicas, você escolhe os sabores, e um refri 2 litros", 92, {
-    isPizza: false, combo: { pizzas: 2, flavorCategoryIds: ["classicas"], drinks: 1, drinkProductIds: ["guarana2l", "coca2l"] },
+  p("t20-costela", "tudo20", "Pizza de Costela Desfiada", "Molho de tomate napolitano, mozzarella de vaca e costela desfiada bem temperada", 65, { promo: 52 }),
+  p("t20-atum", "tudo20", "Pizza Atum com Picles de Cebola Roxa (Tonno & Cipolle)", "Molho de tomate italiano, mozzarella de vaca, atum, picles de cebola roxa e orégano", 59, { promo: 47.2 }),
+  p("t20-diavola", "tudo20", "Diávola (Pepperoni e Azeitonas)", "Molho de tomates italianos, mozzarella de vaca, pepperoni fatiado e azeitonas pretas", 59, { promo: 47.2 }),
+  p("t20-milanese", "tudo20", "Frango Alla Milanese", "Molho de tomates italianos, frango desfiado, presunto cozido, mozzarella de vaca e orégano", 59, { promo: 47.2 }),
+  p("t20-matriciana", "tudo20", "Matriciana (Provolone, Bacon e Alho)", "Molho de tomate, alho fatiado, bacon, provolone ralado e pimenta-do-reino moída na hora", 59, { promo: 47.2 }),
+  p("t20-marinara", "tudo20", "Pizza Marinara", "Molho de tomate, alho fatiado, manjericão, orégano e pimenta preta moída na hora", 45, { promo: 36 }),
+  p("t20-palmito", "tudo20", "Pizza Bacon & Palmito", "Molho de tomate italiano, mozzarella de vaca, bacon crocante, palmito e orégano", 59, { promo: 47.2 }),
+  p("t20-tomateseco", "tudo20", "Frango & Tomate Seco", "Molho de tomates italianos, frango desfiado e mozzarella de vaca", 59, { promo: 47.2 }),
+
+  p("pop-mussarela", "pop", "Pizza Mussarela Tradicional", "Molho de tomate italiano, mozzarella de vaca e orégano", 45, { promo: 39 }),
+  p("pop-alho", "pop", "Pizza de Alho e Óleo", "Molho de tomate italiano, alho fatiado na hora e orégano", 45, { promo: 39 }),
+  p("pop-calabresa", "pop", "Pizza Calabresa Moída Picante (Turca)", "Molho italiano, mozzarella de vaca, calabresa moída na hora, pimenta-do-reino e orégano", 45, { promo: 39 }),
+  p("pop-milho", "pop", "Pizza de Milho Verde", "Molho de tomate italiano, mozzarella de vaca, milho verde e orégano", 45, { promo: 39 }),
+  p("pop-atum", "pop", "Pizza Atum com Picles de Cebola Roxa", "Molho de tomate italiano, mozzarella de vaca, atum, picles de cebola roxa e orégano", 59, { promo: 47.2 }),
+  p("pop-costela", "pop", "Pizza de Costela Desfiada", "Molho de tomate napolitano, mozzarella de vaca e costela desfiada bem temperada", 65, { promo: 52 }),
+  p("pop-frangoalho", "pop", "Pizza de Frango & Alho", "Molho de tomate napolitano, mozzarella de vaca, frango desfiado e alho", 51, { promo: 42 }),
+
+  p("q-calabrias", "queridinhas", "Pizza Das Calábrias (calabresa e cebola roxa)", "Molho de tomate napolitano, mozzarella de vaca, calabresa, picles de cebola roxa e orégano", 45),
+  p("q-baconzito", "queridinhas", "Pizza Baconzito (bacon e cebola roxa)", "Molho de tomate napolitano, mozzarella de vaca, bacon, picles de cebola roxa e orégano", 45),
+  p("q-marguerita", "queridinhas", "Pizza Marguerita (mozzarella e tomate cereja)", "Molho de tomate napolitano, mozzarella, tomate cereja e manjericão", 45, { complementGroupIds: ["refri", "molho"] }),
+  p("q-frango", "queridinhas", "Pizza de Frango & Orégano", "Molho de tomate napolitano, mozzarella de vaca, frango desfiado e orégano", 45),
+  p("q-diavola", "queridinhas", "Pizza Pepperoni Picante com Azeitonas (Diávola)", "Molho de tomate napolitano, mozzarella de vaca, pepperoni, pimenta calabresa flocada, azeitonas e orégano", 59),
+  p("q-bgg", "queridinhas", "Pizza BGG (bacon, gorgonzola e geleia de pimenta)", "Molho de tomate napolitano, mozzarella de vaca, bacon, gorgonzola e geleia de pimenta artesanal", 59),
+
+  p("c-capricciosa", "classicas", "Capricciosa (presunto, cogumelos e azeitonas)", "Molho de tomates italianos, mozzarella de vaca, presunto cozido, cogumelos frescos e azeitonas", 45, { complementGroupIds: ALL }),
+  p("c-boscaiola", "classicas", "Boscaiola (calabresa e cogumelos)", "Molho de tomates italianos, mozzarella de vaca, calabresa fatiada e cogumelos frescos", 45, { complementGroupIds: ALL }),
+  p("c-frangocatupiry", "classicas", "Frango Catupiry", "Molho de tomates italianos, mozzarella de vaca, frango desfiado temperado e requeijão Catupiry", 45, { complementGroupIds: ALL }),
+  p("c-alema", "classicas", "Pizza Alemã (molho de ricota, bacon e picles de cebola roxa)", "Molho cremoso de ricota, bacon crocante e picles de cebola roxa", 45, { complementGroupIds: ALL }),
+  p("c-portuguesa", "classicas", "Pizza Portuguesa", "Molho de tomates italianos, mozzarella, presunto, pimentão verde, ovos, picles de cebola roxa, azeitonas e orégano", 45, { complementGroupIds: ALL }),
+  p("c-cornbacon", "classicas", "Corn Bacon (bacon com milho)", "Molho de tomates italianos, mozzarella de vaca, bacon crocante, milho e orégano", 45, { complementGroupIds: ALL }),
+  p("c-frango", "classicas", "Pizza Frango Desfiado com Orégano", "Molho de tomate napolitano, mozzarella de vaca, frango desfiado e orégano", 45, { complementGroupIds: ALL }),
+  p("c-milho", "classicas", "Pizza de Milho", "Molho de tomates italianos, mozzarella de vaca, milho e orégano", 45, { complementGroupIds: ALL }),
+  p("c-baconzitos", "classicas", "Baconzitos", "Molho de tomates italianos, mozzarella de vaca, bacon crocante, picles de cebola roxa e orégano", 45, { complementGroupIds: ALL }),
+  p("c-calabrias", "classicas", "Das Calábrias", "Molho de tomates italianos, mozzarella de vaca, calabresa fatiada, picles de cebola roxa e orégano", 45, { complementGroupIds: ALL }),
+  p("c-marinara", "classicas", "Pizza Marinara Tradicional Italiana (sem queijo)", "Molho de tomate napolitano, alho, pimenta-do-reino moída na hora e orégano", 45, { complementGroupIds: ALL }),
+  p("c-margherita", "classicas", "Pizza Margherita Tradicional (tomate cereja e manjericão)", "Molho de tomate napolitano, mozzarella de vaca, tomate cereja e manjericão fresco", 45, { complementGroupIds: ALL }),
+  p("c-catupiresa", "classicas", "Catupiresa", "Molho de tomates italianos, mozzarella de vaca, calabresa picada e requeijão Catupiry", 45, { complementGroupIds: ALL }),
+
+  p("g-hugo", "gourmet", "Pizza do Hugo (gorgonzola, calabresa moída e manjericão)", "Molho de tomate napolitano, mozzarella de vaca, gorgonzola, calabresa moída e manjericão fresco", 59, { complementGroupIds: ALL }),
+  p("g-baconmel", "gourmet", "Pizza Bacon com Provolone e Mel de Abelha", "Molho de tomate napolitano, mozzarella de vaca, bacon, provolone ralado e mel", 59, { complementGroupIds: ALL }),
+  p("g-milanese", "gourmet", "Frango Alla Milanese", "Molho de tomates italianos, frango desfiado, presunto cozido, mozzarella de vaca e orégano", 59, { complementGroupIds: ALL }),
+  p("g-matriciana", "gourmet", "Matriciana (provolone, bacon e alho)", "Molho de tomate, alho fatiado, bacon, provolone ralado e pimenta-do-reino moída na hora", 59, { complementGroupIds: ALL }),
+  p("g-diavola", "gourmet", "Pizza Pepperoni Picante com Azeitonas (Diávola)", "Molho de tomate napolitano, mozzarella de vaca, pepperoni, pimenta calabresa flocada, azeitonas e orégano", 59, { complementGroupIds: ALL }),
+  p("g-sweetchilli", "gourmet", "Provolone e Sweet Chilli", "Molho de creme de ricota, mozzarella de vaca, provolone, tomate cereja e sweet chilli", 59, { complementGroupIds: ALL }),
+  p("g-4queijos", "gourmet", "Pizza 4 Queijos Tradicional", "Molho de tomate napolitano, mozzarella de vaca, provolone, Catupiry e gorgonzola", 59, { complementGroupIds: ALL }),
+  p("g-4siciliano", "gourmet", "Pizza 4 Queijos Siciliano com raspas de limão siciliano", "Molho de tomates italianos, mozzarella de vaca, Catupiry, gorgonzola, provolone e raspas de limão siciliano", 63, { complementGroupIds: ALL }),
+  p("g-hermosa", "gourmet", "Hermosa, CA (provolone, pepperoni e gergelim)", "Molho de tomates italianos, tomate cereja, provolone, pepperoni e gergelim", 59, { complementGroupIds: ALL }),
+  p("g-bgg", "gourmet", "Pizza B.G.G. (bacon, gorgonzola e geleia de pimenta)", "Molho de tomate napolitano, mozzarella de vaca, bacon, gorgonzola e geleia de pimenta artesanal", 59, { complementGroupIds: ALL }),
+  p("g-tonno", "gourmet", "Pizza Tonno & Cipolle (atum e cebola roxa)", "Molho de tomates italianos, mozzarella de vaca, atum, cebola roxa e azeitonas pretas", 59, { complementGroupIds: ALL }),
+  p("g-costela", "gourmet", "Pizza de Costela Desfiada", "Molho de tomate napolitano, mozzarella de vaca e costela desfiada bem temperada", 65, { complementGroupIds: ALL }),
+  p("g-palmito", "gourmet", "Pizza Bacon & Palmito", "Molho de tomate italiano, mozzarella de vaca, bacon crocante, palmito e orégano", 59, { complementGroupIds: ALL }),
+
+  p("d-chocolate", "doces", "Pizza de Chocolate", "Ganache de chocolate e chocolate meio amargo por cima", 60, { complementGroupIds: ["molho", "refri"] }),
+  p("d-branco", "doces", "Pizza de Chocolate Branco", "Ganache de chocolate branco e raspas de chocolate branco", 60, { complementGroupIds: ["molho", "refri"] }),
+  p("d-brigadeiro", "doces", "Pizza Brigadeiro", "Ganache de chocolate, lascas de chocolate e brigadeiro granulado", 65, { complementGroupIds: ["molho", "refri"] }),
+
+  p("v-marinara", "veganas", "Pizza Marinara [Vegana]", "Molho de tomate, alho fatiado, manjericão, orégano e pimenta preta moída na hora", 45, { complementGroupIds: ALL }),
+  p("v-funghi", "veganas", "Tomate Seco & Funghi [Vegetariana]", "Molho de tomate, mozzarella de vaca, tomate seco e funghi", 45, { complementGroupIds: ALL }),
+  p("v-rucula", "veganas", "Tomate Seco & Rúcula", "Molho de tomates italianos, mozzarella de vaca, rúcula e tomate seco", 45, { available: false, complementGroupIds: ALL }),
+  p("v-abobrinha", "veganas", "Pizza Tomate Seco com Abobrinha e Rúcula [Vegana]", "Molho de tomate italiano, tomate seco, abobrinha e rúcula fresca", 45, { available: false, complementGroupIds: ALL }),
+  p("v-berinjela", "veganas", "Pizza Abobrinha, Berinjela e Cogumelos [Vegana]", "Molho de tomate, abobrinha, berinjela, cogumelos salteados, orégano e gergelim", 45, { available: false, complementGroupIds: ALL }),
+
+  p("b-coca", "bebidas", "Coca-Cola 600 ml", "Garrafa pet", 9.99, { complementGroupIds: [] }),
+  p("b-cocazero", "bebidas", "Coca-Cola Zero 600 ml", "Garrafa pet", 9.99, { complementGroupIds: [] }),
+  p("b-guarana", "bebidas", "Refrigerante Guaraná 600 ml", "Garrafa", 8.99, { complementGroupIds: [] }),
+  p("b-guaranazero", "bebidas", "Refrigerante Guaraná Zero 600 ml", "Garrafa", 8.99, { complementGroupIds: [] }),
+
+  p("combo-duo-classico", "combos", "Combo Duo Clássico: escolha duas pizzas clássicas", "Duas pizzas clássicas, você escolhe os sabores", 90, {
+    promo: 72, complementGroupIds: [],
+    combo: { pizzas: 2, flavorOptions: comboClassicas(false), drinks: 0, drinkOptions: [] },
   }),
-  p("familia", "combos", "Combo Família", "Três pizzas clássicas ou veganas e dois refris 2 litros", 139, {
-    isPizza: false, combo: { pizzas: 3, flavorCategoryIds: ["classicas", "veganas"], drinks: 2, drinkProductIds: ["guarana2l", "coca2l"] },
+  p("combo-individual", "combos", "Combo Individual: uma clássica + refri", "Uma pizza clássica e um refri 600 ml", 55, {
+    promo: 49.9, complementGroupIds: [],
+    combo: { pizzas: 1, flavorOptions: comboClassicas(true), drinks: 1, drinkOptions: ["Coca-Cola 600 ml", "Coca-Cola Zero 600 ml", "Guaraná Antarctica 600 ml", "Guaraná Antarctica Zero 600 ml"] },
   }),
-  p("nutella", "doces", "Nutella com morango", "Creme de avelã e morangos frescos", 52),
-  p("banana", "doces", "Banana com canela", "Banana, açúcar mascavo e canela", 45),
-  p("abobrinha", "veganas", "Abobrinha e tomate seco", "Massa vegana, abobrinha grelhada e tomate seco", 52),
-  p("cogumelos", "veganas", "Cogumelos", "Shiitake, shimeji e cebola caramelizada", 55),
-  p("coca600", "bebidas", "Coca-Cola 600ml", "Gelada", 7, { isPizza: false }),
-  p("guarana2l", "bebidas", "Guaraná 2 litros", "Gelado", 14, { isPizza: false }),
-  p("coca2l", "bebidas", "Coca-Cola 2 litros", "Gelada", 16, { isPizza: false }),
-  p("agua", "bebidas", "Água com gás 500ml", "Gelada", 5, { isPizza: false }),
+  p("combo-duo-gourmet", "combos", "Combo Duo Gourmet: uma dupla de pizzas gourmet", "Duas pizzas gourmet, você escolhe os sabores", 120, {
+    promo: 99, complementGroupIds: ["topping", "molho", "refri"],
+    combo: { pizzas: 2, flavorOptions: comboGourmet(true), drinks: 0, drinkOptions: [] },
+  }),
+  p("combo-super-individual", "combos", "Super Combo Individual: uma gourmet + refri", "Uma pizza gourmet e um refri 600 ml", 69.99, {
+    promo: 62, complementGroupIds: [],
+    combo: { pizzas: 1, flavorOptions: comboGourmet(false), drinks: 1, drinkOptions: ["Coca-Cola 600 ml", "Coca-Cola Zero 600 ml", "Guaraná Antarctica 600 ml", "Guaraná Antarctica Zero 600 ml"] },
+  }),
+  p("combo-gaucho", "combos", "Combo do Gaúcho", "Uma pizza de costela e uma pizza de frango", 110, {
+    promo: 99, complementGroupIds: ["refri", "topping", "molho"],
+    combo: { pizzas: 0, flavorOptions: [], drinks: 0, drinkOptions: [], fixed: ["Pizza de Costela Desfiada", "Pizza de Frango"] },
+  }),
 ];
 
+/** Sabores do combo clássico, com o acréscimo de cada um (como no cardápio da loja). */
+function comboClassicas(withFrango: boolean): ComboFlavorOption[] {
+  const list: [string, string, number][] = [
+    ["alema", "Pizza Alemã (bacon e picles de cebola roxa)", 3],
+    ["portuguesa", "Portuguesa", 3],
+    ["provolone", "Pizza de Provolone", 2],
+    ["marguerita", "Marguerita", 3],
+    ["marinara", "Marinara", 0],
+    ["cornbacon", "Corn Bacon", 2],
+    ...(withFrango ? [["frango", "Pizza de Frango Desfiado", 0] as [string, string, number]] : []),
+    ["milho", "Pizza de Milho", 0],
+    ["baconzitos", "Baconzitos", 2],
+    ["calabrias", "Das Calábrias", 4],
+    ["capricciosa", "Capricciosa (presunto, cogumelos e azeitonas)", 0],
+    ["boscaiola", "Boscaiola (calabresa e cogumelos)", 3],
+  ];
+  return list.map(([id, name, extra]) => ({ id, name, extraCents: R(extra) }));
+}
+
+function comboGourmet(withAtum: boolean): ComboFlavorOption[] {
+  const list: [string, string, number][] = [
+    ["matriciana", "Matriciana (provolone, bacon e alho)", 4],
+    ["milanese", "Frango Alla Milanese", 2],
+    ["diavola", "Diávola (pepperoni)", 0],
+    ["baconmel", "Bacon, Provolone & Mel", 2],
+    ["4queijos", "4 Queijos Tradicional", 0],
+    ["sweetchilli", "Provolone e Sweet Chilli", 0],
+    ["hermosa", "Hermosa, CA", 2],
+    ["hugo", "Pizza do Hugo", 0],
+    ...(withAtum ? [["atum", "Pizza de Atum", 0] as [string, string, number]] : []),
+  ];
+  return list.map(([id, name, extra]) => ({ id, name, extraCents: R(extra) }));
+}
+
+/** Hugo’s: pizza de um sabor, sem borda recheada. Outras lojas escolhem 2, 4 ou 8 sabores e cadastram bordas. */
 export const pizzaRules: PizzaRules = {
-  maxFlavors: 2,
+  maxFlavors: 1,
   pricing: "mais_cara",
-  crusts: [
-    { id: "catupiry", name: "Catupiry", priceCents: 1000, active: true },
-    { id: "cheddar", name: "Cheddar", priceCents: 1000, active: true },
-    { id: "chocolate", name: "Chocolate", priceCents: 1200, active: false },
-  ],
+  crusts: [],
 };
 
 export const complements: ComplementGroup[] = [
   {
     id: "topping",
-    name: "Quer um topping?",
-    options: [{ id: "burrata", name: "Burrata extra", priceCents: 1500 }],
+    name: "Quer acrescentar um topping na sua pizza?",
+    max: 20,
+    options: [
+      { id: "milho", name: "Porção de milho", priceCents: 400 },
+      { id: "azeitonas", name: "Porção de azeitonas", priceCents: 400 },
+      { id: "ovo", name: "Ovo cozido fatiado", priceCents: 400 },
+      { id: "catupiry", name: "Extra de requeijão Catupiry", priceCents: 900 },
+      { id: "geleia", name: "Extra de geleia de pimenta", priceCents: 900 },
+      { id: "tomatecereja", name: "Extra de tomate cereja fatiado", priceCents: 500 },
+      { id: "provolone", name: "Extra de provolone ralado", priceCents: 900 },
+      { id: "picles", name: "Extra de picles de cebola roxa", priceCents: 500 },
+    ],
   },
   {
     id: "molho",
-    name: "Molho para acompanhar",
+    name: "Quer molho pra chucar?",
+    max: 10,
     options: [
-      { id: "pimenta", name: "Azeite de pimenta", priceCents: 400 },
-      { id: "pesto", name: "Pesto da casa", priceCents: 500 },
+      { id: "m-tomate", name: "Pote de 70 ml de molho de tomate napolitano", priceCents: 400 },
+      { id: "m-catupiry", name: "Pote de 70 ml de requeijão Catupiry", priceCents: 600 },
+      { id: "m-chocolate", name: "Pote de 70 ml de ganache de chocolate", priceCents: 900 },
+      { id: "m-geleia", name: "Pote de 70 ml de geleia de pimenta", priceCents: 900 },
+      { id: "m-branco", name: "Pote de 70 ml de ganache de chocolate branco", priceCents: 900 },
+    ],
+  },
+  {
+    id: "refri",
+    name: "Quer acrescentar um refri?",
+    max: 4,
+    options: [
+      { id: "r-cocazero", name: "Coca-Cola Zero 600 ml", priceCents: 999 },
+      { id: "r-coca", name: "Coca-Cola 600 ml", priceCents: 999 },
+      { id: "r-guarana", name: "Refrigerante Guaraná 600 ml", priceCents: 999 },
+      { id: "r-guaranazero", name: "Refrigerante Guaraná Zero 600 ml", priceCents: 999 },
     ],
   },
 ];
@@ -181,51 +315,80 @@ export const customers: Customer[] = [
   { id: "bruno", name: "Bruno Kehl", phone: "(51) 98220-2264", orders: 5, lastOrder: "26/12", avgTicketCents: 9900, totalCents: 49500, segment: "recorrente", addresses: [{ text: "Rua Guia Lopes, 4100, Rincão", km: 7.4, source: "cardapio" }], registered: true },
 ];
 
-const it = (qty: number, name: string, unit: number) => ({ qty, name, unitCents: unit * 100 });
+const it = (qty: number, name: string, unit: number) => ({ qty, name, unitCents: Math.round(unit * 100), ...(/600 ml/.test(name) ? { drink: true } : {}) });
 
 /** Pedidos do turno; createdAt em minutos desde a abertura (18:30). Agora = minuto 74 (19:44). */
 export const NOW_MIN = 74;
 
-export const orders: Order[] = [
+const rawOrders: Order[] = [
+  {
+    id: "o5014", code: "F-5014", status: "preparo", type: "mesa", tableNumber: 3, customerId: "mesa-3", customerName: "Mesa 3", address: null,
+    items: [it(1, "Pizza 4 Queijos Tradicional", 59), it(1, "Coca-Cola Zero 600 ml", 9.99)], distanceKm: null, deliveryFeeCents: 0, courierPayoutCents: 0, courierId: null,
+    totalCents: 6400, payment: { method: "maquininha", channel: "na_entrega", status: "na_entrega", cardOnDelivery: "credito" }, createdAt: 68, promisedMin: 25,
+  },
   {
     id: "o5013", code: "F-5013", status: "analise", type: "retirada", customerId: "marcos", customerName: "Marcos", address: null,
-    items: [it(1, "Pizza gourmet Diávola", 59)], distanceKm: null, deliveryFeeCents: 0, courierPayoutCents: 0, courierId: null,
+    items: [it(1, "Pizza do Hugo (gorgonzola, calabresa moída e manjericão)", 59)], distanceKm: null, deliveryFeeCents: 0, courierPayoutCents: 0, courierId: null,
     totalCents: 5900, payment: { method: "maquininha", channel: "na_entrega", status: "na_entrega", cardOnDelivery: "debito" },
     createdAt: 73, promisedMin: 30, scheduledFor: "20:30",
   },
   {
     id: "o5012", code: "F-5012", status: "preparo", type: "delivery", customerId: "juliana", customerName: "Juliana", address: "Rua Exemplo, 1200, Canudos",
-    items: [it(2, "Pizza clássica Marguerita", 45), it(1, "Coca-Cola 600ml", 7)], distanceKm: 6.4, deliveryFeeCents: 1000, courierPayoutCents: 1000, courierId: null,
+    items: [it(2, "Pizza Marguerita (mozzarella e tomate cereja)", 45), it(1, "Coca-Cola 600 ml", 9.99)], distanceKm: 6.4, deliveryFeeCents: 1000, courierPayoutCents: 1000, courierId: null,
     totalCents: 10700, payment: { method: "pix", channel: "online", status: "aprovado" }, createdAt: 68, promisedMin: 60,
   },
   {
     id: "o5009", code: "F-5009", status: "preparo", type: "delivery", customerId: "ana", customerName: "Ana Paula", address: "Rua dos Andradas, 880, Rondônia",
-    items: [it(1, "Combo Duo Clássico", 92)], distanceKm: 7.6, deliveryFeeCents: 1500, courierPayoutCents: 1500, courierId: null,
+    items: [{ qty: 1, name: "Combo Duo Clássico", unitCents: 7600, note: "pizza 1: Das Calábrias; pizza 2: Marinara" }], distanceKm: 7.6, deliveryFeeCents: 1500, courierPayoutCents: 1500, courierId: null,
     totalCents: 10700, payment: { method: "credito", channel: "online", status: "aprovado" }, createdAt: 46, promisedMin: 20,
   },
   {
     id: "o5011", code: "F-5011", status: "preparo", type: "delivery", customerId: "rafael", customerName: "Rafael", address: "Rua Bento Gonçalves, 145, Centro",
-    items: [it(2, "Pizza gourmet 4 Queijos", 59)], distanceKm: 1.8, deliveryFeeCents: 100, courierPayoutCents: 700, courierId: null,
+    items: [it(2, "Pizza BGG (bacon, gorgonzola e geleia de pimenta)", 59)], distanceKm: 1.8, deliveryFeeCents: 100, courierPayoutCents: 700, courierId: null,
     totalCents: 11900, payment: { method: "maquininha", channel: "na_entrega", status: "na_entrega", cardOnDelivery: "credito" }, createdAt: 65, promisedMin: 30,
   },
   {
     id: "o5010", code: "F-5010", status: "pronto", type: "retirada", customerId: "lucas", customerName: "Lucas", address: null,
-    items: [it(1, "Pizza clássica Calabresa moída picante", 45)], distanceKm: null, deliveryFeeCents: 0, courierPayoutCents: 0, courierId: null,
+    items: [it(1, "Pizza Calabresa Moída Picante (Turca)", 39)], distanceKm: null, deliveryFeeCents: 0, courierPayoutCents: 0, courierId: null,
     totalCents: 4500, payment: { method: "pix", channel: "online", status: "aprovado" }, createdAt: 72, promisedMin: 30, customerNotified: true,
   },
   {
     id: "o5008", code: "F-5008", status: "entrega", type: "delivery", customerId: "carla", customerName: "Carla", address: "Avenida Victor Hugo Kunz, 2300, Liberdade",
-    items: [it(1, "Pizza clássica Capricciosa", 45), it(1, "Guaraná 2 litros", 14)], distanceKm: 5.1, deliveryFeeCents: 800, courierPayoutCents: 800, courierId: "felipe",
+    items: [it(1, "Pizza Baconzito (bacon e cebola roxa)", 45), it(1, "Refrigerante Guaraná 600 ml", 8.99)], distanceKm: 5.1, deliveryFeeCents: 800, courierPayoutCents: 800, courierId: "felipe",
     totalCents: 6700, payment: { method: "dinheiro", channel: "na_entrega", status: "na_entrega", changeForCents: 10000 }, createdAt: 60, promisedMin: 50,
   },
   {
     id: "o5007", code: "F-5007", status: "entrega", type: "delivery", customerId: "bruno", customerName: "Bruno", address: "Rua Guia Lopes, 4100, Rincão",
-    items: [it(1, "Pizza gourmet Parma e rúcula", 64), it(1, "Pizza clássica Marguerita", 45)], distanceKm: 7.4, deliveryFeeCents: 1500, courierPayoutCents: 1500, courierId: "patrick",
+    items: [it(1, "Pizza de Costela Desfiada", 65), it(1, "Pizza Das Calábrias (calabresa e cebola roxa)", 45)], distanceKm: 7.4, deliveryFeeCents: 1500, courierPayoutCents: 1500, courierId: "patrick",
     totalCents: 12400, payment: { method: "credito", channel: "online", status: "aprovado" }, createdAt: 53, promisedMin: 90,
   },
 ];
 
+/** total = itens + taxa de entrega, calculado para não haver conta errada no exemplo */
+export const orders: Order[] = rawOrders.map((o) => ({ ...o, totalCents: o.items.reduce((t, i) => t + i.qty * i.unitCents, 0) + o.deliveryFeeCents }));
+
+
 export const FINALIZED_TODAY = 18;
+
+export const diningSettings: DiningSettings = { tables: 20, serviceFeeOn: true, serviceFeePct: 10 };
+
+export const tableSessions: TableSession[] = [
+  {
+    table: 3, openedAt: "19:05", guests: 4, billRequested: false,
+    rounds: [
+      { orderCode: "F-4998", status: "servido", at: "19:08", items: [it(1, "Pizza do Hugo (gorgonzola, calabresa moída e manjericão)", 59), it(2, "Coca-Cola 600 ml", 9.99)] },
+      { orderCode: "F-5014", status: "cozinha", at: "19:38", items: [it(1, "Pizza 4 Queijos Tradicional", 59), it(1, "Coca-Cola Zero 600 ml", 9.99)] },
+    ],
+  },
+  {
+    table: 7, openedAt: "18:52", guests: 2, billRequested: true,
+    rounds: [{ orderCode: "F-4994", status: "servido", at: "18:55", items: [it(1, "Pizza Marguerita (mozzarella e tomate cereja)", 45), it(2, "Refrigerante Guaraná 600 ml", 8.99)] }],
+  },
+  {
+    table: 12, openedAt: "19:40", guests: 3, billRequested: false,
+    rounds: [],
+  },
+];
 
 /**
  * Pedido de marketplace de exemplo, para o app do motoboy. Só aparece no Fornum quando a integração com o iFood
@@ -234,8 +397,8 @@ export const FINALIZED_TODAY = 18;
 export const marketplaceOrders: Order[] = [
   {
     id: "if7731", code: "iFood 7731", channel: "ifood", status: "entrega", type: "delivery", customerId: "if-cliente", customerName: "Leandro",
-    address: "Rua das Acácias, 512, Operário", items: [it(1, "Pizza clássica Calabresa moída picante", 45), it(1, "Guaraná 2 litros", 14)],
-    distanceKm: 3.7, deliveryFeeCents: 500, courierPayoutCents: 800, courierId: "felipe", totalCents: 6400,
+    address: "Rua das Acácias, 512, Operário", items: [it(1, "Pizza Calabresa Moída Picante (Turca)", 39), it(1, "Refrigerante Guaraná 600 ml", 8.99)],
+    distanceKm: 3.7, deliveryFeeCents: 500, courierPayoutCents: 800, courierId: "felipe", totalCents: 5299,
     payment: { method: "credito", channel: "online", status: "aprovado" }, createdAt: 66, promisedMin: 40,
   },
 ];

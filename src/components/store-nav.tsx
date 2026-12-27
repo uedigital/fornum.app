@@ -6,6 +6,8 @@ import { FornumSymbol, Wordmark } from "./brand";
 
 const sections = [
   { href: "/loja/pedidos", label: "Pedidos" },
+  { href: "/loja/mesas", label: "Mesas" },
+  { href: "/cozinha", label: "Cozinha" },
   { href: "/loja/entrega", label: "Entrega" },
   { href: "/loja/motoboys", label: "Motoboys" },
   { href: "/loja/cardapio", label: "Cardápio" },

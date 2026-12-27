@@ -1,0 +1,330 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { IconCheck, IconPlus } from "@/components/icons";
+import { openChannel } from "@/lib/channel";
+import { money } from "@/lib/money";
+import type { DiningSettings, Order, OrderItem, Product, TableSession } from "@/lib/types";
+
+const sum = (items: OrderItem[]) => items.reduce((t, i) => t + i.qty * i.unitCents, 0);
+const sessionTotal = (s: TableSession) => s.rounds.reduce((t, r) => t + sum(r.items), 0);
+const nowHHMM = () => new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+
+export function DiningRoom({ settings: initialSettings, sessions: initialSessions, products }: { settings: DiningSettings; sessions: TableSession[]; products: Product[] }) {
+  const [settings, setSettings] = useState(initialSettings);
+  const [sessions, setSessions] = useState(initialSessions);
+  const [sel, setSel] = useState<number | null>(3);
+  const [cfgOpen, setCfgOpen] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const seq = useRef(0);
+  const chan = useRef<ReturnType<typeof openChannel> | null>(null);
+  useEffect(() => {
+    const ch = openChannel(() => {});
+    chan.current = ch;
+    return () => ch.close();
+  }, []);
+
+  const session = sel !== null ? sessions.find((s) => s.table === sel) ?? null : null;
+  const occupied = sessions.length;
+  const update = (table: number, fn: (s: TableSession) => TableSession) => setSessions(sessions.map((s) => (s.table === table ? fn(s) : s)));
+
+  const sendRound = (table: number, items: OrderItem[]) => {
+    seq.current += 1;
+    const code = `F-${6000 + seq.current}`;
+    update(table, (s) => ({ ...s, billRequested: false, rounds: [...s.rounds, { orderCode: code, items, status: "cozinha", at: nowHHMM() }] }));
+    const order: Order = {
+      id: `mesa-${table}-${seq.current}`, code, status: "preparo", type: "mesa", tableNumber: table, customerId: `mesa-${table}`, customerName: `Mesa ${table}`,
+      address: null, items, distanceKm: null, deliveryFeeCents: 0, courierPayoutCents: 0, courierId: null, totalCents: sum(items),
+      payment: { method: "maquininha", channel: "na_entrega", status: "na_entrega" }, createdAt: 74, promisedMin: 25,
+    };
+    chan.current?.post({ kind: "newOrder", order });
+    setNotice(`${code} da mesa ${table} foi para a cozinha. Aparece no gestor de pedidos e na tela da cozinha.`);
+  };
+
+  return (
+    <>
+      <div className="page-head">
+        <div>
+          <h1>Mesas</h1>
+          <p>Consumo no salão: o garçom abre a mesa, lança os pedidos por rodada e fecha a conta. Cada rodada vai direto para a cozinha.</p>
+        </div>
+        <div className="page-actions">
+          <span className="status-pill">{occupied} de {settings.tables} ocupadas</span>
+          <button type="button" className="btn" aria-expanded={cfgOpen} onClick={() => setCfgOpen(!cfgOpen)}>Configurar salão</button>
+        </div>
+      </div>
+
+      {cfgOpen && (
+        <section className="panel dining-cfg" aria-label="Configuração do salão">
+          <label className="field">
+            <span>Quantidade de mesas</span>
+            <input
+              className="input num"
+              type="number"
+              min={1}
+              max={100}
+              value={settings.tables}
+              onChange={(e) => setSettings({ ...settings, tables: Math.max(1, Math.min(100, Number(e.target.value) || 1)) })}
+            />
+            <small className="muted">De 1 a 100. As mesas são numeradas na ordem.</small>
+          </label>
+          <div className="field">
+            <span>Taxa de serviço</span>
+            <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+              <button type="button" role="switch" aria-checked={settings.serviceFeeOn} className="switch" onClick={() => setSettings({ ...settings, serviceFeeOn: !settings.serviceFeeOn })}>
+                <span className="switch-track"><span className="switch-knob" /></span>
+                {settings.serviceFeeOn ? "Cobrar" : "Não cobrar"}
+              </button>
+              {settings.serviceFeeOn && (
+                <label className="pct">
+                  <span className="sr-only">Percentual da taxa de serviço</span>
+                  <input className="input num" type="number" min={0} max={20} value={settings.serviceFeePct} onChange={(e) => setSettings({ ...settings, serviceFeePct: Number(e.target.value) || 0 })} />
+                  <span>%</span>
+                </label>
+              )}
+            </div>
+            <small className="muted">O cliente pode recusar: a conta mostra a taxa separada e dá para tirar na hora.</small>
+          </div>
+        </section>
+      )}
+
+      {notice && <div className="notice notice--ok" role="status">{notice}</div>}
+
+      <div className="dining">
+        <section aria-label="Mapa de mesas" className="tables">
+          {Array.from({ length: settings.tables }, (_, i) => i + 1).map((n) => {
+            const s = sessions.find((x) => x.table === n);
+            const kitchen = s?.rounds.some((r) => r.status === "cozinha");
+            const state = !s ? "livre" : s.billRequested ? "conta" : "ocupada";
+            return (
+              <button key={n} type="button" className={`table-tile table-tile--${state}`} aria-current={sel === n || undefined} onClick={() => setSel(n)}>
+                <strong className="num">{n}</strong>
+                <span>{state === "livre" ? "Livre" : state === "conta" ? "Pediu a conta" : `${s!.guests} pessoas`}</span>
+                {s && <span className="num">{money(sessionTotal(s))}</span>}
+                {kitchen && <span className="table-dot">na cozinha</span>}
+              </button>
+            );
+          })}
+        </section>
+
+        <aside className="panel table-panel" aria-label={sel ? `Mesa ${sel}` : "Mesa"}>
+          {sel === null ? (
+            <p className="empty">Escolha uma mesa.</p>
+          ) : !session ? (
+            <OpenTable
+              key={sel}
+              table={sel}
+              onOpen={(guests) => {
+                setSessions([...sessions, { table: sel, openedAt: nowHHMM(), guests, rounds: [], billRequested: false }]);
+                setNotice(`Mesa ${sel} aberta para ${guests} ${guests === 1 ? "pessoa" : "pessoas"}.`);
+              }}
+            />
+          ) : (
+            <TableDetail
+              key={sel}
+              session={session}
+              settings={settings}
+              products={products}
+              onSend={(items) => sendRound(session.table, items)}
+              onServed={(code) => update(session.table, (s) => ({ ...s, rounds: s.rounds.map((r) => (r.orderCode === code ? { ...r, status: "servido" } : r)) }))}
+              onBill={() => update(session.table, (s) => ({ ...s, billRequested: true }))}
+              onClose={(how) => {
+                setSessions(sessions.filter((s) => s.table !== session.table));
+                setNotice(`Mesa ${session.table} fechada (${how}) e liberada.`);
+              }}
+            />
+          )}
+        </aside>
+      </div>
+    </>
+  );
+}
+
+function OpenTable({ table, onOpen }: { table: number; onOpen: (guests: number) => void }) {
+  const [guests, setGuests] = useState(2);
+  return (
+    <form
+      className="table-open"
+      onSubmit={(e) => {
+        e.preventDefault();
+        onOpen(guests);
+      }}
+    >
+      <h2>Mesa {table}</h2>
+      <p className="muted">Livre.</p>
+      <label className="field">
+        <span>Quantas pessoas</span>
+        <input className="input num" type="number" min={1} max={30} value={guests} onChange={(e) => setGuests(Math.max(1, Number(e.target.value) || 1))} />
+      </label>
+      <button type="submit" className="btn btn--primary">Abrir mesa {table}</button>
+    </form>
+  );
+}
+
+function TableDetail(props: {
+  session: TableSession;
+  settings: DiningSettings;
+  products: Product[];
+  onSend: (items: OrderItem[]) => void;
+  onServed: (code: string) => void;
+  onBill: () => void;
+  onClose: (how: string) => void;
+}) {
+  const { session: s, settings, products } = props;
+  const [view, setView] = useState<"comanda" | "lancar" | "conta">(s.billRequested ? "conta" : "comanda");
+  const sellable = products.filter((p) => p.available && !p.combo);
+  const [pick, setPick] = useState(sellable[0]?.id ?? "");
+  const [qty, setQty] = useState(1);
+  const [note, setNote] = useState("");
+  const [draft, setDraft] = useState<OrderItem[]>([]);
+  const [service, setService] = useState(settings.serviceFeeOn);
+  const [split, setSplit] = useState(s.guests);
+  const [method, setMethod] = useState("maquininha-credito");
+  const subtotal = sessionTotal(s);
+  const fee = service ? Math.round((subtotal * settings.serviceFeePct) / 100) : 0;
+  const total = subtotal + fee;
+  const pending = s.rounds.filter((r) => r.status === "cozinha").length;
+
+  return (
+    <div className="table-detail">
+      <div className="table-head">
+        <h2>Mesa {s.table}</h2>
+        <span className="muted">{s.guests} pessoas, aberta às {s.openedAt}</span>
+      </div>
+      <div className="seg" role="group" aria-label="O que ver">
+        <button type="button" className="btn btn--ghost" aria-pressed={view === "comanda"} onClick={() => setView("comanda")}>Comanda</button>
+        <button type="button" className="btn btn--ghost" aria-pressed={view === "lancar"} onClick={() => setView("lancar")}>Lançar pedido</button>
+        <button type="button" className="btn btn--ghost" aria-pressed={view === "conta"} onClick={() => setView("conta")}>Fechar conta</button>
+      </div>
+
+      {view === "comanda" && (
+        <>
+          {s.rounds.length === 0 ? (
+            <p className="empty">Nada lançado ainda. Use “Lançar pedido”.</p>
+          ) : (
+            <ol className="rounds">
+              {s.rounds.map((r) => (
+                <li key={r.orderCode}>
+                  <div className="round-head">
+                    <strong className="num">{r.orderCode}</strong>
+                    <span className="muted num">{r.at}</span>
+                    <span className={`tag ${r.status === "cozinha" ? "tag--accent" : "tag--ok"}`}>{r.status === "cozinha" ? "Na cozinha" : "Servido"}</span>
+                  </div>
+                  <ul>
+                    {r.items.map((i, k) => (
+                      <li key={k}><span className="num">{i.qty}x</span> {i.name}{i.note && <small> ({i.note})</small>}<span className="num">{money(i.qty * i.unitCents)}</span></li>
+                    ))}
+                  </ul>
+                  {r.status === "cozinha" && <button type="button" className="btn btn--sm" onClick={() => props.onServed(r.orderCode)}>Marcar servido</button>}
+                </li>
+              ))}
+            </ol>
+          )}
+          <dl className="kv"><dt>Consumo até agora</dt><dd className="big">{money(subtotal)}</dd></dl>
+          {!s.billRequested && s.rounds.length > 0 && <button type="button" className="btn" onClick={() => { props.onBill(); setView("conta"); }}>Cliente pediu a conta</button>}
+        </>
+      )}
+
+      {view === "lancar" && (
+        <form
+          className="launch"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (draft.length === 0) return;
+            props.onSend(draft);
+            setDraft([]);
+            setView("comanda");
+          }}
+        >
+          <div className="launch-row">
+            <label className="field" style={{ flex: 1 }}>
+              <span>Produto</span>
+              <select className="input" value={pick} onChange={(e) => setPick(e.target.value)}>
+                {sellable.map((p) => <option key={p.id} value={p.id}>{p.name}, {money(p.promoPriceCents ?? p.priceCents)}</option>)}
+              </select>
+            </label>
+            <label className="field" style={{ width: 80 }}>
+              <span>Qtd.</span>
+              <input className="input num" type="number" min={1} value={qty} onChange={(e) => setQty(Math.max(1, Number(e.target.value) || 1))} />
+            </label>
+          </div>
+          <label className="field">
+            <span>Observação para a cozinha</span>
+            <input className="input" placeholder="Ex.: sem cebola, bem assada" value={note} onChange={(e) => setNote(e.target.value)} />
+          </label>
+          <button
+            type="button"
+            className="btn"
+            onClick={() => {
+              const p = sellable.find((x) => x.id === pick);
+              if (!p) return;
+              setDraft([...draft, { qty, name: p.name, unitCents: p.promoPriceCents ?? p.priceCents, note: note.trim() || undefined, ...(p.categoryId === "bebidas" ? { drink: true } : {}) }]);
+              setQty(1);
+              setNote("");
+            }}
+          >
+            <IconPlus size={14} /> Adicionar à rodada
+          </button>
+          {draft.length > 0 && (
+            <ul className="draft">
+              {draft.map((i, k) => (
+                <li key={k}>
+                  <span className="num">{i.qty}x</span> {i.name}{i.note && <small> ({i.note})</small>}
+                  <button type="button" className="link-btn" onClick={() => setDraft(draft.filter((_, j) => j !== k))}>Tirar</button>
+                </li>
+              ))}
+            </ul>
+          )}
+          <button type="submit" className="btn btn--primary" disabled={draft.length === 0}>
+            Enviar para a cozinha{draft.length ? `, ${money(sum(draft))}` : ""}
+          </button>
+        </form>
+      )}
+
+      {view === "conta" && (
+        <div className="bill">
+          {pending > 0 && <div className="notice">{pending === 1 ? "Uma rodada ainda está" : `${pending} rodadas ainda estão`} na cozinha. Dá para fechar mesmo assim.</div>}
+          <dl className="kv">
+            <dt>Consumo</dt><dd>{money(subtotal)}</dd>
+            {settings.serviceFeeOn && (
+              <>
+                <dt>
+                  <label className="check" style={{ display: "inline-flex" }}>
+                    <input type="checkbox" checked={service} onChange={() => setService(!service)} />
+                    <span>Serviço ({settings.serviceFeePct}%)</span>
+                  </label>
+                </dt>
+                <dd>{money(fee)}</dd>
+              </>
+            )}
+            <dt className="big">Total</dt><dd className="big">{money(total)}</dd>
+          </dl>
+          <label className="field">
+            <span>Dividir por</span>
+            <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+              <input className="input num" style={{ width: 80 }} type="number" min={1} max={30} value={split} onChange={(e) => setSplit(Math.max(1, Number(e.target.value) || 1))} />
+              <span className="muted num">{split > 1 ? `${money(Math.ceil(total / split))} por pessoa` : "conta única"}</span>
+            </div>
+          </label>
+          <fieldset className="rules-radio">
+            <legend>Forma de pagamento</legend>
+            {[
+              ["maquininha-credito", "Maquininha, crédito"],
+              ["maquininha-debito", "Maquininha, débito"],
+              ["pix", "Pix (QR do Mercado Pago na tela ou na maquininha)"],
+              ["dinheiro", "Dinheiro"],
+            ].map(([id, label]) => (
+              <label key={id} className="check">
+                <input type="radio" name={`pg-${s.table}`} checked={method === id} onChange={() => setMethod(id)} />
+                <span>{label}</span>
+              </label>
+            ))}
+          </fieldset>
+          <button type="button" className="btn btn--primary" onClick={() => props.onClose(`${money(total)}, ${method.replace("maquininha-", "maquininha ")}`)}>
+            <IconCheck size={14} /> Conta paga, liberar mesa
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}

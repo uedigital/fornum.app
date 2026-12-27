@@ -60,12 +60,22 @@ export interface PizzaRules {
 }
 
 /** Combo: o cliente monta as pizzas e escolhe as bebidas dentro do que a loja liberou. */
+/** Sabor que o cliente pode escolher dentro de um combo, com acréscimo opcional (ex.: Das Calábrias +R$ 4). */
+export interface ComboFlavorOption {
+  id: string;
+  name: string;
+  extraCents: Cents;
+}
+
 export interface ComboRule {
+  /** quantas pizzas o cliente escolhe */
   pizzas: number;
-  /** de quais categorias saem os sabores (ex.: só clássicas) */
-  flavorCategoryIds: string[];
+  flavorOptions: ComboFlavorOption[];
+  /** quantos refris o cliente escolhe (incluídos no preço) */
   drinks: number;
-  drinkProductIds: string[];
+  drinkOptions: string[];
+  /** itens que já vêm definidos, sem escolha (ex.: Combo do Gaúcho) */
+  fixed?: string[];
 }
 
 export interface Product {
@@ -79,11 +89,15 @@ export interface Product {
   isPizza: boolean;
   /** só para produtos da categoria de combos */
   combo?: ComboRule;
+  /** grupos de adicionais que aparecem neste produto (refri, topping, molho…) */
+  complementGroupIds: string[];
 }
 
 export interface ComplementGroup {
   id: string;
   name: string;
+  /** máximo de opções que o cliente marca */
+  max: number;
   options: { id: string; name: string; priceCents: Cents }[];
 }
 
@@ -95,7 +109,8 @@ export type OrderStatus =
   | "finalizado"
   | "cancelado";
 
-export type OrderType = "delivery" | "retirada";
+/** mesa = consumo no salão, lançado pelo garçom na comanda da mesa */
+export type OrderType = "delivery" | "retirada" | "mesa";
 
 /** Online pelo Mercado Pago: só Pix e crédito (débito online fora, decisão de 26/12). Na entrega: maquininha (crédito ou débito) ou dinheiro. */
 export type PaymentMethod = "pix" | "credito" | "maquininha" | "dinheiro";
@@ -116,6 +131,8 @@ export interface OrderItem {
   name: string;
   unitCents: Cents;
   note?: string;
+  /** bebida não vai para a tela da cozinha: sai pelo balcão */
+  drink?: boolean;
 }
 
 export interface Order {
@@ -127,6 +144,8 @@ export interface Order {
   type: OrderType;
   customerId: string;
   customerName: string;
+  /** só consumo local */
+  tableNumber?: number;
   /** endereço de entrega copiado no momento do pedido */
   address: string | null;
   items: OrderItem[];
@@ -218,6 +237,31 @@ export interface CourierLocation {
   status: "em_rota" | "na_loja" | "sem_sinal";
   orderCode?: string;
   kmFromStore: number;
+}
+
+/** Configuração do salão (tabela dining_settings). */
+export interface DiningSettings {
+  /** mesas numeradas de 1 até este número (máximo 100) */
+  tables: number;
+  serviceFeeOn: boolean;
+  serviceFeePct: number;
+}
+
+export interface TableRound {
+  orderCode: string;
+  items: OrderItem[];
+  /** na cozinha ou já servido */
+  status: "cozinha" | "servido";
+  at: string;
+}
+
+/** Comanda aberta de uma mesa (tabela table_sessions). */
+export interface TableSession {
+  table: number;
+  openedAt: string;
+  guests: number;
+  rounds: TableRound[];
+  billRequested: boolean;
 }
 
 /** Tabela courier_pay_rules */

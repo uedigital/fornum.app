@@ -8,6 +8,7 @@ import { mockRouteDistance, quote } from "@/lib/delivery";
 import { detectAddress } from "@/lib/address-detect";
 import { courierMessage, deliveryCode, routeUrl, waLink } from "@/lib/courier-message";
 import { DeliveryCodeForm } from "@/components/delivery-code-form";
+import { openChannel, type LojaMsg } from "@/lib/channel";
 import { clock, lateBy, paymentLabel } from "@/lib/order-format";
 import type {
   Courier,
@@ -30,7 +31,7 @@ interface State {
   now: number;
   auto: boolean;
   analiseOpen: boolean;
-  filter: "todos" | "delivery" | "retirada";
+  filter: "todos" | "delivery" | "retirada" | "mesa";
   selOrder: string | null;
   selThread: string | null;
   finalized: Order[];
@@ -53,8 +54,13 @@ type Action =
   | { t: "arrive"; order: Order; thread?: WaThread }
   | { t: "send"; threadId: string; text: string }
   | { t: "pause" }
+  | { t: "move"; id: string; to: OrderStatus; courierId?: string }
   | { t: "saveCustomer"; customer: Customer; threadId: string }
   | { t: "addAddress"; customerId: string; address: SavedAddress };
+
+const ORDER_RANK: Record<OrderStatus, number> = { analise: 0, preparo: 1, pronto: 2, entrega: 3, finalizado: 4, cancelado: 5 };
+const PREV: Partial<Record<OrderStatus, OrderStatus>> = { preparo: "analise", pronto: "preparo", entrega: "pronto" };
+const COL_LABEL: Record<OrderStatus, string> = { analise: "Em análise", preparo: "Em preparo", pronto: "Pronto", entrega: "Em entrega", finalizado: "Finalizados", cancelado: "Cancelados" };
 
 const NEXT: Record<OrderStatus, OrderStatus> = {
   analise: "preparo",
@@ -128,13 +134,13 @@ function reducer(s: State, a: Action): State {
       const o = s.orders.find((x) => x.id === a.id);
       if (!o) return s;
       let to = NEXT[o.status];
-      if (o.status === "pronto" && o.type === "retirada") to = "finalizado";
+      if (o.status === "pronto" && o.type !== "delivery") to = "finalizado";
       if (to === "finalizado") {
         return {
           ...s,
           orders: s.orders.filter((x) => x.id !== a.id),
           finalized: [{ ...o, status: "finalizado" }, ...s.finalized],
-          threads: autoMsg(s.threads, o.customerId, o.type === "retirada" ? `Pedido ${o.code} retirado. Obrigado!` : `Pedido ${o.code} entregue. Bom apetite!`, time),
+          threads: o.type === "mesa" ? s.threads : autoMsg(s.threads, o.customerId, o.type === "retirada" ? `Pedido ${o.code} retirado. Obrigado!` : `Pedido ${o.code} entregue. Bom apetite!`, time),
           selOrder: s.selOrder === a.id ? null : s.selOrder,
         };
       }
@@ -157,7 +163,8 @@ function reducer(s: State, a: Action): State {
       };
     }
     case "arrive": {
-      const order = { ...a.order, status: (s.auto ? "preparo" : "analise") as OrderStatus };
+      const order = { ...a.order, status: (s.auto || a.order.type === "mesa" ? "preparo" : "analise") as OrderStatus };
+      if (order.type === "mesa") return { ...s, orders: [...s.orders, order], seq: s.seq + 1 };
       let threads = s.threads;
       if (a.thread && !threads.some((t) => t.id === a.thread!.id)) threads = [a.thread, ...threads];
       threads = threads.map((t) =>
@@ -199,6 +206,29 @@ function reducer(s: State, a: Action): State {
       };
     case "pause":
       return { ...s, paused: !s.paused };
+    case "move": {
+      // arrastar no kanban, para frente ou para trás
+      const o = s.orders.find((x) => x.id === a.id);
+      if (!o || o.status === a.to) return s;
+      if (a.to === "finalizado") return reducer({ ...s, orders: s.orders.map((x) => (x.id === a.id ? { ...x, status: "pronto" } : x)) }, { t: "advance", id: a.id });
+      const rank = ORDER_RANK;
+      const forward = rank[a.to] > rank[o.status];
+      let threads = s.threads;
+      if (o.type !== "mesa" && forward) {
+        if (o.status === "analise") threads = autoMsg(threads, o.customerId, `Pedido ${o.code} confirmado e enviado para a cozinha.`, time);
+        if (a.to === "pronto" && o.type === "retirada") threads = autoMsg(threads, o.customerId, `Pedido ${o.code} pronto para retirar na loja.`, time);
+        if (a.to === "entrega") threads = autoMsg(threads, o.customerId, `Pedido ${o.code} saiu para entrega.`, time);
+      }
+      return {
+        ...s,
+        threads,
+        orders: s.orders.map((x) =>
+          x.id === a.id
+            ? { ...x, status: a.to, courierId: a.to === "entrega" ? a.courierId ?? x.courierId : rank[a.to] < rank.entrega ? null : x.courierId }
+            : x,
+        ),
+      };
+    }
     case "saveCustomer":
       return {
         ...s,
@@ -236,7 +266,7 @@ function rnd<T>(arr: T[]): T {
 
 function makeOrder(s: State, products: Product[], bands: DistanceBand[], settings: DeliverySettings) {
   const person = rnd(SIM_PEOPLE);
-  const pizzas = products.filter((p) => p.isPizza && p.available && p.categoryId !== "combos");
+  const pizzas = products.filter((p) => p.isPizza && p.available && p.categoryId !== "doces");
   const drinks = products.filter((p) => !p.isPizza);
   const items = [{ qty: Math.random() < 0.4 ? 2 : 1, ...pick(rnd(pizzas)) }];
   if (Math.random() < 0.5) items.push({ qty: 1, ...pick(rnd(drinks)) });
@@ -290,8 +320,7 @@ function makeOrder(s: State, products: Product[], bands: DistanceBand[], setting
 }
 
 function pick(p: Product) {
-  const kind = p.categoryId === "gourmet" ? "Pizza gourmet " : p.isPizza ? "Pizza clássica " : "";
-  return { name: kind + p.name, unitCents: p.promoPriceCents ?? p.priceCents };
+  return { name: p.name, unitCents: p.promoPriceCents ?? p.priceCents, ...(p.categoryId === "bebidas" ? { drink: true } : {}) };
 }
 
 /* ---------------- componente ---------------- */
@@ -338,6 +367,9 @@ export function Board({ initial, products, bands, settings, whatsapp, store }: B
   const [toast, setToast] = useState<string | null>(null);
   const [finalOpen, setFinalOpen] = useState(false);
   const [sent, setSent] = useState<{ orderId: string; courierId: string } | null>(null);
+  const [dragId, setDragId] = useState<string | null>(null);
+  const [overCol, setOverCol] = useState<OrderStatus | null>(null);
+  const [pickCourierFor, setPickCourierFor] = useState<string | null>(null);
   const stateRef = useRef(s);
   useEffect(() => {
     stateRef.current = s;
@@ -376,6 +408,32 @@ export function Board({ initial, products, bands, settings, whatsapp, store }: B
     return () => window.clearTimeout(id);
   }, [toast]);
 
+  // cozinha (KDS) e mesas em outras abas: recebem a lista e mandam "pronto" e pedidos novos
+  const chanRef = useRef<ReturnType<typeof openChannel> | null>(null);
+  useEffect(() => {
+    const ch = openChannel((m: LojaMsg) => {
+      const st = stateRef.current;
+      if (m.kind === "hello") ch.post({ kind: "snapshot", orders: st.orders, now: st.now });
+      if (m.kind === "bump") {
+        const o = st.orders.find((x) => x.id === m.id);
+        if (o && o.status === "preparo") {
+          dispatch({ t: "advance", id: m.id });
+          setToast(`Cozinha: ${o.code} pronto.`);
+        }
+      }
+      if (m.kind === "recall") dispatch({ t: "move", id: m.id, to: "preparo" });
+      if (m.kind === "newOrder") {
+        dispatch({ t: "arrive", order: m.order });
+        setToast(`Mesa ${m.order.tableNumber}: ${m.order.code} enviado para a cozinha.`);
+      }
+    });
+    chanRef.current = ch;
+    return () => ch.close();
+  }, []);
+  useEffect(() => {
+    chanRef.current?.post({ kind: "snapshot", orders: s.orders, now: s.now });
+  }, [s.orders, s.now]);
+
   const visible = s.orders.filter((o) => s.filter === "todos" || o.type === s.filter);
   const by = (st: OrderStatus) => visible.filter((o) => o.status === st);
   const analise = by("analise");
@@ -387,6 +445,58 @@ export function Board({ initial, products, bands, settings, whatsapp, store }: B
     dispatch({ t: "advance", id: o.id });
     setToast(how.code ? `${o.code} entregue, código conferido.` : `${o.code} finalizado sem código: ${how.reason}.`);
   };
+
+  // arrastar: regras para cada coluna de destino
+  const moveTo = (id: string, to: OrderStatus) => {
+    const o = s.orders.find((x) => x.id === id);
+    if (!o || o.status === to) return;
+    if (to === "entrega") {
+      if (o.type !== "delivery") return setToast(`${o.code} é ${o.type === "mesa" ? `da mesa ${o.tableNumber}` : "retirada"}: não sai para entrega.`);
+      return setPickCourierFor(o.id);
+    }
+    if (to === "finalizado" && o.type === "delivery") {
+      return setToast(`Entrega só finaliza com o código do cliente. Abra ${o.code} em Em entrega e digite o código.`);
+    }
+    const back = ORDER_RANK[to] < ORDER_RANK[o.status];
+    dispatch({ t: "move", id, to });
+    if (to === "finalizado") setToast(`${o.code} finalizado.`);
+    else if (back) setToast(`${o.code} voltou para ${COL_LABEL[to]}.${o.status === "entrega" ? " Avise o motoboy." : ""}`);
+  };
+  const dropProps = (to: OrderStatus) => ({
+    onDragOver: (e: React.DragEvent) => {
+      if (!dragId) return;
+      e.preventDefault();
+      if (overCol !== to) setOverCol(to);
+    },
+    onDragLeave: () => setOverCol((c) => (c === to ? null : c)),
+    onDrop: (e: React.DragEvent) => {
+      e.preventDefault();
+      const id = e.dataTransfer.getData("text/plain") || dragId;
+      setOverCol(null);
+      setDragId(null);
+      if (id) moveTo(id, to);
+    },
+    "data-over": overCol === to || undefined,
+  });
+  const dragProps = (o: Order) => ({
+    draggable: true,
+    onDragStart: (e: React.DragEvent) => {
+      e.dataTransfer.setData("text/plain", o.id);
+      e.dataTransfer.effectAllowed = "move";
+      setDragId(o.id);
+    },
+    onDragEnd: () => {
+      setDragId(null);
+      setOverCol(null);
+    },
+    "data-dragging": dragId === o.id || undefined,
+  });
+  const backButton = (o: Order) =>
+    s.selOrder === o.id && PREV[o.status] ? (
+      <button type="button" className="btn btn--ghost btn--sm back-btn" onClick={() => moveTo(o.id, PREV[o.status]!)}>
+        Voltar para {COL_LABEL[PREV[o.status]!]}
+      </button>
+    ) : null;
 
   const cols = s.analiseOpen ? "repeat(4, minmax(0, 1fr)) 44px" : "44px repeat(3, minmax(0, 1fr)) 44px";
 
@@ -411,9 +521,9 @@ export function Board({ initial, products, bands, settings, whatsapp, store }: B
             {sim ? "Parar simulação" : "Simular turno"}
           </button>
           <div className="seg" role="group" aria-label="Tipo de pedido">
-            {(["todos", "delivery", "retirada"] as const).map((v) => (
+            {(["todos", "delivery", "retirada", "mesa"] as const).map((v) => (
               <button key={v} type="button" className="btn btn--ghost" aria-pressed={s.filter === v} onClick={() => dispatch({ t: "filter", v })}>
-                {v === "todos" ? "Todos" : v === "delivery" ? "Delivery" : "Retirada"}
+                {v === "todos" ? "Todos" : v === "delivery" ? "Delivery" : v === "retirada" ? "Retirada" : "Mesa"}
               </button>
             ))}
           </div>
@@ -438,14 +548,14 @@ export function Board({ initial, products, bands, settings, whatsapp, store }: B
 
         <div className="columns" style={{ gridTemplateColumns: cols }}>
           {s.analiseOpen ? (
-            <Column title="Em análise" count={analise.length} onCollapse={() => dispatch({ t: "analise", open: false })}>
+            <Column title="Em análise" count={analise.length} onCollapse={() => dispatch({ t: "analise", open: false })} drop={dropProps("analise")}>
               {analise.length === 0 ? (
                 <p className="empty">
                   {s.auto ? "Aceite automático ligado. Pedidos novos vão direto para Em preparo." : "Nenhum pedido esperando aceite."}
                 </p>
               ) : (
                 analise.map((o) => (
-                  <div key={o.id} className="card-wrap">
+                  <div key={o.id} className="card-wrap" {...dragProps(o)}>
                     <OrderCard o={o} now={s.now} selected={s.selOrder === o.id} onPick={() => dispatch({ t: "pickOrder", id: o.id })} courier="" />
                     <div className="card-actions">
                       <button type="button" className="btn btn--sm" onClick={() => dispatch({ t: "reject", id: o.id })}>Recusar</button>
@@ -458,31 +568,32 @@ export function Board({ initial, products, bands, settings, whatsapp, store }: B
               )}
             </Column>
           ) : (
-            <button type="button" className="strip" onClick={() => dispatch({ t: "analise", open: true })} aria-label={`Abrir a coluna Em análise, ${analise.length} pedidos`}>
+            <button type="button" className="strip" {...dropProps("analise")} onClick={() => dispatch({ t: "analise", open: true })} aria-label={`Abrir a coluna Em análise, ${analise.length} pedidos`}>
               <span className="strip-n num">{analise.length}</span>
               Em análise
               <span className="strip-note">{s.auto ? "aceite automático" : `${analise.length} aguardando`}</span>
             </button>
           )}
 
-          <Column title="Em preparo" count={by("preparo").length}>
+          <Column title="Em preparo" count={by("preparo").length} drop={dropProps("preparo")}>
             {by("preparo").length === 0 && <p className="empty">Cozinha livre.</p>}
             {by("preparo").map((o) => (
-              <div key={o.id} className="card-wrap">
+              <div key={o.id} className="card-wrap" {...dragProps(o)}>
                 <OrderCard o={o} now={s.now} selected={s.selOrder === o.id} onPick={() => dispatch({ t: "pickOrder", id: o.id })} courier="" />
                 {s.selOrder === o.id && (
                   <button type="button" className="btn btn--sm btn--block" onClick={() => dispatch({ t: "advance", id: o.id })}>
                     <IconCheck size={14} /> Marcar como pronto
                   </button>
                 )}
+                {backButton(o)}
               </div>
             ))}
           </Column>
 
-          <Column title="Pronto" count={by("pronto").length}>
-            {by("pronto").length === 0 && <p className="empty">Nada esperando motoboy ou retirada.</p>}
+          <Column title="Pronto" count={by("pronto").length} drop={dropProps("pronto")}>
+            {by("pronto").length === 0 && <p className="empty">Nada esperando motoboy, retirada ou mesa.</p>}
             {by("pronto").map((o) => (
-              <div key={o.id} className="card-wrap">
+              <div key={o.id} className="card-wrap" {...dragProps(o)}>
                 <OrderCard o={o} now={s.now} selected={s.selOrder === o.id} onPick={() => dispatch({ t: "pickOrder", id: o.id })} courier="" />
                 {o.type === "delivery" ? (
                   <Dispatch
@@ -494,24 +605,26 @@ export function Board({ initial, products, bands, settings, whatsapp, store }: B
                   />
                 ) : (
                   <button type="button" className="btn btn--sm btn--block" onClick={() => dispatch({ t: "advance", id: o.id })}>
-                    Cliente retirou
+                    {o.type === "mesa" ? `Servido na mesa ${o.tableNumber}` : "Cliente retirou"}
                   </button>
                 )}
+                {backButton(o)}
               </div>
             ))}
           </Column>
 
-          <Column title="Em entrega" count={by("entrega").length}>
+          <Column title="Em entrega" count={by("entrega").length} drop={dropProps("entrega")}>
             {by("entrega").length === 0 && <p className="empty">Nenhum motoboy na rua.</p>}
             {by("entrega").map((o) => (
-              <div key={o.id} className="card-wrap">
+              <div key={o.id} className="card-wrap" {...dragProps(o)}>
                 <OrderCard o={o} now={s.now} selected={s.selOrder === o.id} onPick={() => dispatch({ t: "pickOrder", id: o.id })} courier={courierName(o.courierId)} />
                 {s.selOrder === o.id && <DeliveryCodeForm compact expected={codeOf(o)} onDone={(how) => finish(o, how)} />}
+                {backButton(o)}
               </div>
             ))}
           </Column>
 
-          <button type="button" className="strip" onClick={() => setFinalOpen(true)} aria-label={`Abrir os finalizados de hoje, ${finalizedCount} pedidos`}>
+          <button type="button" className="strip" {...dropProps("finalizado")} onClick={() => setFinalOpen(true)} aria-label={`Abrir os finalizados de hoje, ${finalizedCount} pedidos`}>
             <span className="strip-n num">{finalizedCount}</span>
             Finalizados
           </button>
@@ -571,6 +684,18 @@ export function Board({ initial, products, bands, settings, whatsapp, store }: B
         </button>
       )}
 
+      {pickCourierFor && (
+        <CourierPickDialog
+          order={s.orders.find((o) => o.id === pickCourierFor)!}
+          couriers={initial.couriers}
+          onCancel={() => setPickCourierFor(null)}
+          onPick={(cid) => {
+            dispatch({ t: "move", id: pickCourierFor, to: "entrega", courierId: cid });
+            setSent({ orderId: pickCourierFor, courierId: cid });
+            setPickCourierFor(null);
+          }}
+        />
+      )}
       {sent && (
         <CourierMessageDialog
           order={s.orders.find((o) => o.id === sent.orderId) ?? null}
@@ -585,10 +710,10 @@ export function Board({ initial, products, bands, settings, whatsapp, store }: B
   );
 }
 
-function Column({ title, count, onCollapse, children }: { title: string; count: number; onCollapse?: () => void; children: React.ReactNode }) {
+function Column({ title, count, onCollapse, children, drop }: { title: string; count: number; onCollapse?: () => void; children: React.ReactNode; drop?: React.HTMLAttributes<HTMLElement> & { "data-over"?: true } }) {
   const id = `col-${title.replace(/\s/g, "")}`;
   return (
-    <section className="col" aria-labelledby={id}>
+    <section className="col" aria-labelledby={id} {...drop}>
       <div className="col-head">
         <h2 id={id}>
           {title} <span className="muted num">{count}</span>
@@ -621,7 +746,12 @@ function OrderCard({ o, now, selected, onPick, courier }: { o: Order; now: numbe
         </span>
       )}
       <dl className="facts">
-        {o.type === "retirada" ? (
+        {o.type === "mesa" ? (
+          <>
+            <dt>Consumo local</dt>
+            <dd>mesa {o.tableNumber}</dd>
+          </>
+        ) : o.type === "retirada" ? (
           <>
             <dt>Retirada</dt>
             <dd>na loja</dd>
@@ -666,7 +796,11 @@ function OrderCard({ o, now, selected, onPick, courier }: { o: Order; now: numbe
         {o.scheduledFor && <span className="tag">Agendado para {o.scheduledFor}</span>}
         {o.channel && o.channel !== "proprio" && <span className="tag tag--accent">{o.channel === "ifood" ? "iFood" : "99Food"}</span>}
         {o.status === "pronto" && o.customerNotified && <span className="tag">Cliente avisado</span>}
-        <span className={`tag${pay.tone === "ok" ? " tag--ok" : pay.tone === "alert" ? " tag--alert" : ""}`}>{pay.text}</span>
+        {o.type === "mesa" ? (
+          <span className="tag tag--muted">Conta na mesa</span>
+        ) : (
+          <span className={`tag${pay.tone === "ok" ? " tag--ok" : pay.tone === "alert" ? " tag--alert" : ""}`}>{pay.text}</span>
+        )}
       </span>
     </button>
   );
@@ -1231,6 +1365,37 @@ function WebPanel(props: {
         )}
       </div>
     </aside>
+  );
+}
+
+function CourierPickDialog({ order, couriers, onCancel, onPick }: { order: Order; couriers: Courier[]; onCancel: () => void; onPick: (id: string) => void }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const [cid, setCid] = useState(couriers[0]?.id ?? "");
+  useEffect(() => {
+    const d = ref.current;
+    if (d && !d.open) d.showModal();
+    return () => {
+      if (d?.open) d.close();
+    };
+  }, []);
+  return (
+    <dialog ref={ref} className="modal" onClose={onCancel} aria-labelledby="pick-title">
+      <div className="modal-head">
+        <h2 id="pick-title">Quem leva o {order.code}?</h2>
+      </div>
+      <div className="modal-body">
+        <label className="field">
+          <span>Motoboy</span>
+          <select className="input" value={cid} onChange={(e) => setCid(e.target.value)}>
+            {couriers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+          </select>
+        </label>
+      </div>
+      <div className="modal-foot">
+        <button type="button" className="btn" onClick={onCancel}>Cancelar</button>
+        <button type="button" className="btn btn--primary" onClick={() => onPick(cid)}>Saiu para entrega</button>
+      </div>
+    </dialog>
   );
 }
 
