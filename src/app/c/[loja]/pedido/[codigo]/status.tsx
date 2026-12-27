@@ -10,7 +10,6 @@ import { MadeWith } from "../../made-with";
 const METHOD: Record<PaymentMethod, string> = {
   pix: "Pix",
   credito: "Cartão de crédito",
-  debito: "Cartão de débito",
   maquininha: "Na entrega, maquininha",
   dinheiro: "Na entrega, dinheiro",
 };
@@ -23,7 +22,7 @@ export function OrderStatus({ code }: { code: string }) {
     cart.placed && cart.placed.code === code
       ? cart.placed
       : { code, method: "pix" as const, totalCents: 10600, address: "Rua Exemplo, 1200", etaMin: 60, placedAt: "19:41" };
-  const online = o.method === "pix" || o.method === "credito" || o.method === "debito";
+  const online = o.method === "pix" || o.method === "credito";
   const [h, m] = o.placedAt.split(":").map(Number);
   const at = (add: number) => {
     const t = h * 60 + m + add;

@@ -128,7 +128,7 @@ export const couriers: Courier[] = [
   { id: "thalisson", name: "Thalisson" },
 ];
 
-export const courierPayRule: CourierPayRule = { dailyCents: 3000, minimumCents: 7000 };
+export const courierPayRule: CourierPayRule = { dailyCents: 3000, minimumCents: 8000 };
 
 const del = (codes: string[], value: number) => codes.map((c) => ({ orderCode: c, payoutCents: value * 100 }));
 
@@ -145,16 +145,16 @@ export const currentShift: Shift = {
 };
 
 export const customers: Customer[] = [
-  { id: "juliana", name: "Juliana Rocha", phone: "(51) 9••••-1203", orders: 12, lastOrder: "26/12", avgTicketCents: 8600, totalCents: 103200, segment: "recorrente", since: "março", addresses: [{ text: "Rua Exemplo, 1200, Canudos", km: 6.4, source: "cardapio" }], registered: true },
-  { id: "marcos", name: "Marcos Silveira", phone: "(51) 9••••-3318", orders: 3, lastOrder: "26/12", avgTicketCents: 5900, totalCents: 17700, segment: "recorrente", addresses: [], registered: true },
-  { id: "paula", name: "Paula Nunes", phone: "(51) 9••••-5547", orders: 0, lastOrder: null, avgTicketCents: 0, totalCents: 0, segment: "novo_contato", addresses: [], registered: false },
-  { id: "ana", name: "Ana Paula Lima", phone: "(51) 9••••-2690", orders: 4, lastOrder: "26/12", avgTicketCents: 9200, totalCents: 36800, segment: "recorrente", addresses: [{ text: "Rua dos Andradas, 880, Rondônia", km: 9.2, source: "cardapio" }], registered: true },
-  { id: "ricardo", name: "Ricardo Mello", phone: "(51) 9••••-8841", orders: 6, lastOrder: "12/09", avgTicketCents: 7400, totalCents: 44400, segment: "sumido", addresses: [{ text: "Rua Lima e Silva, 77, Pátria Nova", km: 3.4, source: "cardapio" }], registered: true },
-  { id: "fernanda", name: "Fernanda Costa", phone: "(51) 9••••-7432", orders: 1, lastOrder: "29/11", avgTicketCents: 4500, totalCents: 4500, segment: "primeiro", addresses: [], registered: true },
-  { id: "rafael", name: "Rafael Antunes", phone: "(51) 9••••-6015", orders: 2, lastOrder: "26/12", avgTicketCents: 11800, totalCents: 21000, segment: "recorrente", addresses: [{ text: "Rua Bento Gonçalves, 145, Centro", km: 1.8, source: "cardapio" }], registered: true },
-  { id: "lucas", name: "Lucas Prado", phone: "(51) 9••••-4470", orders: 1, lastOrder: "26/12", avgTicketCents: 4500, totalCents: 4500, segment: "primeiro", addresses: [], registered: true },
-  { id: "carla", name: "Carla Wendt", phone: "(51) 9••••-0938", orders: 7, lastOrder: "26/12", avgTicketCents: 8100, totalCents: 56700, segment: "recorrente", addresses: [{ text: "Avenida Victor Hugo Kunz, 2300, Liberdade", km: 5.1, source: "cardapio" }], registered: true },
-  { id: "bruno", name: "Bruno Kehl", phone: "(51) 9••••-2264", orders: 5, lastOrder: "26/12", avgTicketCents: 9900, totalCents: 49500, segment: "recorrente", addresses: [{ text: "Rua Guia Lopes, 4100, Rincão", km: 8.6, source: "cardapio" }], registered: true },
+  { id: "juliana", name: "Juliana Rocha", phone: "(51) 98120-1203", orders: 12, lastOrder: "26/12", avgTicketCents: 8600, totalCents: 103200, segment: "recorrente", since: "março", addresses: [{ text: "Rua Exemplo, 1200, Canudos", km: 6.4, source: "cardapio" }], registered: true },
+  { id: "marcos", name: "Marcos Silveira", phone: "(51) 98330-3318", orders: 3, lastOrder: "26/12", avgTicketCents: 5900, totalCents: 17700, segment: "recorrente", addresses: [], registered: true },
+  { id: "paula", name: "Paula Nunes", phone: "(51) 98550-5547", orders: 0, lastOrder: null, avgTicketCents: 0, totalCents: 0, segment: "novo_contato", addresses: [], registered: false },
+  { id: "ana", name: "Ana Paula Lima", phone: "(51) 98260-2690", orders: 4, lastOrder: "26/12", avgTicketCents: 9200, totalCents: 36800, segment: "recorrente", addresses: [{ text: "Rua dos Andradas, 880, Rondônia", km: 9.2, source: "cardapio" }], registered: true },
+  { id: "ricardo", name: "Ricardo Mello", phone: "(51) 98880-8841", orders: 6, lastOrder: "12/09", avgTicketCents: 7400, totalCents: 44400, segment: "sumido", addresses: [{ text: "Rua Lima e Silva, 77, Pátria Nova", km: 3.4, source: "cardapio" }], registered: true },
+  { id: "fernanda", name: "Fernanda Costa", phone: "(51) 98740-7432", orders: 1, lastOrder: "29/11", avgTicketCents: 4500, totalCents: 4500, segment: "primeiro", addresses: [], registered: true },
+  { id: "rafael", name: "Rafael Antunes", phone: "(51) 98600-6015", orders: 2, lastOrder: "26/12", avgTicketCents: 11800, totalCents: 21000, segment: "recorrente", addresses: [{ text: "Rua Bento Gonçalves, 145, Centro", km: 1.8, source: "cardapio" }], registered: true },
+  { id: "lucas", name: "Lucas Prado", phone: "(51) 98440-4470", orders: 1, lastOrder: "26/12", avgTicketCents: 4500, totalCents: 4500, segment: "primeiro", addresses: [], registered: true },
+  { id: "carla", name: "Carla Wendt", phone: "(51) 98090-0938", orders: 7, lastOrder: "26/12", avgTicketCents: 8100, totalCents: 56700, segment: "recorrente", addresses: [{ text: "Avenida Victor Hugo Kunz, 2300, Liberdade", km: 5.1, source: "cardapio" }], registered: true },
+  { id: "bruno", name: "Bruno Kehl", phone: "(51) 98220-2264", orders: 5, lastOrder: "26/12", avgTicketCents: 9900, totalCents: 49500, segment: "recorrente", addresses: [{ text: "Rua Guia Lopes, 4100, Rincão", km: 8.6, source: "cardapio" }], registered: true },
 ];
 
 const it = (qty: number, name: string, unit: number) => ({ qty, name, unitCents: unit * 100 });

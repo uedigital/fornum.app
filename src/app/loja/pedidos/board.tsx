@@ -329,6 +329,8 @@ export function Board({ initial, products, bands, settings, whatsapp }: BoardPro
   const [sim, setSim] = useState(false);
   const [waOpen, setWaOpen] = useState(true);
   const [waDown, setWaDown] = useState(estado === "erro");
+  // fase atual: WhatsApp Web ao lado (o número segue no Brendi). "api" mostra como fica com a API oficial no Fornum.
+  const [waMode, setWaMode] = useState<"web" | "api">(params.get("whatsapp") === "api" ? "api" : "web");
   const [toast, setToast] = useState<string | null>(null);
   const [finalOpen, setFinalOpen] = useState(false);
   const stateRef = useRef(s);
@@ -504,8 +506,26 @@ export function Board({ initial, products, bands, settings, whatsapp }: BoardPro
         </div>
       </section>
 
-      {waOpen ? (
+      {waOpen && waMode === "web" ? (
+        <WebPanel
+          order={s.orders.find((o) => o.id === s.selOrder) ?? s.finalized.find((o) => o.id === s.selOrder) ?? null}
+          customer={(() => {
+            const o = s.orders.find((x) => x.id === s.selOrder);
+            return o ? s.customers[o.customerId] ?? null : null;
+          })()}
+          now={s.now}
+          bands={bands}
+          settings={settings}
+          courierName={courierName}
+          modeSwitch={<ModeSwitch mode={waMode} onMode={setWaMode} />}
+          onClose={() => setWaOpen(false)}
+          onAdvance={(id) => dispatch({ t: "advance", id })}
+          onSaveCustomer={(customer) => dispatch({ t: "saveCustomer", customer, threadId: "" })}
+          onAddAddress={(customerId, address) => dispatch({ t: "addAddress", customerId, address })}
+        />
+      ) : waOpen ? (
         <WhatsAppPanel
+          modeSwitch={<ModeSwitch mode={waMode} onMode={setWaMode} />}
           threads={s.threads}
           thread={thread}
           whatsapp={whatsapp}
@@ -653,7 +673,20 @@ const STATUS_LABEL: Record<OrderStatus, string> = {
   cancelado: "Cancelado",
 };
 
+function ModeSwitch({ mode, onMode }: { mode: "web" | "api"; onMode: (m: "web" | "api") => void }) {
+  return (
+    <label className="mode-switch">
+      <span className="sr-only">Como o WhatsApp funciona</span>
+      <select className="input" value={mode} onChange={(e) => onMode(e.target.value as "web" | "api")}>
+        <option value="web">Agora: WhatsApp Web</option>
+        <option value="api">Depois: API oficial</option>
+      </select>
+    </label>
+  );
+}
+
 function WhatsAppPanel(props: {
+  modeSwitch: React.ReactNode;
   threads: WaThread[];
   thread: WaThread | null;
   whatsapp: string;
@@ -691,8 +724,9 @@ function WhatsAppPanel(props: {
       <div className="wa-head">
         <div className="wa-title">
           <strong>WhatsApp da loja</strong>
-          {down ? <span className="wa-down">Desconectado</span> : <span className="wa-on">Conectado, {whatsapp}</span>}
+          {down ? <span className="wa-down">Desconectado</span> : <span className="wa-on">API oficial, {whatsapp}</span>}
         </div>
+        {props.modeSwitch}
         <button type="button" className="btn btn--ghost btn--sm" onClick={props.onClose}>Recolher</button>
       </div>
 
@@ -971,12 +1005,14 @@ function OrderView({ order: o, now, courier, onAdvance }: { order: Order; now: n
 function CustomerView(props: {
   thread: WaThread;
   customer: Customer | null;
+  source?: "whatsapp" | "pedido";
   bands: DistanceBand[];
   settings: DeliverySettings;
   onSave: (c: Customer) => void;
   onAddAddress: (customerId: string, a: SavedAddress) => void;
 }) {
   const { thread, customer } = props;
+  const fromOrder = props.source === "pedido";
   const base: Customer = customer ?? {
     id: thread.customerId!, name: thread.name, phone: thread.phone, orders: 0, lastOrder: null,
     avgTicketCents: 0, totalCents: 0, segment: "novo_contato", addresses: [], registered: false,
@@ -1006,18 +1042,18 @@ function CustomerView(props: {
       <label className="field">
         <span>Nome</span>
         <input className="input" value={name} onChange={(e) => { setName(e.target.value); setSavedMsg(false); }} aria-invalid={!name.trim() || undefined} />
-        <small className="muted" style={{ fontSize: "var(--t-xs)" }}>No WhatsApp aparece como “{thread.name}”.</small>
+        {!fromOrder && <small className="muted" style={{ fontSize: "var(--t-xs)" }}>No WhatsApp aparece como “{thread.name}”.</small>}
       </label>
       <div className="field">
         <span>Telefone</span>
         <input className="input num" value={thread.phone} readOnly aria-readonly="true" />
-        <small className="muted" style={{ fontSize: "var(--t-xs)" }}>Vem do WhatsApp e identifica o cliente. Não muda.</small>
+        <small className="muted" style={{ fontSize: "var(--t-xs)" }}>{fromOrder ? "O cliente informou no cardápio. Identifica o cliente e não muda." : "Vem do WhatsApp e identifica o cliente. Não muda."}</small>
       </div>
 
       <div className="field">
         <span>Endereços</span>
         {addresses.length === 0 ? (
-          <p className="muted" style={{ fontSize: "var(--t-sm)" }}>Nenhum endereço ainda. Se o cliente mandar o endereço na conversa, aparece um botão para salvar aqui.</p>
+          <p className="muted" style={{ fontSize: "var(--t-sm)" }}>Nenhum endereço ainda. {fromOrder ? "Os endereços dos pedidos feitos no cardápio entram aqui sozinhos." : "Se o cliente mandar o endereço na conversa, aparece um botão para salvar aqui."}</p>
         ) : (
           <ul className="addr-list">
             {addresses.map((a) => {
@@ -1073,6 +1109,99 @@ function CustomerView(props: {
         {base.registered ? "Salvar alterações" : "Salvar cadastro"}
       </button>
     </form>
+  );
+}
+
+/** Fase atual: o WhatsApp da loja continua no Brendi (coexistência), então o Fornum só abre o WhatsApp Web ao lado.
+ *  O Fornum não lê as mensagens: pedido e cadastro vêm do que o cliente preencheu no cardápio. */
+function WebPanel(props: {
+  order: Order | null;
+  customer: Customer | null;
+  now: number;
+  bands: DistanceBand[];
+  settings: DeliverySettings;
+  courierName: (id: string | null) => string;
+  modeSwitch: React.ReactNode;
+  onClose: () => void;
+  onAdvance: (id: string) => void;
+  onSaveCustomer: (c: Customer) => void;
+  onAddAddress: (customerId: string, a: SavedAddress) => void;
+}) {
+  const { order, customer } = props;
+  const [view, setView] = useState<"whatsapp" | "pedido" | "cliente">("whatsapp");
+  const current = !order ? "whatsapp" : view;
+  const digits = customer?.phone.replace(/\D/g, "") ?? "";
+  const pseudo: WaThread | null = customer
+    ? { id: `web-${customer.id}`, customerId: customer.id, name: customer.name, phone: customer.phone, kind: "cliente", kindLabel: "", info: "", orderCode: order?.code ?? null, unread: 0, messages: [] }
+    : null;
+  return (
+    <aside className="wa" aria-label="WhatsApp Web da loja">
+      <div className="wa-head">
+        <div className="wa-title">
+          <strong>WhatsApp da loja</strong>
+          <span className="wa-on">WhatsApp Web</span>
+        </div>
+        {props.modeSwitch}
+        <button type="button" className="btn btn--ghost btn--sm" onClick={props.onClose}>Recolher</button>
+      </div>
+      <div className="wa-chat">
+        <div className="wa-chat-head">
+          {order ? (
+            <>
+              <div>
+                <strong>{order.customerName}</strong>
+                <span className="muted num" style={{ fontSize: "var(--t-xs)" }}>{order.code}</span>
+              </div>
+              <p className="num">{customer?.phone ?? "Telefone não informado"}</p>
+            </>
+          ) : (
+            <p>Clique num pedido do kanban para ver os detalhes e abrir a conversa do cliente.</p>
+          )}
+          <div className="wa-tabs" role="tablist" aria-label="Painel ao lado do kanban">
+            <button type="button" role="tab" aria-selected={current === "whatsapp"} onClick={() => setView("whatsapp")}>WhatsApp</button>
+            {order && <button type="button" role="tab" aria-selected={current === "pedido"} onClick={() => setView("pedido")}>Pedido {order.code}</button>}
+            {order && customer && <button type="button" role="tab" aria-selected={current === "cliente"} onClick={() => setView("cliente")}>Cliente</button>}
+          </div>
+        </div>
+        {current === "whatsapp" && (
+          <div className="web-slot">
+            <div className="web-slot-frame">
+              <strong>Aqui fica o WhatsApp Web da loja</strong>
+              <p>No app do Fornum para computador, o WhatsApp Web abre neste espaço, do mesmo jeito que em web.whatsapp.com. No navegador, ele abre em outra aba.</p>
+              <div className="page-actions" style={{ justifyContent: "center" }}>
+                {order && digits && (
+                  <a className="btn btn--primary" href={`https://web.whatsapp.com/send?phone=55${digits}`} target="_blank" rel="noreferrer">
+                    Abrir conversa com {order.customerName}
+                  </a>
+                )}
+                <a className="btn" href="https://web.whatsapp.com" target="_blank" rel="noreferrer">Abrir WhatsApp Web</a>
+              </div>
+            </div>
+            <p className="notice">
+              <IconInfo size={18} />
+              <span>
+                <strong>Enquanto o WhatsApp estiver no Brendi, o Fornum não lê as conversas.</strong> Nome, telefone e endereço vêm do pedido feito no cardápio. A lista de contatos com cadastro automático entra quando o número passar para a API oficial no Fornum.
+              </span>
+            </p>
+          </div>
+        )}
+        {current === "pedido" && order && (
+          <OrderView order={order} now={props.now} courier={props.courierName(order.courierId)} onAdvance={() => props.onAdvance(order.id)} />
+        )}
+        {current === "cliente" && pseudo && (
+          <CustomerView
+            key={pseudo.id}
+            thread={pseudo}
+            customer={customer}
+            source="pedido"
+            bands={props.bands}
+            settings={props.settings}
+            onSave={props.onSaveCustomer}
+            onAddAddress={props.onAddAddress}
+          />
+        )}
+      </div>
+    </aside>
   );
 }
 

@@ -13,7 +13,6 @@ import { MadeWith } from "../made-with";
 const ONLINE: { id: PaymentMethod; label: string; note: string }[] = [
   { id: "pix", label: "Pix", note: "Aprovação na hora" },
   { id: "credito", label: "Cartão de crédito", note: "Pelo Mercado Pago" },
-  { id: "debito", label: "Cartão de débito", note: "Pelo Mercado Pago" },
 ];
 const ON_DELIVERY: { id: PaymentMethod; label: string; note: string }[] = [
   { id: "maquininha", label: "Maquininha", note: "Crédito ou débito, o motoboy leva" },
@@ -63,7 +62,6 @@ export function Checkout() {
   const labels: Record<PaymentMethod, string> = {
     pix: `Pagar ${money(total)} com Pix`,
     credito: `Pagar ${money(total)} no crédito`,
-    debito: `Pagar ${money(total)} no débito`,
     maquininha: "Fazer pedido, pagar na maquininha",
     dinheiro: "Fazer pedido, pagar em dinheiro",
   };
@@ -84,7 +82,7 @@ export function Checkout() {
       router.push(`/c/${slug}/pix`);
       return;
     }
-    if (method === "credito" || method === "debito") {
+    if (method === "credito") {
       setBusy(true);
       setDeclined(false);
       // no sistema real: Card Payment Brick do Mercado Pago tokeniza o cartão e o servidor cria o pagamento
@@ -140,11 +138,10 @@ export function Checkout() {
         {ONLINE.map((o) => (
           <PayOption key={o.id} o={o} checked={method === o.id} disabled={mpDown || busy} onPick={() => setMethod(o.id)} />
         ))}
-        {(method === "credito" || method === "debito") && (
+        {method === "credito" && (
           <div className="cx-brick">
             <strong>Formulário do Mercado Pago</strong>
             <span>Número do cartão, validade, código de segurança, nome e CPF. Os dados vão direto para o Mercado Pago, o Fornum não vê o cartão.</span>
-            {method === "debito" && <span>No débito online, só alguns bancos aceitam. Se o seu não aceitar, use crédito, Pix ou maquininha.</span>}
           </div>
         )}
       </fieldset>

@@ -69,7 +69,8 @@ export type OrderStatus =
 
 export type OrderType = "delivery" | "retirada";
 
-export type PaymentMethod = "pix" | "credito" | "debito" | "maquininha" | "dinheiro";
+/** Online pelo Mercado Pago: só Pix e crédito (débito online fora, decisão de 26/12). Na entrega: maquininha (crédito ou débito) ou dinheiro. */
+export type PaymentMethod = "pix" | "credito" | "maquininha" | "dinheiro";
 
 export interface Payment {
   method: PaymentMethod;

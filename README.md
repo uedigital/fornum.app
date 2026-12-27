@@ -24,7 +24,7 @@ Abra http://localhost:3000. A página inicial lista todas as telas e os estados 
 - `clientes`: busca e filtros por situação (recorrente, primeiro pedido, sumido, novo contato).
 - `financeiro`: resultado do mês, compras por categoria e lançamento de nota fiscal (XML ou foto).
 
-**Cliente (celular)**, em `/c/hugos-pizza`: cardápio, sacola, endereço com taxa pela rota, pagamento (Pix, crédito, débito pelo Mercado Pago; maquininha ou dinheiro na entrega), Pix com prazo de 15 min e pedido confirmado.
+**Cliente (celular)**, em `/c/hugos-pizza`: cardápio, sacola, endereço com taxa pela rota, pagamento (Pix e crédito pelo Mercado Pago; maquininha ou dinheiro na entrega), Pix com prazo de 15 min e pedido confirmado.
 
 **Estados para testar** (parâmetro `?estado=`): `vazio` em pedidos, motoboys e clientes; `erro` em pedidos (WhatsApp caiu) e no pagamento (Mercado Pago fora); `recusado` no pagamento; `vencido` no Pix; `fechada` no cardápio.
 
