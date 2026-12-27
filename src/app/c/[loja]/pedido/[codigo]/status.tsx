@@ -63,6 +63,13 @@ export function OrderStatus({ code }: { code: string }) {
         <dd>{o.address ?? cart.store.name}</dd>
       </dl>
 
+      {o.address && (
+        <p className="cx-card cx-code">
+          <strong>Código de entrega: os 4 últimos números do seu celular.</strong>
+          <span>O motoboy pede esse código na porta para finalizar a entrega, como no iFood. Não passe o código antes de receber o pedido.</span>
+        </p>
+      )}
+
       <Link className="cx-cta cx-cta--ghost" href={`/c/${slug}`}>Voltar ao cardápio</Link>
       <MadeWith />
     </main>

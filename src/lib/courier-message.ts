@@ -1,0 +1,50 @@
+import { money, km } from "./money";
+import type { Courier, Order, Store } from "./types";
+
+/**
+ * Rota no Google Maps pelo link oficial de URL do Maps (sem chave de API). Sem origem: o Maps parte de onde o
+ * motoboy está, o que serve também quando ele leva mais de um pedido na mesma saída.
+ */
+export function routeUrl(store: Store, address: string): string {
+  const p = new URLSearchParams({
+    api: "1",
+    destination: `${address}, ${store.city}`,
+    travelmode: "driving",
+  });
+  return `https://www.google.com/maps/dir/?${p.toString()}`;
+}
+
+/** O que o motoboy cobra na porta. */
+export function collectText(o: Order): string {
+  const p = o.payment;
+  if (p.channel === "online") return "Já pago online. Não cobrar.";
+  if (p.method === "maquininha") return `Cobrar ${money(o.totalCents)} na maquininha (${p.cardOnDelivery === "debito" ? "débito" : "crédito"}).`;
+  return p.changeForCents
+    ? `Cobrar ${money(o.totalCents)} em dinheiro. Levar troco para ${money(p.changeForCents)} (${money(p.changeForCents - o.totalCents)}).`
+    : `Cobrar ${money(o.totalCents)} em dinheiro, sem troco.`;
+}
+
+/** Resumo mandado ao motoboy quando o pedido sai. Não leva o telefone do cliente: o código de entrega são os 4 últimos dígitos dele. */
+export function courierMessage(o: Order, courier: Courier, store: Store, appUrl: string): string {
+  return [
+    `${courier.name}, pedido ${o.code} saiu para você.`,
+    `Cliente: ${o.customerName}`,
+    `Endereço: ${o.address ?? "ver com a loja"}`,
+    o.distanceKm !== null ? `Distância: ${km(o.distanceKm)}. Seu repasse: ${money(o.courierPayoutCents)}.` : "",
+    collectText(o),
+    o.address ? `Rota: ${routeUrl(store, o.address)}` : "",
+    `Na entrega, peça ao cliente o código (4 últimos números do celular dele) e finalize aqui: ${appUrl}`,
+  ]
+    .filter(Boolean)
+    .join("\n");
+}
+
+/** Link do WhatsApp com a mensagem pronta (fase atual, sem API: a loja só aperta enviar). */
+export function waLink(phone: string, text: string): string {
+  return `https://wa.me/55${phone.replace(/\D/g, "")}?text=${encodeURIComponent(text)}`;
+}
+
+/** Código de entrega do canal próprio: os 4 últimos dígitos do celular do cliente (mesmo protocolo dos marketplaces). */
+export function deliveryCode(phone: string): string {
+  return phone.replace(/\D/g, "").slice(-4);
+}

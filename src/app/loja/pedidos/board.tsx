@@ -6,6 +6,8 @@ import { IconAlert, IconCheck, IconInfo, IconPause, IconPlay, IconPlus, IconSear
 import { money, km } from "@/lib/money";
 import { mockRouteDistance, quote } from "@/lib/delivery";
 import { detectAddress } from "@/lib/address-detect";
+import { courierMessage, deliveryCode, routeUrl, waLink } from "@/lib/courier-message";
+import { DeliveryCodeForm } from "@/components/delivery-code-form";
 import { clock, lateBy, paymentLabel } from "@/lib/order-format";
 import type {
   Courier,
@@ -16,6 +18,7 @@ import type {
   Order,
   OrderStatus,
   Product,
+  Store,
   WaThread,
 } from "@/lib/types";
 
@@ -306,9 +309,10 @@ export interface BoardProps {
   bands: DistanceBand[];
   settings: DeliverySettings;
   whatsapp: string;
+  store: Store;
 }
 
-export function Board({ initial, products, bands, settings, whatsapp }: BoardProps) {
+export function Board({ initial, products, bands, settings, whatsapp, store }: BoardProps) {
   const params = useSearchParams();
   const estado = params.get("estado");
   const [s, dispatch] = useReducer(reducer, undefined, () => ({
@@ -333,6 +337,7 @@ export function Board({ initial, products, bands, settings, whatsapp }: BoardPro
   const [waMode, setWaMode] = useState<"web" | "api">(params.get("whatsapp") === "api" ? "api" : "web");
   const [toast, setToast] = useState<string | null>(null);
   const [finalOpen, setFinalOpen] = useState(false);
+  const [sent, setSent] = useState<{ orderId: string; courierId: string } | null>(null);
   const stateRef = useRef(s);
   useEffect(() => {
     stateRef.current = s;
@@ -377,6 +382,11 @@ export function Board({ initial, products, bands, settings, whatsapp }: BoardPro
   const finalizedCount = s.finalizedBase + s.finalized.length;
   const thread = s.threads.find((t) => t.id === s.selThread) ?? null;
   const courierName = (id: string | null) => initial.couriers.find((c) => c.id === id)?.name ?? "";
+  const codeOf = (o: Order) => deliveryCode(s.customers[o.customerId]?.phone ?? "");
+  const finish = (o: Order, how: { code: boolean; reason?: string }) => {
+    dispatch({ t: "advance", id: o.id });
+    setToast(how.code ? `${o.code} entregue, código conferido.` : `${o.code} finalizado sem código: ${how.reason}.`);
+  };
 
   const cols = s.analiseOpen ? "repeat(4, minmax(0, 1fr)) 44px" : "44px repeat(3, minmax(0, 1fr)) 44px";
 
@@ -475,7 +485,13 @@ export function Board({ initial, products, bands, settings, whatsapp }: BoardPro
               <div key={o.id} className="card-wrap">
                 <OrderCard o={o} now={s.now} selected={s.selOrder === o.id} onPick={() => dispatch({ t: "pickOrder", id: o.id })} courier="" />
                 {o.type === "delivery" ? (
-                  <Dispatch couriers={initial.couriers} onGo={(cid) => dispatch({ t: "advance", id: o.id, courierId: cid })} />
+                  <Dispatch
+                    couriers={initial.couriers}
+                    onGo={(cid) => {
+                      dispatch({ t: "advance", id: o.id, courierId: cid });
+                      setSent({ orderId: o.id, courierId: cid });
+                    }}
+                  />
                 ) : (
                   <button type="button" className="btn btn--sm btn--block" onClick={() => dispatch({ t: "advance", id: o.id })}>
                     Cliente retirou
@@ -490,11 +506,7 @@ export function Board({ initial, products, bands, settings, whatsapp }: BoardPro
             {by("entrega").map((o) => (
               <div key={o.id} className="card-wrap">
                 <OrderCard o={o} now={s.now} selected={s.selOrder === o.id} onPick={() => dispatch({ t: "pickOrder", id: o.id })} courier={courierName(o.courierId)} />
-                {s.selOrder === o.id && (
-                  <button type="button" className="btn btn--sm btn--block" onClick={() => dispatch({ t: "advance", id: o.id })}>
-                    <IconCheck size={14} /> Marcar como entregue
-                  </button>
-                )}
+                {s.selOrder === o.id && <DeliveryCodeForm compact expected={codeOf(o)} onDone={(how) => finish(o, how)} />}
               </div>
             ))}
           </Column>
@@ -520,6 +532,8 @@ export function Board({ initial, products, bands, settings, whatsapp }: BoardPro
           modeSwitch={<ModeSwitch mode={waMode} onMode={setWaMode} />}
           onClose={() => setWaOpen(false)}
           onAdvance={(id) => dispatch({ t: "advance", id })}
+          onFinish={finish}
+          codeOf={codeOf}
           onSaveCustomer={(customer) => dispatch({ t: "saveCustomer", customer, threadId: "" })}
           onAddAddress={(customerId, address) => dispatch({ t: "addAddress", customerId, address })}
         />
@@ -545,6 +559,8 @@ export function Board({ initial, products, bands, settings, whatsapp }: BoardPro
           settings={settings}
           courierName={courierName}
           onAdvance={(id) => dispatch({ t: "advance", id })}
+          onFinish={finish}
+          codeOf={codeOf}
           onSaveCustomer={(customer) => thread && dispatch({ t: "saveCustomer", customer, threadId: thread.id })}
           onAddAddress={(customerId, address) => dispatch({ t: "addAddress", customerId, address })}
         />
@@ -555,6 +571,14 @@ export function Board({ initial, products, bands, settings, whatsapp }: BoardPro
         </button>
       )}
 
+      {sent && (
+        <CourierMessageDialog
+          order={s.orders.find((o) => o.id === sent.orderId) ?? null}
+          courier={initial.couriers.find((c) => c.id === sent.courierId)!}
+          store={store}
+          onClose={() => setSent(null)}
+        />
+      )}
       <FinalizedDialog open={finalOpen} onClose={() => setFinalOpen(false)} list={s.finalized} base={s.finalizedBase} courierName={courierName} />
       {toast && <div className="toast" role="status">{toast}</div>}
     </main>
@@ -640,6 +664,7 @@ function OrderCard({ o, now, selected, onPick, courier }: { o: Order; now: numbe
           </span>
         )}
         {o.scheduledFor && <span className="tag">Agendado para {o.scheduledFor}</span>}
+        {o.channel && o.channel !== "proprio" && <span className="tag tag--accent">{o.channel === "ifood" ? "iFood" : "99Food"}</span>}
         {o.status === "pronto" && o.customerNotified && <span className="tag">Cliente avisado</span>}
         <span className={`tag${pay.tone === "ok" ? " tag--ok" : pay.tone === "alert" ? " tag--alert" : ""}`}>{pay.text}</span>
       </span>
@@ -686,6 +711,8 @@ function ModeSwitch({ mode, onMode }: { mode: "web" | "api"; onMode: (m: "web" |
 }
 
 function WhatsAppPanel(props: {
+  onFinish: (o: Order, how: { code: boolean; reason?: string }) => void;
+  codeOf: (o: Order) => string;
   modeSwitch: React.ReactNode;
   threads: WaThread[];
   thread: WaThread | null;
@@ -818,7 +845,7 @@ function WhatsAppPanel(props: {
                 />
               )}
               {current === "pedido" && order && (
-                <OrderView order={order} now={props.now} courier={props.courierName(order.courierId)} onAdvance={() => props.onAdvance(order.id)} />
+                <OrderView order={order} now={props.now} courier={props.courierName(order.courierId)} onAdvance={() => props.onAdvance(order.id)} code={props.codeOf(order)} onFinish={(how) => props.onFinish(order, how)} />
               )}
               {current === "cadastro" && thread.customerId && (
                 <CustomerView
@@ -922,14 +949,13 @@ function AddressHint({ text, saved, bands, settings, onSave }: { text: string; s
   );
 }
 
-function OrderView({ order: o, now, courier, onAdvance }: { order: Order; now: number; courier: string; onAdvance: () => void }) {
+function OrderView({ order: o, now, courier, onAdvance, code, onFinish }: { order: Order; now: number; courier: string; onAdvance: () => void; code: string; onFinish: (how: { code: boolean; reason?: string }) => void }) {
   const subtotal = o.items.reduce((t, i) => t + i.qty * i.unitCents, 0);
   const pay = paymentLabel(o.payment);
   const late = lateBy(o, now);
   const next: Partial<Record<OrderStatus, string>> = {
     preparo: "Marcar como pronto",
     pronto: o.type === "retirada" ? "Cliente retirou" : "",
-    entrega: "Marcar como entregue",
   };
   return (
     <div className="wa-detail">
@@ -995,6 +1021,7 @@ function OrderView({ order: o, now, courier, onAdvance }: { order: Order; now: n
           <IconCheck size={14} /> {next[o.status]}
         </button>
       )}
+      {o.status === "entrega" && <DeliveryCodeForm expected={code} onDone={onFinish} />}
       {o.status === "pronto" && o.type === "delivery" && (
         <p className="muted" style={{ fontSize: "var(--t-xs)" }}>Escolha o motoboy no cartão do pedido, na coluna Pronto.</p>
       )}
@@ -1115,6 +1142,8 @@ function CustomerView(props: {
 /** Fase atual: o WhatsApp da loja continua no Brendi (coexistência), então o Fornum só abre o WhatsApp Web ao lado.
  *  O Fornum não lê as mensagens: pedido e cadastro vêm do que o cliente preencheu no cardápio. */
 function WebPanel(props: {
+  onFinish: (o: Order, how: { code: boolean; reason?: string }) => void;
+  codeOf: (o: Order) => string;
   order: Order | null;
   customer: Customer | null;
   now: number;
@@ -1186,7 +1215,7 @@ function WebPanel(props: {
           </div>
         )}
         {current === "pedido" && order && (
-          <OrderView order={order} now={props.now} courier={props.courierName(order.courierId)} onAdvance={() => props.onAdvance(order.id)} />
+          <OrderView order={order} now={props.now} courier={props.courierName(order.courierId)} onAdvance={() => props.onAdvance(order.id)} code={props.codeOf(order)} onFinish={(how) => props.onFinish(order, how)} />
         )}
         {current === "cliente" && pseudo && (
           <CustomerView
@@ -1202,6 +1231,40 @@ function WebPanel(props: {
         )}
       </div>
     </aside>
+  );
+}
+
+/** Resumo que sai para o motoboy quando o pedido sai para entrega. Agora: mensagem pronta no WhatsApp; com a API oficial, vai sozinha. */
+function CourierMessageDialog({ order, courier, store, onClose }: { order: Order | null; courier: Courier; store: Store; onClose: () => void }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const d = ref.current;
+    if (d && !d.open) d.showModal();
+    return () => {
+      if (d?.open) d.close();
+    };
+  }, []);
+  if (!order) return null;
+  const appUrl = `https://fornum.vercel.app/m/${courier.token}`;
+  const text = courierMessage(order, courier, store, appUrl);
+  return (
+    <dialog ref={ref} className="modal" onClose={onClose} aria-labelledby="msg-title">
+      <div className="modal-head">
+        <h2 id="msg-title">Resumo para {courier.name}</h2>
+        <button type="button" className="btn btn--ghost btn--sm" onClick={onClose}>Fechar</button>
+      </div>
+      <div className="modal-body">
+        <p className="muted" style={{ fontSize: "var(--t-sm)" }}>{order.code} saiu com {courier.name}. A mensagem já está pronta: no WhatsApp, é só apertar enviar.</p>
+        <pre className="msg-preview">{text}</pre>
+        {order.address && (
+          <a className="btn" href={routeUrl(store, order.address)} target="_blank" rel="noreferrer">Ver a rota no Google Maps</a>
+        )}
+      </div>
+      <div className="modal-foot">
+        <a className="btn" href={`/m/${courier.token}`} target="_blank" rel="noreferrer">Ver o app do motoboy</a>
+        <a className="btn btn--primary" href={waLink(courier.phone, text)} target="_blank" rel="noreferrer" onClick={onClose}>Enviar no WhatsApp</a>
+      </div>
+    </dialog>
   );
 }
 

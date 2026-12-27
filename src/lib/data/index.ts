@@ -35,6 +35,24 @@ export async function getShiftBoard() {
 export async function getCourierShift() {
   return { rule: clone(mock.courierPayRule), couriers: clone(mock.couriers), shift: clone(mock.currentShift) };
 }
+/** App do motoboy: link pessoal (token), sem senha. A loja pode trocar o link a qualquer momento. */
+export async function getCourierApp(token: string) {
+  const courier = mock.couriers.find((c) => c.token === token);
+  if (!courier) return null;
+  const orders = [...mock.orders, ...mock.marketplaceOrders].filter((o) => o.courierId === courier.id && o.status === "entrega");
+  const phone = (cid: string) => mock.customers.find((c) => c.id === cid)?.phone ?? "";
+  const shift = mock.currentShift.couriers.find((c) => c.courierId === courier.id);
+  return {
+    courier: clone(courier),
+    store: clone(mock.store),
+    rule: clone(mock.courierPayRule),
+    shiftLabel: mock.currentShift.label,
+    // o código esperado vai junto só neste protótipo; no sistema real a conferência é no servidor
+    orders: clone(orders).map((o) => ({ order: o, code: mock.marketplaceCodes[o.id] ?? phone(o.customerId).replace(/\D/g, "").slice(-4) })),
+    done: clone(shift?.deliveries ?? []),
+  };
+}
+
 export async function getCustomers() {
   return clone(mock.customers);
 }

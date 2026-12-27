@@ -173,6 +173,17 @@ dialog.modal::backdrop { background: var(--scrim); }
 .wordmark { font-family: var(--font-display); font-weight: 700; letter-spacing: -0.02em; line-height: 1; }
 .wordmark .rn { margin-left: 0.04em; }
 
+/* código de entrega */
+.code-form { display: flex; flex-direction: column; gap: 6px; padding: 10px; border: 1px solid var(--rule); border-radius: var(--r-card); background: var(--surface); }
+.code-form--compact { padding: 8px; }
+.code-form small { font-size: var(--t-xs); }
+.code-row { display: flex; gap: 6px; }
+.code-input { width: 96px; min-height: 34px; font-size: var(--t-md); letter-spacing: 0.2em; text-align: center; }
+.code-form--compact .code-input { width: 72px; min-height: 30px; font-size: var(--t-sm); }
+.code-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.link-btn { align-self: flex-start; padding: 0; border: 0; background: none; color: var(--ink-2); font-size: var(--t-xs); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.link-btn:hover { color: var(--ink); }
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
 }

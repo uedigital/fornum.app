@@ -15,6 +15,7 @@ export default async function PedidosPage() {
         bands={delivery.bands}
         settings={delivery.settings}
         whatsapp={store.whatsapp}
+        store={store}
       />
     </Suspense>
   );

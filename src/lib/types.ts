@@ -93,6 +93,8 @@ export interface OrderItem {
 export interface Order {
   id: string;
   code: string;
+  /** de onde veio: cardápio próprio ou marketplace (integração depois que o MVP estiver redondo) */
+  channel?: "proprio" | "ifood" | "99food";
   status: OrderStatus;
   type: OrderType;
   customerId: string;
@@ -169,6 +171,10 @@ export interface WaThread {
 export interface Courier {
   id: string;
   name: string;
+  /** WhatsApp do motoboy, para o resumo de cada saída */
+  phone: string;
+  /** link pessoal do motoboy (fornum.app/m/<token>), sem senha, revogável pela loja */
+  token: string;
   /** sobrescreve a regra da loja quando preenchido */
   dailyCents?: Cents;
   minimumCents?: Cents;

@@ -154,3 +154,5 @@ dialog.sheet::backdrop { background: var(--scrim); }
 .cx-kv dd { margin: 0; text-align: right; }
 
 .cx :focus-visible { outline-color: var(--store-accent); }
+.cx-code { background: var(--paper); }
+.cx-code span { color: var(--ink-2); font-size: var(--t-xs); }

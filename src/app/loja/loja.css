@@ -237,3 +237,5 @@
 dialog.modal--wide { width: min(760px, calc(100vw - 32px)); }
 .modal-body { max-height: calc(100vh - 200px); overflow-y: auto; }
 .bar { grid-template-columns: 170px minmax(0, 1fr) 130px; }
+
+.msg-preview { margin: 0; padding: 12px; border-radius: var(--r-card); background: var(--bubble-out); font: 400 var(--t-sm)/1.5 var(--font-body); white-space: pre-wrap; overflow-wrap: anywhere; }

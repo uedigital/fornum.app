@@ -35,7 +35,8 @@ export const store: Store = {
 };
 
 const fee = [0, 0, 0, 0, 0, 5, 9, 15, 15, 15];
-const payout = [5, 5, 6, 6, 7, 7, 8, 10, 10, 12];
+// proposta para a Hugo’s (27/12): parte de R$ 6 e chega a R$ 12, com R$ 8 (o valor fixo de hoje) na faixa de 5 a 6 km
+const payout = [6, 6, 7, 7, 8, 8, 9, 10, 11, 12];
 const eta = [25, 30, 35, 40, 50, 50, 60, 90, 90, 100];
 
 export const distanceBands: DistanceBand[] = fee.map((f, i) => ({
@@ -122,10 +123,10 @@ export const complements: ComplementGroup[] = [
 ];
 
 export const couriers: Courier[] = [
-  { id: "felipe", name: "Felipe" },
-  { id: "patrick", name: "Patrick" },
-  { id: "rodrigo", name: "Rodrigo" },
-  { id: "thalisson", name: "Thalisson" },
+  { id: "felipe", name: "Felipe", phone: "(51) 98301-4471", token: "felipe-k7q2" },
+  { id: "patrick", name: "Patrick", phone: "(51) 99118-2093", token: "patrick-m3x8" },
+  { id: "rodrigo", name: "Rodrigo", phone: "(51) 98274-6650", token: "rodrigo-p9d4" },
+  { id: "thalisson", name: "Thalisson", phone: "(51) 99645-1188", token: "thalisson-w2b6" },
 ];
 
 export const courierPayRule: CourierPayRule = { dailyCents: 3000, minimumCents: 8000 };
@@ -137,8 +138,8 @@ export const currentShift: Shift = {
   label: "Turno da noite, sábado 26/12",
   openedAt: "18:30",
   couriers: [
-    { courierId: "felipe", deliveries: del(["F-4990", "F-4991", "F-4993", "F-4995", "F-4997", "F-4999", "F-5002", "F-5004", "F-5008"], 7), cashReceivedCents: 18600, settled: true },
-    { courierId: "patrick", deliveries: [...del(["F-4992", "F-5007"], 10), ...del(["F-4994", "F-4998", "F-5001", "F-5005"], 8)], cashReceivedCents: 0, settled: false },
+    { courierId: "felipe", deliveries: del(["F-4990", "F-4991", "F-4993", "F-4995", "F-4997", "F-4999", "F-5002", "F-5004", "F-4988"], 7), cashReceivedCents: 18600, settled: true },
+    { courierId: "patrick", deliveries: [...del(["F-4992", "F-4987"], 10), ...del(["F-4994", "F-4998", "F-5001", "F-5005"], 8)], cashReceivedCents: 0, settled: false },
     { courierId: "rodrigo", deliveries: del(["F-4996", "F-5000", "F-5003"], 6), cashReceivedCents: 4500, settled: false },
     { courierId: "thalisson", deliveries: [...del(["F-5006"], 5), ...del(["F-4989"], 6)], cashReceivedCents: 0, settled: false },
   ],
@@ -202,6 +203,20 @@ export const orders: Order[] = [
 ];
 
 export const FINALIZED_TODAY = 18;
+
+/**
+ * Pedido de marketplace de exemplo, para o app do motoboy. Só aparece no Fornum quando a integração com o iFood
+ * entrar; o código de entrega é o que o app do iFood mostra ao cliente, conferido pela API do iFood.
+ */
+export const marketplaceOrders: Order[] = [
+  {
+    id: "if7731", code: "iFood 7731", channel: "ifood", status: "entrega", type: "delivery", customerId: "if-cliente", customerName: "Leandro",
+    address: "Rua das Acácias, 512, Operário", items: [it(1, "Pizza clássica Calabresa moída picante", 45), it(1, "Guaraná 2 litros", 14)],
+    distanceKm: 3.7, deliveryFeeCents: 0, courierPayoutCents: 700, courierId: "felipe", totalCents: 5900,
+    payment: { method: "credito", channel: "online", status: "aprovado" }, createdAt: 66, promisedMin: 40,
+  },
+];
+export const marketplaceCodes: Record<string, string> = { if7731: "4826" };
 
 export const waThreads: WaThread[] = [
   {
