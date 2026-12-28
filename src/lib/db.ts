@@ -125,6 +125,24 @@ export async function ready(): Promise<Sql | null> {
       );
       create index if not exists cash_entries_day on cash_entries (store_slug, created_at);
       alter table cash_entries enable row level security;
+      create table if not exists cash_sessions (
+        id bigint generated always as identity primary key,
+        store_slug text not null,
+        opened_at timestamptz not null default now(),
+        opened_by text,
+        opening_cents integer not null check (opening_cents >= 0),
+        closed_at timestamptz,
+        closed_by text,
+        expected_cents integer,
+        counted_cents integer,
+        note text not null default ''
+      );
+      create unique index if not exists cash_sessions_one_open on cash_sessions (store_slug) where closed_at is null;
+      create index if not exists cash_sessions_store on cash_sessions (store_slug, opened_at desc);
+      alter table cash_sessions enable row level security;
+      alter table cash_entries add column if not exists session_id bigint;
+      alter table cash_entries add column if not exists canceled_at timestamptz;
+      alter table cash_entries add column if not exists canceled_by text;
       alter table orders add column if not exists status_log jsonb not null default '[]';
       alter table store_members enable row level security;
       alter table access_log enable row level security;

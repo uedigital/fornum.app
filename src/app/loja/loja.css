@@ -375,8 +375,14 @@ dialog.modal--wide { width: min(760px, calc(100vw - 32px)); }
 .round-line .input { font-size: var(--t-xs); padding: 6px 8px; }
 
 /* caixa */
-.cash-day { display: flex; align-items: flex-end; gap: var(--s-sm); flex-wrap: wrap; margin-bottom: var(--s-md); }
-.cash-day p { margin: 0 0 8px; text-transform: none; }
+.cash-status { display: flex; align-items: center; justify-content: space-between; gap: var(--s-sm); flex-wrap: wrap; margin-bottom: var(--s-md); }
+.cash-status p { margin: 0; display: flex; align-items: center; gap: var(--s-xs, 6px); flex-wrap: wrap; }
+.cash-diff { margin: 0; font-weight: 600; }
+.cash-diff.is-ok { color: var(--ok, #2f6b3a); }
+.cash-diff.is-off { color: var(--alert, #9a3412); }
+.cash-history { margin-top: var(--s-md); display: flex; flex-direction: column; gap: var(--s-sm); min-width: 0; }
+.cash-grid .cash-history { margin-top: 0; }
+.table tr.is-current td { background: var(--surface-2, rgba(0,0,0,.03)); }
 .cash-totals { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--s-sm); margin: 0 0 var(--s-md); }
 .cash-totals > div { background: var(--surface); border: 1px solid var(--rule); border-radius: var(--r-card); padding: var(--s-sm) var(--s-md); min-width: 0; }
 .cash-totals dt { font-size: var(--t-sm); color: var(--ink-2); }
@@ -389,3 +395,12 @@ dialog.modal--wide { width: min(760px, calc(100vw - 32px)); }
 .amount-in { color: var(--ok, #2f6b3a); white-space: nowrap; }
 .amount-out { color: var(--alert, #9a3412); white-space: nowrap; }
 @media (max-width: 900px) { .cash-grid { grid-template-columns: minmax(0, 1fr); } }
+.table tr.is-canceled td { color: var(--ink-2); }
+.table tr.is-canceled td:nth-child(5) { text-decoration: line-through; }
+.cash-canceled { color: var(--alert, #9a3412); }
+.table td.nowrap, .amount-in, .amount-out { white-space: nowrap; }
+.table tr.is-canceled td:nth-child(5) { text-decoration: none; }
+.table tr.is-canceled td:nth-child(4) { text-decoration: line-through; }
+.cash-sales { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.cash-sales li { display: flex; justify-content: space-between; gap: var(--s-sm); flex-wrap: wrap; }
+.cash-open { max-width: 520px; }
