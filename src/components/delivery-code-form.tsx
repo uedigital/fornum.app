@@ -11,13 +11,17 @@ const REASONS = ["Cliente não lembra o código", "Entregue a outra pessoa no en
  */
 export function DeliveryCodeForm({
   expected,
+  verify,
   onDone,
   compact,
   allowWithout = true,
   help = "Os 4 últimos números do celular do cliente.",
 }: {
   help?: string;
-  expected: string;
+  /** código conhecido na tela (pedidos de exemplo); sem ele, `verify` confere no servidor */
+  expected?: string | null;
+  /** confere no servidor; devolve a mensagem de erro ou null */
+  verify?: (how: { code?: string; reason?: string }) => Promise<string | null>;
   onDone: (how: { code: boolean; reason?: string }) => void;
   compact?: boolean;
   allowWithout?: boolean;
@@ -26,7 +30,16 @@ export function DeliveryCodeForm({
   const [error, setError] = useState<string | null>(null);
   const [without, setWithout] = useState(false);
   const [reason, setReason] = useState(REASONS[0]);
-  const id = `cod-${expected}-${compact ? "c" : "f"}`;
+  const [busy, setBusy] = useState(false);
+  const id = `cod-${expected ?? "srv"}-${compact ? "c" : "f"}-${help.length}`;
+  const run = async (how: { code?: string; reason?: string }) => {
+    if (!verify) return onDone(how.code !== undefined ? { code: true } : { code: false, reason: how.reason });
+    setBusy(true);
+    const err = await verify(how).catch(() => "Sem conexão. Tente de novo.");
+    setBusy(false);
+    if (err) return setError(err);
+    onDone(how.code !== undefined ? { code: true } : { code: false, reason: how.reason });
+  };
 
   if (without)
     return (
@@ -39,9 +52,9 @@ export function DeliveryCodeForm({
         </label>
         <div className="code-actions">
           <button type="button" className="btn btn--sm" onClick={() => setWithout(false)}>Voltar</button>
-          <button type="button" className="btn btn--sm btn--strong" onClick={() => onDone({ code: false, reason })}>Finalizar com justificativa</button>
+          <button type="button" className="btn btn--sm btn--strong" disabled={busy} onClick={() => void run({ reason })}>Finalizar com justificativa</button>
         </div>
-        <small className="muted">Fica registrado no pedido e aparece para a loja.</small>
+        <small className={error ? "field-error" : "muted"}>{error ?? "Fica registrado no pedido e aparece para a loja."}</small>
       </div>
     );
 
@@ -51,8 +64,8 @@ export function DeliveryCodeForm({
       onSubmit={(e) => {
         e.preventDefault();
         if (code.length !== 4) return setError("O código tem 4 números.");
-        if (code !== expected) return setError("Código não confere. Peça de novo ao cliente.");
-        onDone({ code: true });
+        if (!verify && code !== expected) return setError("Código não confere. Peça de novo ao cliente.");
+        void run({ code });
       }}
     >
       <label className="field" htmlFor={id}>
@@ -74,8 +87,8 @@ export function DeliveryCodeForm({
             setError(null);
           }}
         />
-        <button type="submit" className="btn btn--sm btn--strong" disabled={code.length !== 4}>
-          <IconCheck size={14} /> Finalizar
+        <button type="submit" className="btn btn--sm btn--strong" disabled={code.length !== 4 || busy}>
+          <IconCheck size={14} /> {busy ? "Conferindo…" : "Finalizar"}
         </button>
       </div>
       <small id={`${id}-help`} className={error ? "field-error" : "muted"}>

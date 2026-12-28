@@ -62,7 +62,8 @@ type Action =
   | { t: "saveCustomer"; customer: Customer; threadId: string }
   | { t: "addAddress"; customerId: string; address: SavedAddress }
   | { t: "live"; order: LiveOrder }
-  | { t: "dbStatus"; code: string; status: OrderStatus };
+  | { t: "dbStatus"; code: string; status: OrderStatus; courierId?: string | null }
+  | { t: "gone"; code: string };
 
 /** Pedido do cardápio que veio do banco (GET /api/pedidos). */
 type LiveOrder = Order & { customerPhone: string; createdAtIso: string };
@@ -240,9 +241,15 @@ function reducer(s: State, a: Action): State {
         ),
       };
     }
+    case "gone": {
+      // finalizado ou cancelado fora deste computador (link do motoboy, outro aparelho)
+      const o = s.orders.find((x) => x.code === a.code && x.id.startsWith("db_"));
+      if (!o) return s;
+      return { ...s, orders: s.orders.filter((x) => x !== o), finalized: [{ ...o, status: "finalizado" }, ...s.finalized], selOrder: s.selOrder === o.id ? null : s.selOrder };
+    }
     case "dbStatus":
       // a cozinha marcou pronto (ou desfez) em outro aparelho
-      return { ...s, orders: s.orders.map((o) => (o.code === a.code && o.id.startsWith("db_") ? { ...o, status: a.status } : o)) };
+      return { ...s, orders: s.orders.map((o) => (o.code === a.code && o.id.startsWith("db_") ? { ...o, status: a.status, courierId: a.courierId ?? o.courierId } : o)) };
     case "live": {
       // pedido feito no cardápio: entra com o status do banco (ou vai direto para o preparo com o aceite automático)
       const o = a.order;
@@ -440,7 +447,7 @@ export function Board({ initial, products, bands, settings, whatsapp, store, din
         const age = st.now - o.createdAt;
         if (o.status === "preparo" && age > 14 && Math.random() < 0.35) dispatch({ t: "advance", id: o.id });
         else if (o.status === "pronto" && Math.random() < 0.4)
-          dispatch({ t: "advance", id: o.id, courierId: o.type === "delivery" ? rnd(initial.couriers).id : undefined });
+          dispatch({ t: "advance", id: o.id, courierId: o.type === "delivery" ? rnd(couriersFor(o).length ? couriersFor(o) : initial.couriers).id : undefined });
         else if (o.status === "entrega" && age > 25 && Math.random() < 0.3) dispatch({ t: "advance", id: o.id });
       }
     }, 2500);
@@ -491,12 +498,27 @@ export function Board({ initial, products, bands, settings, whatsapp, store, din
         if (!res.ok) return;
         setLiveOn(true);
         const { orders } = (await res.json()) as { orders: LiveOrder[] };
+        // no quadro e fora da lista do banco: finalizado (link do motoboy) ou cancelado em outro aparelho
+        const inDb = new Set(orders.map((o) => o.code));
+        for (const local of stateRef.current.orders) {
+          const recent = Date.now() - (patchedAt.current.get(local.code) ?? 0) < 8000;
+          if (local.id.startsWith("db_") && !inDb.has(local.code) && !recent) {
+            externallyDone.current.add(local.code);
+            lastStatus.current.set(local.code, "finalizado");
+            dispatch({ t: "gone", code: local.code });
+            setToast(local.type === "delivery" ? `${local.code} finalizado pelo motoboy.` : `${local.code} saiu do quadro em outro aparelho.`);
+          }
+        }
         for (const o of orders) {
           if (stop) break;
           if (seenRef.current.has(o.code)) {
             const local = stateRef.current.orders.find((x) => x.code === o.code);
             const recent = Date.now() - (patchedAt.current.get(o.code) ?? 0) < 8000;
-            if (local && local.status !== o.status && !recent && (o.status === "pronto" || o.status === "preparo")) dispatch({ t: "dbStatus", code: o.code, status: o.status });
+            // mudou em outro aparelho (cozinha, outro computador da loja): o quadro segue o banco
+            if (local && (local.status !== o.status || (o.status === "entrega" && local.courierId !== o.courierId)) && !recent) {
+              lastStatus.current.set(o.code, o.status === "entrega" ? `entrega|${o.courierId ?? ""}` : o.status);
+              dispatch({ t: "dbStatus", code: o.code, status: o.status, courierId: o.courierId });
+            }
             continue;
           }
           seenRef.current.add(o.code);
@@ -516,15 +538,24 @@ export function Board({ initial, products, bands, settings, whatsapp, store, din
   }, [store.slug]);
 
   // grava no banco cada mudança de coluna dos pedidos do cardápio
-  const lastStatus = useRef<Map<string, OrderStatus>>(new Map());
+  const lastStatus = useRef<Map<string, string>>(new Map());
   const patchedAt = useRef<Map<string, number>>(new Map());
+  const externallyDone = useRef<Set<string>>(new Set());
   useEffect(() => {
-    const now = new Map<string, OrderStatus>();
-    for (const o of s.orders) if (o.id.startsWith("db_")) now.set(o.code, o.status);
+    // chave: status e, em entrega, o motoboy (trocar de motoboy também grava)
+    const now = new Map<string, string>();
+    for (const o of s.orders) if (o.id.startsWith("db_")) now.set(o.code, o.status === "entrega" ? `entrega|${o.courierId ?? ""}` : o.status);
     for (const o of s.finalized) if (o.id.startsWith("db_")) now.set(o.code, "finalizado");
-    const send = (code: string, status: OrderStatus) => {
+    const send = (code: string, key: string) => {
       patchedAt.current.set(code, Date.now());
-      return fetch(`/api/pedidos/${encodeURIComponent(code)}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ loja: store.slug, status }) }).catch(() => undefined);
+      const [status, motoboy] = key.split("|") as [OrderStatus, string?];
+      // finalizado pelo link do motoboy: o banco já sabe
+      if (externallyDone.current.has(code)) return;
+      return fetch(`/api/pedidos/${encodeURIComponent(code)}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ loja: store.slug, status, motoboy: motoboy || null }) })
+        .then(async (r) => {
+          if (!r.ok) setToast(((await r.json().catch(() => ({}))) as { erro?: string }).erro ?? `Não foi possível gravar ${code}.`);
+        })
+        .catch(() => undefined);
     };
     for (const [code, st] of now) if (lastStatus.current.get(code) !== st) void send(code, st);
     // saiu do quadro sem finalizar = recusado pela loja
@@ -538,6 +569,8 @@ export function Board({ initial, products, bands, settings, whatsapp, store, din
   const finalizedCount = s.finalizedBase + s.finalized.length;
   const thread = s.threads.find((t) => t.id === s.selThread) ?? null;
   const courierName = (id: string | null) => initial.couriers.find((c) => c.id === id)?.name ?? "";
+  // pedido real só sai com motoboy real; pedido de exemplo, com qualquer um
+  const couriersFor = (o: Order) => (o.id.startsWith("db_") ? initial.couriers.filter((c) => !("example" in c && c.example)) : initial.couriers);
   const codeOf = (o: Order) => deliveryCode(s.customers[o.customerId]?.phone ?? "");
   const finish = (o: Order, how: { code: boolean; reason?: string }) => {
     dispatch({ t: "advance", id: o.id });
@@ -703,7 +736,7 @@ export function Board({ initial, products, bands, settings, whatsapp, store, din
                 <OrderCard o={o} now={s.now} selected={s.selOrder === o.id} onPick={() => dispatch({ t: "pickOrder", id: o.id })} courier="" />
                 {o.type === "delivery" ? (
                   <Dispatch
-                    couriers={initial.couriers}
+                    couriers={couriersFor(o)}
                     onGo={(cid) => {
                       dispatch({ t: "advance", id: o.id, courierId: cid });
                       setSent({ orderId: o.id, courierId: cid });
@@ -793,7 +826,7 @@ export function Board({ initial, products, bands, settings, whatsapp, store, din
       {pickCourierFor && (
         <CourierPickDialog
           order={s.orders.find((o) => o.id === pickCourierFor)!}
-          couriers={initial.couriers}
+          couriers={couriersFor(s.orders.find((o) => o.id === pickCourierFor)!)}
           onCancel={() => setPickCourierFor(null)}
           onPick={(cid) => {
             dispatch({ t: "move", id: pickCourierFor, to: "entrega", courierId: cid });
@@ -914,6 +947,8 @@ function OrderCard({ o, now, selected, onPick, courier }: { o: Order; now: numbe
 
 function Dispatch({ couriers, onGo }: { couriers: Courier[]; onGo: (id: string) => void }) {
   const [cid, setCid] = useState(couriers[0]?.id ?? "");
+  if (couriers.length === 0)
+    return <p className="muted" style={{ fontSize: "var(--t-sm)", margin: 0 }}>Cadastre um motoboy em Motoboys para despachar.</p>;
   return (
     <div className="dispatch">
       <label className="sr-only" htmlFor={`m-${cid}`}>Motoboy</label>

@@ -4,16 +4,12 @@ import { useState } from "react";
 import { IconCopy, IconPlus } from "@/components/icons";
 import { km } from "@/lib/money";
 import type { CourierCheck } from "@/lib/data/courier-checks";
+import type { StoreCourier } from "@/lib/data/couriers";
+import { cadastrarMotoboy, removerMotoboy, trocarLink } from "./actions";
 import type { Courier, CourierLocation } from "@/lib/types";
 
 const BASE = "https://fornum.vercel.app/m/";
 
-function newToken(name: string): string {
-  const slug = name.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "motoboy";
-  const bytes = crypto.getRandomValues(new Uint8Array(6));
-  const rand = Array.from(bytes, (b) => "abcdefghjkmnpqrstuvwxyz23456789"[b % 31]).join("");
-  return `${slug}-${rand}`;
-}
 
 const STATUS: Record<CourierLocation["status"], { label: string; cls: string }> = {
   em_rota: { label: "Em rota", cls: "tag--accent" },
@@ -21,9 +17,10 @@ const STATUS: Record<CourierLocation["status"], { label: string; cls: string }> 
   sem_sinal: { label: "Sem sinal", cls: "tag--alert" },
 };
 
-export function TeamPanel({ couriers: initial, locations, storeLocation, canRemove, checks }: { couriers: Courier[]; locations: CourierLocation[]; storeLocation: { lat: number; lng: number }; canRemove: boolean; checks: CourierCheck[] }) {
+export function TeamPanel({ couriers: initial, locations, storeLocation, canRemove, checks }: { couriers: StoreCourier[]; locations: CourierLocation[]; storeLocation: { lat: number; lng: number }; canRemove: boolean; checks: CourierCheck[] }) {
   const [couriers, setCouriers] = useState(initial);
   const [confirm, setConfirm] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
   const checkOf = (id: string) => checks.find((c) => c.courierId === id);
   const hhmm = (iso: string) => new Date(iso).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" });
   const [name, setName] = useState("");
@@ -106,6 +103,7 @@ export function TeamPanel({ couriers: initial, locations, storeLocation, canRemo
                 <tr key={c.id}>
                   <td>
                     <strong>{c.name}</strong>
+                    {c.example && <span className="tag tag--muted">exemplo</span>}
                     {checkOf(c.id) && (
                       <span className="cell-sub">
                         Conferiu {checkOf(c.id)!.orderCodes.length === 1 ? "1 pedido" : `${checkOf(c.id)!.orderCodes.length} pedidos`} às {hhmm(checkOf(c.id)!.checkedAt)}: {checkOf(c.id)!.orderCodes.join(", ")}
@@ -122,22 +120,29 @@ export function TeamPanel({ couriers: initial, locations, storeLocation, canRemo
                         type="button"
                         className="btn btn--sm btn--ghost"
                         onClick={() => {
-                          setCouriers(couriers.map((x) => (x.id === c.id ? { ...x, token: newToken(x.name) } : x)));
-                          setNotice(`Link de ${c.name} trocado. O anterior não abre mais; mande o novo para ele.`);
+                          if (c.example) return setNotice("Motoboy de exemplo: o link não muda. Cadastre os motoboys reais abaixo.");
+                          void trocarLink(c.id).then((r) => {
+                            if (r.erro || !r.courier) return setNotice(r.erro ?? "Não foi possível trocar o link.");
+                            setCouriers(couriers.map((x) => (x.id === c.id ? r.courier! : x)));
+                            setNotice(`Link de ${c.name} trocado. O anterior não abre mais; mande o novo para ele.`);
+                          });
                         }}
                       >
                         Trocar link
                       </button>
-                      {canRemove &&
+                      {canRemove && !c.example &&
                         (confirm === c.id ? (
                           <>
                             <button
                               type="button"
                               className="btn btn--sm btn--danger"
                               onClick={() => {
-                                setCouriers(couriers.filter((x) => x.id !== c.id));
-                                setConfirm(null);
-                                setNotice(`${c.name} saiu da equipe. O link dele parou de funcionar.`);
+                                void removerMotoboy(c.id).then((r) => {
+                                  setConfirm(null);
+                                  if (r.erro) return setNotice(r.erro);
+                                  setCouriers(couriers.filter((x) => x.id !== c.id));
+                                  setNotice(`${c.name} saiu da equipe. O link dele parou de funcionar.`);
+                                });
                               }}
                             >
                               Remover {c.name}
@@ -159,12 +164,17 @@ export function TeamPanel({ couriers: initial, locations, storeLocation, canRemo
           className="panel new-courier"
           onSubmit={(e) => {
             e.preventDefault();
-            if (!name.trim() || !phoneOk) return;
-            const c: Courier = { id: `novo-${couriers.length + 1}`, name: name.trim(), phone: phone.trim(), token: newToken(name) };
-            setCouriers([...couriers, c]);
-            setNotice(`${c.name} cadastrado com o link fornum.vercel.app/m/${c.token}. Use “Mandar no WhatsApp” para enviar.`);
-            setName("");
-            setPhone("");
+            if (!name.trim() || !phoneOk || busy) return;
+            setBusy(true);
+            void cadastrarMotoboy(name, phone).then((r) => {
+              setBusy(false);
+              if (r.erro || !r.courier) return setNotice(r.erro ?? "Não foi possível cadastrar.");
+              const c = r.courier;
+              setCouriers([c, ...couriers]);
+              setNotice(`${c.name} cadastrado com o link fornum.vercel.app/m/${c.token}. Use “Mandar no WhatsApp” para enviar.`);
+              setName("");
+              setPhone("");
+            });
           }}
         >
           <h3>Novo motoboy</h3>
@@ -176,7 +186,7 @@ export function TeamPanel({ couriers: initial, locations, storeLocation, canRemo
             <span>WhatsApp</span>
             <input className="input num" inputMode="tel" placeholder="(51) 99999-9999" value={phone} onChange={(e) => setPhone(e.target.value)} aria-invalid={phone !== "" && !phoneOk ? true : undefined} />
           </label>
-          <button type="submit" className="btn btn--primary" disabled={!name.trim() || !phoneOk}><IconPlus />Cadastrar e gerar link</button>
+          <button type="submit" className="btn btn--primary" disabled={!name.trim() || !phoneOk || busy}><IconPlus />{busy ? "Cadastrando…" : "Cadastrar e gerar link"}</button>
         </form>
       </section>
     </>

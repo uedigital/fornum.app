@@ -17,14 +17,14 @@ export function CourierApp(props: {
   store: Store;
   rule: CourierPayRule;
   shiftLabel: string;
-  orders: { order: Order; code: string }[];
-  done: { orderCode: string; payoutCents: number }[];
+  orders: { order: Order; code: string | null }[];
+  done: { orderCode: string; payoutCents: number; how: string }[];
   token: string;
   check: CourierCheck | null;
 }) {
   const { courier, store, rule } = props;
   const [open, setOpen] = useState(props.orders);
-  const [done, setDone] = useState(props.done.map((d) => ({ ...d, how: "código" as string })));
+  const [done, setDone] = useState(props.done);
   const payouts = done.reduce((t, d) => t + d.payoutCents, 0);
   const due = Math.max(rule.dailyCents + payouts, rule.minimumCents);
   // conferido quando a última conferência cobre todos os pedidos que estão com ele agora
@@ -83,6 +83,15 @@ export function CourierApp(props: {
             )}
             {checked && <DeliveryCodeForm
               expected={code}
+              verify={
+                code === null
+                  ? async (how) => {
+                      const res = await fetch("/api/motoboy/entrega", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token: props.token, pedido: o.code, ...how }) });
+                      if (res.ok) return null;
+                      return ((await res.json().catch(() => ({}))) as { erro?: string }).erro ?? "Não foi possível finalizar. Tente de novo.";
+                    }
+                  : undefined
+              }
               allowWithout={!market}
               help={market ? `O código que aparece no app do ${CHANNEL[o.channel!]} do cliente.` : undefined}
               onDone={(how) => {

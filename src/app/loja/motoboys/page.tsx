@@ -9,8 +9,7 @@ import { TeamPanel } from "./team-panel";
 
 export const metadata: Metadata = { title: "Motoboys" };
 
-export default async function MotoboysPage() {
-  const { rule, couriers, shift, locations, storeLocation } = await getCourierShift();
+export default function MotoboysPage() {
   return (
     <main className="page">
       <div className="page-head">
@@ -23,19 +22,21 @@ export default async function MotoboysPage() {
         </div>
       </div>
       <Suspense fallback={<p className="muted">Carregando o turno…</p>}>
-        <ShiftTable rule={rule} couriers={couriers} shift={shift} />
-      </Suspense>
-      <Suspense fallback={<p className="muted">Carregando a equipe…</p>}>
-        <Team couriers={couriers} locations={locations} storeLocation={storeLocation} />
+        <Loaded />
       </Suspense>
     </main>
   );
 }
 
 /** Só o Administrador remove motoboy. A última conferência de cada um vem do banco. */
-async function Team(props: Omit<Parameters<typeof TeamPanel>[0], "canRemove" | "checks">) {
+async function Loaded() {
   await connection();
-  const [role, store] = await Promise.all([getRole(), getCurrentStore()]);
+  const [{ rule, couriers, shift, locations, storeLocation }, role, store] = await Promise.all([getCourierShift(), getRole(), getCurrentStore()]);
   const checks = await lastChecks(store.slug);
-  return <TeamPanel {...props} canRemove={role === "admin"} checks={checks} />;
+  return (
+    <>
+      <ShiftTable rule={rule} couriers={couriers} shift={shift} />
+      <TeamPanel couriers={couriers} locations={locations} storeLocation={storeLocation} canRemove={role === "admin"} checks={checks} />
+    </>
+  );
 }

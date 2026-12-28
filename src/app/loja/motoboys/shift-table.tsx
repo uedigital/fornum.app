@@ -17,9 +17,10 @@ export function ShiftTable({ rule: initialRule, couriers, shift }: { rule: Couri
   const [closed, setClosed] = useState(false);
 
   const rows = (empty ? [] : shift.couriers).map((row) => {
-    const courier = couriers.find((c) => c.id === row.courierId)!;
+    const courier = couriers.find((c) => c.id === row.courierId);
+    if (!courier) return null;
     return { courier, row, calc: closeCourier(rule, courier, row) };
-  });
+  }).filter((r) => r !== null);
   const sum = (f: (r: (typeof rows)[number]) => number) => rows.reduce((t, r) => t + f(r), 0);
   const totals = {
     deliveries: sum((r) => r.calc.deliveries),
@@ -52,7 +53,7 @@ export function ShiftTable({ rule: initialRule, couriers, shift }: { rule: Couri
         <div className="page-head">
           <div>
             <h2 id="turno" style={{ fontSize: "var(--t-lg)", fontWeight: 600 }}>{shift.label}</h2>
-            <p>Aberto às {shift.openedAt}. {closed ? "Turno fechado, resumo enviado para cada motoboy." : pending ? `${pending} acerto${pending > 1 ? "s" : ""} pendente${pending > 1 ? "s" : ""}.` : "Todos acertados."}</p>
+            <p>{shift.openedAt ? `Aberto às ${shift.openedAt}. ` : "Entregas finalizadas nas últimas 18 horas. "}{closed ? "Turno fechado, resumo enviado para cada motoboy." : pending ? `${pending} acerto${pending > 1 ? "s" : ""} pendente${pending > 1 ? "s" : ""}.` : "Todos acertados."}</p>
           </div>
           <div className="page-actions">
             <button type="button" className="btn">Turnos anteriores</button>

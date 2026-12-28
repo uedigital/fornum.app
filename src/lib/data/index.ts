@@ -5,9 +5,11 @@
 import * as mock from "./mock";
 import { connection } from "next/server";
 import { lastChecks } from "./courier-checks";
+import { courierByToken, courierOrders, listCouriers, shiftTotals } from "./couriers";
 import { getFlags } from "./flags";
 import { loadMenu } from "./menu";
 import { listSignups } from "./orders";
+import type { Shift, ShiftCourier } from "../types";
 
 const clone = <T>(v: T): T => structuredClone(v);
 
@@ -33,40 +35,59 @@ export async function getShiftBoard() {
     demo,
     orders: demo ? clone(mock.orders) : [],
     threads: demo ? clone(mock.waThreads) : [],
-    couriers: clone(mock.couriers),
+    couriers: await listCouriers(mock.store.slug),
     customers: demo ? clone(mock.customers) : [],
     nowMin: mock.NOW_MIN,
     finalizedToday: demo ? mock.FINALIZED_TODAY : 0,
   };
 }
+/** Motoboys e acerto do turno: os reais vêm do banco; com os exemplos ligados, os de exemplo vêm junto. */
 export async function getCourierShift() {
+  await connection();
+  const slug = mock.store.slug;
+  const [couriers, totals, { demo }] = await Promise.all([listCouriers(slug), shiftTotals(slug), getFlags(slug)]);
+  const real: ShiftCourier[] = totals
+    .filter((t) => couriers.some((c) => c.id === t.courier_id))
+    .map((t) => ({ courierId: t.courier_id, deliveries: t.deliveries, cashReceivedCents: t.cash_cents, settled: false }));
+  const day = new Date().toLocaleDateString("pt-BR", { weekday: "long", day: "2-digit", month: "2-digit", timeZone: "America/Sao_Paulo" });
   return {
     rule: clone(mock.courierPayRule),
-    couriers: clone(mock.couriers),
-    shift: clone(mock.currentShift),
-    locations: clone(mock.courierLocations),
+    couriers,
+    shift: { id: "hoje", label: `Turno de ${day}`, openedAt: "", couriers: [...real, ...(demo ? clone(mock.currentShift.couriers) : [])] } satisfies Shift,
+    locations: demo ? clone(mock.courierLocations) : [],
     storeLocation: clone(mock.storeLocation),
   };
 }
+
 /** App do motoboy: link pessoal (token), sem senha. A loja pode trocar o link a qualquer momento. */
 export async function getCourierApp(token: string) {
-  const courier = mock.couriers.find((c) => c.token === token);
-  if (!courier) return null;
-  const orders = [...mock.orders, ...mock.marketplaceOrders].filter((o) => o.courierId === courier.id && o.status === "entrega");
-  const phone = (cid: string) => mock.customers.find((c) => c.id === cid)?.phone ?? "";
-  const shift = mock.currentShift.couriers.find((c) => c.courierId === courier.id);
   await connection();
-  const check = (await lastChecks(mock.store.slug)).find((c) => c.courierId === courier.id) ?? null;
+  const courier = await courierByToken(token);
+  if (!courier) return null;
+  const check = (await lastChecks(courier.storeSlug)).find((c) => c.courierId === courier.id) ?? null;
+  const base = { token, check, store: clone(mock.store), rule: clone(mock.courierPayRule) };
+  if (courier.example) {
+    // motoboy de exemplo: pedidos de exemplo, código conferido na tela
+    const orders = [...mock.orders, ...mock.marketplaceOrders].filter((o) => o.courierId === courier.id && o.status === "entrega");
+    const phone = (cid: string) => mock.customers.find((c) => c.id === cid)?.phone ?? "";
+    const shift = mock.currentShift.couriers.find((c) => c.courierId === courier.id);
+    return {
+      ...base,
+      courier: { id: courier.id, name: courier.name, phone: courier.phone, token: courier.token },
+      shiftLabel: mock.currentShift.label,
+      orders: clone(orders).map((o) => ({ order: o, code: mock.marketplaceCodes[o.id] ?? phone(o.customerId).replace(/\D/g, "").slice(-4) })),
+      done: clone(shift?.deliveries ?? []).map((d) => ({ ...d, how: "código" })),
+    };
+  }
+  // motoboy real: o código do cliente é conferido no servidor e não vem para o celular
+  const { open, done } = await courierOrders(courier.storeSlug, courier.id);
+  const day = new Date().toLocaleDateString("pt-BR", { weekday: "long", day: "2-digit", month: "2-digit", timeZone: "America/Sao_Paulo" });
   return {
-    token,
-    check,
-    courier: clone(courier),
-    store: clone(mock.store),
-    rule: clone(mock.courierPayRule),
-    shiftLabel: mock.currentShift.label,
-    // o código esperado vai junto só neste protótipo; no sistema real a conferência é no servidor
-    orders: clone(orders).map((o) => ({ order: o, code: mock.marketplaceCodes[o.id] ?? phone(o.customerId).replace(/\D/g, "").slice(-4) })),
-    done: clone(shift?.deliveries ?? []),
+    ...base,
+    courier: { id: courier.id, name: courier.name, phone: courier.phone, token: courier.token },
+    shiftLabel: `Turno de ${day}`,
+    orders: open.map((o) => ({ order: o, code: null as string | null })),
+    done: done.map((d) => ({ orderCode: d.order.code, payoutCents: d.order.courierPayoutCents, how: d.proof })),
   };
 }
 

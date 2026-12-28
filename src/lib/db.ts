@@ -153,6 +153,25 @@ export async function ready(): Promise<Sql | null> {
       );
       create index if not exists courier_checks_by on courier_checks (store_slug, courier_id, checked_at desc);
       alter table courier_checks enable row level security;
+      create table if not exists couriers (
+        id bigint generated always as identity primary key,
+        store_slug text not null,
+        name text not null,
+        phone text not null,
+        token text not null unique,
+        created_by text,
+        created_at timestamptz not null default now(),
+        removed_at timestamptz,
+        removed_by text
+      );
+      create index if not exists couriers_store on couriers (store_slug) where removed_at is null;
+      alter table couriers enable row level security;
+      alter table orders add column if not exists courier_id text;
+      alter table orders add column if not exists courier_payout_cents integer;
+      alter table orders add column if not exists dispatched_at timestamptz;
+      alter table orders add column if not exists delivered_at timestamptz;
+      alter table orders add column if not exists delivery_proof text;
+      create index if not exists orders_courier on orders (store_slug, courier_id, status);
       alter table orders add column if not exists status_log jsonb not null default '[]';
       alter table orders add column if not exists scheduled_for timestamptz;
       alter table store_members enable row level security;

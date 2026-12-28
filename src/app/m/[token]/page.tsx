@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { getCourierApp } from "@/lib/data";
 import { CourierApp } from "./courier-app";
+import { Refresher } from "./refresher";
 import "../../c/[loja]/cliente.css";
 import "./motoboy.css";
 
@@ -20,5 +21,12 @@ async function Resolved({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
   const data = await getCourierApp(token);
   if (!data) notFound();
-  return <CourierApp {...data} />;
+  // lista de pedidos mudou (despacho novo ou finalizado): a tela recomeça com a lista nova
+  const key = [...data.orders.map((o) => o.order.code), "|", ...data.done.map((d) => d.orderCode)].join(",");
+  return (
+    <>
+      <CourierApp key={key} {...data} />
+      <Refresher />
+    </>
+  );
 }

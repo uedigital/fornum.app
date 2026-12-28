@@ -202,17 +202,24 @@ export async function markPaid(storeSlug: string, code: string, mpOrderId: strin
 export async function setOrderStatus(storeSlug: string, code: string, status: OrderStatus, courierId?: string | null) {
   const sql = await ready();
   if (!sql) return false;
-  // guarda a hora de cada passo para a tela de acompanhamento do cliente
+  // saindo para entrega, grava o motoboy e o repasse pela faixa de km; voltando, solta o motoboy
+  const going = status === "entrega" && courierId ? courierId : null;
   const r = await sql`
     update orders set status = ${status}, updated_at = now(),
-      status_log = status_log || jsonb_build_array(jsonb_build_object('status', ${status}::text, 'at', now()))
-    where store_slug = ${storeSlug} and code = ${code} and status <> ${status}`;
+      status_log = status_log || jsonb_build_array(jsonb_build_object('status', ${status}::text, 'at', now())),
+      courier_id = case when ${status}::text = 'entrega' then ${going} when ${status}::text in ('analise', 'preparo', 'pronto', 'cancelado') then null else courier_id end,
+      dispatched_at = case when ${status}::text = 'entrega' then now() else dispatched_at end
+    where store_slug = ${storeSlug} and code = ${code} and (status <> ${status} or coalesce(courier_id, '') <> coalesce(${going}, courier_id, ''))`;
   if (r.count === 0) {
     const [same] = await sql`select 1 from orders where store_slug = ${storeSlug} and code = ${code}`;
     return !!same;
   }
-  void courierId; // motoboy fica para quando a escala for para o banco
-  return r.count > 0;
+  if (going) {
+    const [o] = await sql<{ distance_km: string | null }[]>`select distance_km from orders where store_slug = ${storeSlug} and code = ${code}`;
+    const q = o?.distance_km != null ? quote(mock.distanceBands, mock.deliverySettings, Number(o.distance_km)) : null;
+    await sql`update orders set courier_payout_cents = ${q && q.ok ? q.payoutCents : 0} where store_slug = ${storeSlug} and code = ${code}`;
+  }
+  return true;
 }
 
 /** Pedidos do cardápio que a loja precisa ver agora: pagos ou para pagar na entrega, ainda abertos. */
@@ -225,7 +232,7 @@ export async function listLiveOrders(storeSlug: string): Promise<LiveOrder[] | n
     id: string; code: string; customer_id: string; customer_name: string; customer_phone: string; type: "delivery" | "retirada";
     address: string | null; distance_km: string | null; delivery_fee_cents: number; items: CheckedOrder["lines"]; total_cents: number;
     payment_method: PaymentMethod; payment_status: "aprovado" | "na_entrega"; change_for_cents: number | null; status: OrderStatus;
-    promised_min: number; created_at: Date; scheduled_for: Date | null;
+    promised_min: number; created_at: Date; scheduled_for: Date | null; courier_id: string | null;
   }[]>`
     select * from orders
     where store_slug = ${storeSlug}
@@ -250,7 +257,7 @@ export async function listLiveOrders(storeSlug: string): Promise<LiveOrder[] | n
       distanceKm: km,
       deliveryFeeCents: r.delivery_fee_cents,
       courierPayoutCents: band && band.ok ? band.payoutCents : 0,
-      courierId: null,
+      courierId: r.courier_id,
       totalCents: r.total_cents,
       payment: {
         method: r.payment_method,
