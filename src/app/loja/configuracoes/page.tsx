@@ -5,6 +5,7 @@ import { getCurrentStore, getDiningSettings } from "@/lib/data";
 import { getFlags } from "@/lib/data/flags";
 import { ModeSwitch } from "./mode-switch";
 import { HoursForm } from "./hours-form";
+import { AddressForm } from "./address-form";
 import { currentSession } from "@/lib/session";
 import { listMembers, recentAccess, type AccessAction } from "@/lib/team";
 import { turnstileOn } from "@/lib/turnstile";
@@ -106,6 +107,12 @@ function Protecao() {
   );
 }
 
+async function StoreData() {
+  await connection();
+  const { address, origin } = await getFlags((await getCurrentStore()).slug);
+  return <AddressForm initial={address} located={origin?.formatted ?? null} />;
+}
+
 async function Hours() {
   await connection();
   const { hours, scheduling } = await getFlags((await getCurrentStore()).slug);
@@ -129,6 +136,13 @@ export default async function ConfiguracoesPage() {
           <p>Só o Administrador vê esta tela: atendimento, equipe, recebimento e segurança.</p>
         </div>
       </div>
+      <section className="panel settings-section" aria-labelledby="dados-t" id="dados">
+        <h2 id="dados-t">Dados da loja</h2>
+        <Suspense fallback={<p className="muted">Carregando…</p>}>
+          <StoreData />
+        </Suspense>
+      </section>
+
       <section className="panel settings-section" aria-labelledby="horario">
         <h2 id="horario">Horário de funcionamento</h2>
         <Suspense fallback={<p className="muted">Carregando…</p>}>

@@ -1,6 +1,6 @@
 import { getStoreBySlug } from "@/lib/data";
 import { getFlags } from "@/lib/data/flags";
-import { distanceTo, GeoError, mapsOn } from "@/lib/geo";
+import { distanceTo, GeoError, storeOrigin } from "@/lib/geo";
 import { loadMenu } from "@/lib/data/menu";
 import { checkWhen } from "@/lib/data/schedule";
 import { checkDraft, saveCustomer, type CheckedOrder } from "@/lib/data/orders";
@@ -39,14 +39,15 @@ export async function readOrder(req: Request): Promise<ReadOrder | Response> {
   if (!body || typeof body.loja !== "string") return fail(400, "Pedido incompleto.");
   const store = await getStoreBySlug(body.loja);
   if (!store) return fail(404, "Loja não encontrada.");
-  const [menu, { delivery, origin }] = await Promise.all([loadMenu(store.slug), getFlags(store.slug)]);
+  const [menu, { delivery, address }] = await Promise.all([loadMenu(store.slug), getFlags(store.slug)]);
   // entrega: a distância é calculada aqui, pelo Google Maps; a que veio do celular é ignorada
   const draft = body.pedido as { type?: string; address?: unknown; distanceKm?: unknown } | null;
   if (draft && draft.type === "delivery") {
     if (typeof draft.address !== "string" || !draft.address.trim()) return fail(400, "Informe o endereço de entrega.");
-    if (!origin || !mapsOn()) return fail(409, "A entrega ainda não está disponível nesta loja. Escolha retirar na loja.");
     try {
-      draft.distanceKm = (await distanceTo(store.slug, origin, draft.address, store.city)).km;
+      const origin = await storeOrigin(store.slug);
+      if (!origin) return fail(409, "A entrega ainda não está disponível nesta loja. Escolha retirar na loja.");
+      draft.distanceKm = (await distanceTo(store.slug, origin, draft.address, address ? `${address.city}, ${address.state}` : store.city)).km;
     } catch (e) {
       return fail(409, e instanceof GeoError ? e.message : "Não conseguimos calcular a distância agora. Tente de novo.");
     }

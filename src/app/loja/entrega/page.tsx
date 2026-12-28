@@ -3,17 +3,31 @@ import type { Metadata } from "next";
 import { getRole } from "@/lib/role-header";
 import { can } from "@/lib/roles";
 import { getCurrentStore, getDelivery } from "@/lib/data";
-import { getFlags } from "@/lib/data/flags";
+import Link from "next/link";
+import { addressLine, getFlags } from "@/lib/data/flags";
 import { mapsOn } from "@/lib/geo";
-import { OriginForm } from "./origin-form";
 import { DeliveryEditor } from "./delivery-editor";
 
 export const metadata: Metadata = { title: "Entrega" };
 
 async function Editor() {
   const [{ bands, settings }, role, store] = await Promise.all([getDelivery(), getRole(), getCurrentStore()]);
-  const { origin } = await getFlags(store.slug);
-  const originForm = <OriginForm current={origin?.formatted ?? null} mapsOn={mapsOn()} canEdit={can.editDelivery(role)} />;
+  const { origin, address } = await getFlags(store.slug);
+  const originForm = (
+    <section className="panel origin" aria-labelledby="origem">
+      <h2 id="origem">Ponto de saída das entregas</h2>
+      {!mapsOn() ? (
+        <p className="notice notice--alert">O cálculo de distância está desligado: falta a chave do Google Maps na Vercel. Enquanto isso, o cardápio não aceita entrega, só retirada.</p>
+      ) : !address ? (
+        <p className="notice notice--alert">Falta o endereço da loja. Cadastre em Configurações, Dados da loja.</p>
+      ) : (
+        <p>
+          A rota até cada cliente sai de <strong>{origin?.formatted ?? addressLine(address)}</strong>.{" "}
+          {role === "admin" && <Link href="/loja/configuracoes#dados">Trocar em Configurações</Link>}
+        </p>
+      )}
+    </section>
+  );
   if (can.editDelivery(role))
     return (
       <>

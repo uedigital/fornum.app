@@ -421,3 +421,10 @@ dialog.modal--wide { width: min(760px, calc(100vw - 32px)); }
 .origin p { margin: 0; }
 .origin-form { display: flex; align-items: flex-end; gap: var(--s-sm); flex-wrap: wrap; }
 .origin-form .field { flex: 1 1 320px; min-width: 0; }
+.address-form { display: flex; flex-direction: column; gap: var(--s-sm); }
+.address-form > .btn { align-self: flex-start; }
+.address-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--s-sm); max-width: 820px; }
+.address-grid .field { min-width: 0; }
+.a-street { grid-column: span 4; } .a-number { grid-column: span 1; } .a-compl { grid-column: span 1; }
+.a-district { grid-column: span 2; } .a-city { grid-column: span 2; } .a-state { grid-column: span 1; } .a-cep { grid-column: span 1; }
+@media (max-width: 700px) { .address-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .address-grid .field { grid-column: span 2; } .a-number, .a-compl, .a-state, .a-cep { grid-column: span 1; } }

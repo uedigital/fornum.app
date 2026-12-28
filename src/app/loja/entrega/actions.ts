@@ -3,7 +3,6 @@
 import { revalidatePath } from "next/cache";
 import { getCurrentStore } from "@/lib/data";
 import { setFlags } from "@/lib/data/flags";
-import { geocode, GeoError } from "@/lib/geo";
 import { getRole } from "@/lib/role-header";
 import type { DeliverySettings, DistanceBand } from "@/lib/types";
 
@@ -33,18 +32,3 @@ export async function salvarEntrega(bands: DistanceBand[], settings: DeliverySet
   return {};
 }
 
-/** Ponto de saída das entregas: o endereço da loja no mapa. Só o Administrador. */
-export async function salvarOrigem(address: string): Promise<{ erro?: string; formatted?: string }> {
-  if ((await getRole()) !== "admin") return { erro: "Só o Administrador muda o endereço da loja." };
-  const a = address.trim().slice(0, 200);
-  if (a.length < 8) return { erro: "Informe rua, número, bairro e cidade." };
-  const store = await getCurrentStore();
-  try {
-    const p = await geocode(a, store.city);
-    await setFlags(store.slug, { origin: p });
-    revalidatePath("/loja/entrega");
-    return { formatted: p.formatted };
-  } catch (e) {
-    return { erro: e instanceof GeoError ? e.message : "Não foi possível encontrar o endereço." };
-  }
-}

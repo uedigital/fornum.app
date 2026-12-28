@@ -17,7 +17,22 @@ export interface StoreFlags {
   delivery: { bands: DistanceBand[]; settings: DeliverySettings };
   /** ponto de saída das entregas (endereço da loja no mapa); sem ele, não há entrega */
   origin: { lat: number; lng: number; formatted: string } | null;
+  /** endereço completo da loja, cadastrado em Configurações */
+  address: StoreAddress | null;
 }
+
+export interface StoreAddress {
+  street: string;
+  number: string;
+  complement: string;
+  district: string;
+  city: string;
+  state: string;
+  cep: string;
+}
+
+export const addressLine = (a: StoreAddress) =>
+  `${a.street}, ${a.number}${a.complement ? `, ${a.complement}` : ""}, ${a.district}, ${a.city}, ${a.state}, ${a.cep}`;
 
 const g = globalThis as typeof globalThis & { __fornumFlags?: Map<string, StoreFlags> };
 const memory = (g.__fornumFlags ??= new Map<string, StoreFlags>());
@@ -25,6 +40,8 @@ const DEFAULT: StoreFlags = { demo: true, hours: null, scheduling: { enabled: fa
   // tabela da Hugo's passada pelo Rodrigo em 27/12, até o Administrador salvar outra
   delivery: { bands: mock.distanceBands, settings: mock.deliverySettings },
   origin: null,
+  // Hugo's (endereço passado pelo Rodrigo em 28/12), até o Administrador salvar outro
+  address: { street: "Rua Alberto Lindner", number: "224", complement: "", district: "Vila Nova", city: "Novo Hamburgo", state: "RS", cep: "93525-040" },
 };
 
 export async function getFlags(storeSlug: string): Promise<StoreFlags> {

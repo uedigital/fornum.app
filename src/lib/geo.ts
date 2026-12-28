@@ -25,7 +25,7 @@ const norm = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").t
 /** Endereço → ponto no mapa. Só aceita resultado com rua (não só bairro ou cidade). */
 export async function geocode(address: string, cityHint: string): Promise<Point> {
   if (!mapsOn()) throw new GeoError("O cálculo de distância ainda não está ligado nesta loja.");
-  const q = new URLSearchParams({ address: `${address}, ${cityHint}`, region: "br", language: "pt-BR", components: "country:BR", key: KEY() });
+  const q = new URLSearchParams({ address: cityHint ? `${address}, ${cityHint}` : address, region: "br", language: "pt-BR", components: "country:BR", key: KEY() });
   const res = await fetch(`${GEO_BASE()}/maps/api/geocode/json?${q}`, { signal: AbortSignal.timeout(6000) });
   const body = (await res.json().catch(() => null)) as {
     status?: string;
@@ -96,4 +96,18 @@ export async function tooManyLookups(ip: string | null): Promise<boolean> {
   const [r] = await sql<{ n: number }[]>`select count(*)::int as n from geo_hits where ip = ${ip} and at > now() - interval '10 minutes'`;
   if (Math.random() < 0.02) await sql`delete from geo_hits where at < now() - interval '1 day'`;
   return r.n > 30;
+}
+
+/**
+ * Ponto de saída da loja. Se o endereço já está cadastrado mas ainda não foi
+ * localizado (a chave do Google entrou depois), localiza agora e guarda.
+ */
+export async function storeOrigin(storeSlug: string): Promise<Point | null> {
+  const { getFlags, setFlags, addressLine } = await import("@/lib/data/flags");
+  const f = await getFlags(storeSlug);
+  if (f.origin) return f.origin;
+  if (!f.address || !mapsOn()) return null;
+  const p = await geocode(addressLine(f.address), "");
+  await setFlags(storeSlug, { origin: p });
+  return p;
 }
