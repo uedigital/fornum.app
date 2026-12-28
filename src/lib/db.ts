@@ -112,6 +112,19 @@ export async function ready(): Promise<Sql | null> {
         updated_at timestamptz not null default now()
       );
       alter table store_settings enable row level security;
+      create table if not exists cash_entries (
+        id bigint generated always as identity primary key,
+        store_slug text not null,
+        kind text not null check (kind in ('entrada', 'saida')),
+        reason text not null,
+        description text not null default '',
+        method text not null check (method in ('dinheiro', 'pix', 'cartao')),
+        amount_cents integer not null check (amount_cents > 0),
+        created_by text,
+        created_at timestamptz not null default now()
+      );
+      create index if not exists cash_entries_day on cash_entries (store_slug, created_at);
+      alter table cash_entries enable row level security;
       alter table orders add column if not exists status_log jsonb not null default '[]';
       alter table store_members enable row level security;
       alter table access_log enable row level security;

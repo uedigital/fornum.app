@@ -10,6 +10,7 @@ const store = [
   { href: "/loja/motoboys", title: "Motoboys", text: "Fechamento do turno, onde cada motoboy está e o link pessoal de cada um." },
   { href: "/loja/cardapio", title: "Cardápio", text: "Categorias, produtos, combos montáveis e as regras da pizza: sabores por pizza e bordas recheadas." },
   { href: "/loja/clientes", title: "Clientes", text: "Quem pede, quanto e quando, com os sumidos e os novos contatos." },
+  { href: "/loja/caixa", title: "Caixa", text: "Entradas e saídas do dia: vendas dos pedidos, troco, sangria e pagamentos. É o que o Gerente vê do dinheiro." },
   { href: "/loja/financeiro", title: "Financeiro", text: "Notas fiscais por categoria e o resultado do mês." },
   { href: "/loja/configuracoes", title: "Configurações", text: "Formas de atendimento, quantidade de mesas e se a loja cobra taxa de serviço." },
 ];

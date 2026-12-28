@@ -94,7 +94,7 @@ export function MenuEditor(props: { categories: Category[]; products: Product[];
             <button type="button" className="btn btn--ghost" aria-pressed={tab === "produtos"} onClick={() => setTab("produtos")}>Produtos</button>
             {canEdit && <button type="button" className="btn btn--ghost" aria-pressed={tab === "regras"} onClick={() => setTab("regras")}>Sabores e bordas</button>}
           </div>
-          <Link className="btn" href={`/c/${props.storeSlug}`}>Ver como o cliente vê</Link>
+          {canEdit && <Link className="btn" href={`/c/${props.storeSlug}`}>Ver como o cliente vê</Link>}
           {tab === "produtos" && canEdit && <button type="button" className="btn btn--primary" onClick={newProduct}><IconPlus />Novo produto</button>}
         </div>
       </div>

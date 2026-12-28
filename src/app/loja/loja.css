@@ -373,3 +373,19 @@ dialog.modal--wide { width: min(760px, calc(100vw - 32px)); }
 .stepper button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .stepper span { min-width: 22px; text-align: center; font-variant-numeric: tabular-nums; font-size: var(--t-sm); font-weight: 600; }
 .round-line .input { font-size: var(--t-xs); padding: 6px 8px; }
+
+/* caixa */
+.cash-day { display: flex; align-items: flex-end; gap: var(--s-sm); flex-wrap: wrap; margin-bottom: var(--s-md); }
+.cash-day p { margin: 0 0 8px; text-transform: none; }
+.cash-totals { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--s-sm); margin: 0 0 var(--s-md); }
+.cash-totals > div { background: var(--surface); border: 1px solid var(--rule); border-radius: var(--r-card); padding: var(--s-sm) var(--s-md); min-width: 0; }
+.cash-totals dt { font-size: var(--t-sm); color: var(--ink-2); }
+.cash-totals dd { margin: 4px 0 0; font-size: var(--t-lg); font-weight: 600; overflow-wrap: anywhere; }
+.cash-totals .is-main { border-color: var(--accent); }
+.cash-grid { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: var(--s-md); align-items: start; }
+.cash-col { display: flex; flex-direction: column; gap: var(--s-md); min-width: 0; }
+.cash-col .panel, .cash-form { display: flex; flex-direction: column; gap: var(--s-sm); }
+.cash-form-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--s-sm); }
+.amount-in { color: var(--ok, #2f6b3a); white-space: nowrap; }
+.amount-out { color: var(--alert, #9a3412); white-space: nowrap; }
+@media (max-width: 900px) { .cash-grid { grid-template-columns: minmax(0, 1fr); } }

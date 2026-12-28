@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import { FornumSymbol, Wordmark } from "./brand";
 import { useDiningSettings } from "@/lib/store-settings";
 import type { DiningSettings } from "@/lib/types";
-import { canOpen, type Role } from "@/lib/roles";
+import { canOpen, homeOf, type Role } from "@/lib/roles";
 
 const sections = [
   { href: "/loja/pedidos", label: "Pedidos" },
@@ -15,6 +15,7 @@ const sections = [
   { href: "/loja/motoboys", label: "Motoboys" },
   { href: "/loja/cardapio", label: "Cardápio" },
   { href: "/loja/clientes", label: "Clientes" },
+  { href: "/loja/caixa", label: "Caixa" },
   { href: "/loja/financeiro", label: "Financeiro" },
   { href: "/loja/configuracoes", label: "Configurações" },
 ] as const;
@@ -25,7 +26,7 @@ export function StoreNav({ storeName, city, dining, account, role }: { storeName
   const [d] = useDiningSettings(dining);
   return (
     <header className="topbar">
-      <Link href="/" className="brand" aria-label="Fornum, início">
+      <Link href={role === "admin" ? "/" : homeOf(role ?? "gerente")} className="brand" aria-label="Fornum, início">
         <FornumSymbol size={30} />
         <Wordmark size={22} />
       </Link>

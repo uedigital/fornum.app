@@ -8,7 +8,8 @@ import { memberFor } from "@/lib/team";
 /**
  * Painel, cozinha, lista de pedidos e equipe só com login e no nível certo:
  * Administrador (com 2ª etapa), Gerente e Cozinha. O cardápio, o pagamento,
- * o envio de pedido e o link do motoboy continuam abertos.
+ * o envio de pedido e o link do motoboy continuam abertos. O índice de telas
+ * (a página inicial) é só do Administrador.
  */
 export async function proxy(req: NextRequest) {
   const { pathname, search } = req.nextUrl;
@@ -68,5 +69,5 @@ export async function proxy(req: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/loja/:path*", "/cozinha", "/cozinha/:path*", "/api/pedidos", "/api/pedidos/:path*", "/api/equipe/:path*", "/api/cardapio"],
+  matcher: ["/", "/loja/:path*", "/cozinha", "/cozinha/:path*", "/api/pedidos", "/api/pedidos/:path*", "/api/equipe/:path*", "/api/cardapio"],
 };

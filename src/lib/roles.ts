@@ -6,7 +6,7 @@ export const ROLE_LABEL: Record<Role, string> = { admin: "Administrador", gerent
 
 export const ROLE_HELP: Record<Role, string> = {
   admin: "Vê e muda tudo, inclusive preços, recebimento e equipe. Entra com verificação em 2 etapas.",
-  gerente: "Toca a operação: pedidos, cozinha, entrega, motoboys, clientes e financeiro. Pode esgotar ou pausar itens, mas não muda preços nem a conta de recebimento.",
+  gerente: "Toca a operação: pedidos, cozinha, entrega, motoboys, clientes e o caixa (entradas e saídas). Pode esgotar ou pausar itens. Não vê o financeiro (CMV e notas), não muda preços, taxas nem a conta de recebimento.",
   cozinha: "Vê só a tela da cozinha (KDS).",
 };
 
@@ -19,9 +19,11 @@ export const homeOf = (r: Role) => (r === "cozinha" ? "/cozinha" : "/loja/pedido
 export function canOpen(role: Role, path: string): boolean {
   if (role === "admin") return true;
   if (role === "cozinha") return path === "/cozinha" || path.startsWith("/cozinha/") || path.startsWith("/api/pedidos");
-  // gerente: tudo, menos Configurações (equipe, recebimento, taxas) e a gestão da equipe
-  // (no cardápio a rota aceita, mas só grava o disponível / em falta)
-  return !path.startsWith("/loja/configuracoes") && !path.startsWith("/api/equipe");
+  // gerente: a operação e o caixa. Fica de fora: o índice de telas (inclusive as do cliente),
+  // o Financeiro (CMV, notas XML), as Configurações e a gestão da equipe.
+  // No cardápio a rota aceita, mas só grava o disponível / em falta.
+  if (path === "/") return false;
+  return !["/loja/configuracoes", "/loja/financeiro", "/api/equipe"].some((p) => path.startsWith(p));
 }
 
 /** O que cada nível pode mudar dentro das telas. */
