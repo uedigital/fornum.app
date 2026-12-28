@@ -21,7 +21,7 @@ export function OpenCash() {
 }
 
 /** Fechamento: a pessoa conta a gaveta e vê na hora se sobrou ou faltou. */
-export function CloseCash({ expectedCents }: { expectedCents: number }) {
+export function CloseCash({ expectedCents, withCouriersCents }: { expectedCents: number; withCouriersCents: number }) {
   const [state, action, pending] = useActionState<CashForm, FormData>(fechar, {});
   const [typed, setTyped] = useState("");
   const counted = typed.trim() ? parseCents(typed) : null;
@@ -30,6 +30,9 @@ export function CloseCash({ expectedCents }: { expectedCents: number }) {
     <form action={action} className="panel cash-form" aria-labelledby="fechar">
       <h2 id="fechar">Fechar o caixa</h2>
       <p className="muted">Conte as notas e moedas da gaveta. Deveria ter <strong>{money(expectedCents)}</strong>.</p>
+      {withCouriersCents > 0 && (
+        <p className="notice notice--alert">Ainda há {money(withCouriersCents)} de entregas em dinheiro com os motoboys. Faça o acerto em Motoboys antes de fechar, para esse dinheiro voltar para a gaveta.</p>
+      )}
       <input type="hidden" name="esperado" value={expectedCents} />
       <label className="field">
         <span>Contado na gaveta</span>

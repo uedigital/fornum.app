@@ -153,7 +153,7 @@ export async function finishDelivery(storeSlug: string, courierId: string, code:
   return null;
 }
 
-/** Resumo do turno por motoboy (últimas 18 horas), para o acerto. */
+/** Entregas finalizadas e ainda sem acerto, por motoboy. */
 export async function shiftTotals(storeSlug: string) {
   const sql = await ready();
   if (!sql) return [];
@@ -162,6 +162,37 @@ export async function shiftTotals(storeSlug: string) {
       json_agg(json_build_object('orderCode', code, 'payoutCents', coalesce(courier_payout_cents, 0)) order by delivered_at) as deliveries,
       coalesce(sum(total_cents) filter (where payment_method = 'dinheiro' and payment_status = 'na_entrega'), 0)::int as cash_cents
     from orders
-    where store_slug = ${storeSlug} and courier_id is not null and status = 'finalizado' and delivered_at > now() - interval '18 hours'
+    where store_slug = ${storeSlug} and courier_id is not null and status = 'finalizado' and settlement_id is null
+      and delivered_at > now() - interval '3 days'
     group by courier_id`;
+}
+
+/** Dinheiro de entregas que ainda está com os motoboys (sem acerto). */
+export async function cashWithCouriers(storeSlug: string): Promise<number> {
+  const sql = await ready();
+  if (!sql) return 0;
+  const [r] = await sql<{ c: number }[]>`
+    select coalesce(sum(total_cents), 0)::int as c from orders
+    where store_slug = ${storeSlug} and courier_id is not null and status = 'finalizado' and settlement_id is null
+      and payment_method = 'dinheiro' and payment_status = 'na_entrega' and delivered_at > now() - interval '3 days'`;
+  return r.c;
+}
+
+export interface Settlement {
+  id: string;
+  courierName: string;
+  orderCodes: string[];
+  dueCents: number;
+  cashCents: number;
+  settledBy: string;
+  settledAt: string;
+}
+
+export async function listSettlements(storeSlug: string): Promise<Settlement[]> {
+  const sql = await ready();
+  if (!sql) return [];
+  const rows = await sql<{ id: string; courier_name: string; order_codes: string[]; due_cents: number; cash_cents: number; settled_by: string; settled_at: Date }[]>`
+    select id::text as id, courier_name, order_codes, due_cents, cash_cents, settled_by, settled_at from courier_settlements
+    where store_slug = ${storeSlug} and settled_at > now() - interval '18 hours' order by settled_at desc`;
+  return rows.map((r) => ({ id: r.id, courierName: r.courier_name, orderCodes: r.order_codes, dueCents: r.due_cents, cashCents: r.cash_cents, settledBy: r.settled_by, settledAt: r.settled_at.toISOString() }));
 }

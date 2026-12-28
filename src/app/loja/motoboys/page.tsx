@@ -31,11 +31,11 @@ export default function MotoboysPage() {
 /** Só o Administrador remove motoboy. A última conferência de cada um vem do banco. */
 async function Loaded() {
   await connection();
-  const [{ rule, couriers, shift, locations, storeLocation }, role, store] = await Promise.all([getCourierShift(), getRole(), getCurrentStore()]);
+  const [{ rule, couriers, shift, locations, storeLocation, settlements }, role, store] = await Promise.all([getCourierShift(), getRole(), getCurrentStore()]);
   const checks = await lastChecks(store.slug);
   return (
     <>
-      <ShiftTable rule={rule} couriers={couriers} shift={shift} />
+      <ShiftTable rule={rule} couriers={couriers} shift={shift} settlements={settlements} canEditRule={role === "admin"} />
       <TeamPanel couriers={couriers} locations={locations} storeLocation={storeLocation} canRemove={role === "admin"} checks={checks} />
     </>
   );

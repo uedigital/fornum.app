@@ -1,20 +1,29 @@
 "use client";
 
-import { useState } from "react";
-import { useSearchParams } from "next/navigation";
+import { useState, useTransition } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { IconCheck, IconInfo } from "@/components/icons";
 import { MoneyField } from "@/components/money-field";
 import { closeCourier } from "@/lib/courier";
 import { money } from "@/lib/money";
-import type { Courier, CourierPayRule, Shift } from "@/lib/types";
+import type { Settlement, StoreCourier } from "@/lib/data/couriers";
+import type { CourierPayRule, Shift } from "@/lib/types";
+import { acertar, salvarRegra } from "./actions";
 
-export function ShiftTable({ rule: initialRule, couriers, shift }: { rule: CourierPayRule; couriers: Courier[]; shift: Shift }) {
+const hhmm = (iso: string) => new Date(iso).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" });
+
+export function ShiftTable({ rule: initialRule, couriers, shift, settlements, canEditRule }: { rule: CourierPayRule; couriers: StoreCourier[]; shift: Shift; settlements: Settlement[]; canEditRule: boolean }) {
   const empty = useSearchParams().get("estado") === "vazio";
+  const router = useRouter();
   const [rule, setRule] = useState(initialRule);
+  // motoboys de exemplo: o acerto é só na tela
   const [settled, setSettled] = useState<Record<string, boolean>>(
     Object.fromEntries(shift.couriers.map((c) => [c.courierId, c.settled])),
   );
-  const [closed, setClosed] = useState(false);
+  const [ask, setAsk] = useState<string | null>(null);
+  const [msg, setMsg] = useState<{ ok?: string; erro?: string }>({});
+  const [pending, start] = useTransition();
+  const ruleDirty = rule.dailyCents !== initialRule.dailyCents || rule.minimumCents !== initialRule.minimumCents;
 
   const rows = (empty ? [] : shift.couriers).map((row) => {
     const courier = couriers.find((c) => c.id === row.courierId);
@@ -32,20 +41,39 @@ export function ShiftTable({ rule: initialRule, couriers, shift }: { rule: Couri
     topUp: sum((r) => r.calc.minimumTopUpCents),
   };
   const toppedUp = rows.filter((r) => r.calc.minimumTopUpCents > 0).map((r) => r.courier.name);
-  const pending = rows.filter((r) => !settled[r.courier.id]).length;
+  const waiting = rows.filter((r) => !settled[r.courier.id]).length;
 
   return (
     <>
       <section className="panel rule-box" aria-label="Regra da loja">
-        <MoneyField label="Diária por turno" cents={rule.dailyCents} onChange={(c) => setRule({ ...rule, dailyCents: c })} />
-        <MoneyField label="Mínimo garantido por turno" cents={rule.minimumCents} onChange={(c) => setRule({ ...rule, minimumCents: c })} />
+        <fieldset className="plain-fieldset" disabled={!canEditRule} style={{ display: "contents" }}>
+          <MoneyField label="Diária por turno" cents={rule.dailyCents} onChange={(c) => setRule({ ...rule, dailyCents: c })} />
+          <MoneyField label="Mínimo garantido por turno" cents={rule.minimumCents} onChange={(c) => setRule({ ...rule, minimumCents: c })} />
+        </fieldset>
         <div className="field">
           <span>Repasse por entrega</span>
           <a href="/loja/entrega" className="btn" style={{ justifyContent: "flex-start" }}>pela faixa de km</a>
         </div>
         <div className="explain">
           <strong>Como fecha o turno.</strong> O motoboy recebe o maior valor entre a diária mais os repasses e o mínimo garantido.
-          A regra vale para todos; um motoboy pode ter diária ou mínimo próprios no cadastro dele.
+          {" "}Só o Administrador muda estes valores.
+          {canEditRule && ruleDirty && (
+            <button
+              type="button"
+              className="btn btn--sm btn--primary"
+              style={{ marginTop: 8 }}
+              disabled={pending}
+              onClick={() =>
+                start(async () => {
+                  const r = await salvarRegra(rule.dailyCents, rule.minimumCents);
+                  setMsg(r.erro ? { erro: r.erro } : { ok: "Regra salva. Vale para os próximos acertos." });
+                  if (!r.erro) router.refresh();
+                })
+              }
+            >
+              Salvar regra
+            </button>
+          )}
         </div>
       </section>
 
@@ -53,21 +81,17 @@ export function ShiftTable({ rule: initialRule, couriers, shift }: { rule: Couri
         <div className="page-head">
           <div>
             <h2 id="turno" style={{ fontSize: "var(--t-lg)", fontWeight: 600 }}>{shift.label}</h2>
-            <p>{shift.openedAt ? `Aberto às ${shift.openedAt}. ` : "Entregas finalizadas nas últimas 18 horas. "}{closed ? "Turno fechado, resumo enviado para cada motoboy." : pending ? `${pending} acerto${pending > 1 ? "s" : ""} pendente${pending > 1 ? "s" : ""}.` : "Todos acertados."}</p>
-          </div>
-          <div className="page-actions">
-            <button type="button" className="btn">Turnos anteriores</button>
-            <button type="button" className="btn btn--primary" disabled={closed || rows.length === 0} onClick={() => setClosed(true)}>
-              {closed ? "Turno fechado" : "Fechar turno"}
-            </button>
+            <p>Entregas finalizadas e ainda sem acerto. {waiting ? `${waiting} acerto${waiting > 1 ? "s" : ""} pendente${waiting > 1 ? "s" : ""}.` : rows.length ? "Todos acertados." : ""} O pagamento sai como saída do caixa aberto.</p>
           </div>
         </div>
+        {msg.erro && <p className="notice notice--alert" role="alert">{msg.erro}</p>}
+        {msg.ok && <p className="notice notice--ok" role="status">{msg.ok}</p>}
 
         {rows.length === 0 ? (
-          <div className="panel empty">Nenhum motoboy entrou neste turno. Quando um pedido sair para entrega, o motoboy aparece aqui.</div>
+          <div className="panel empty">{settlements.length ? "Nenhuma entrega esperando acerto. As próximas aparecem aqui quando o motoboy finalizar." : "Nenhuma entrega finalizada ainda. Quando um motoboy finalizar uma entrega, ele aparece aqui."}</div>
         ) : (
           <div className="table-wrap">
-            <table className="table" style={{ minWidth: 900 }}>
+            <table className="table">
               <thead>
                 <tr>
                   <th>Motoboy</th>
@@ -83,7 +107,7 @@ export function ShiftTable({ rule: initialRule, couriers, shift }: { rule: Couri
               <tbody>
                 {rows.map(({ courier, calc }) => (
                   <tr key={courier.id}>
-                    <td><strong>{courier.name}</strong></td>
+                    <td><strong>{courier.name}</strong>{courier.example && <span className="cell-sub">exemplo</span>}</td>
                     <td className="r">{calc.deliveries}</td>
                     <td className="r">{money(calc.dailyCents)}</td>
                     <td className="r">{money(calc.payoutsCents)}</td>
@@ -98,8 +122,31 @@ export function ShiftTable({ rule: initialRule, couriers, shift }: { rule: Couri
                     <td className="r">
                       {settled[courier.id] ? (
                         <span className="tag tag--ok" style={{ marginLeft: "auto" }}><IconCheck size={12} />Acertado</span>
+                      ) : ask === courier.id ? (
+                        <span className="inline-confirm">
+                          <button
+                            type="button"
+                            className="btn btn--sm btn--strong"
+                            disabled={pending}
+                            onClick={() => {
+                              if (courier.example) {
+                                setSettled({ ...settled, [courier.id]: true });
+                                return setAsk(null);
+                              }
+                              start(async () => {
+                                const r = await acertar(courier.id);
+                                setAsk(null);
+                                setMsg(r);
+                                if (!r.erro) router.refresh();
+                              });
+                            }}
+                          >
+                            {pending ? "Acertando…" : "Confirmar"}
+                          </button>
+                          <button type="button" className="btn btn--sm btn--ghost" onClick={() => setAsk(null)}>Voltar</button>
+                        </span>
                       ) : (
-                        <button type="button" className="btn btn--sm" aria-label={`Acertar com ${courier.name}`} onClick={() => setSettled({ ...settled, [courier.id]: true })}>
+                        <button type="button" className="btn btn--sm" aria-label={`Acertar com ${courier.name}`} onClick={() => setAsk(courier.id)}>
                           Acertar
                         </button>
                       )}
@@ -124,6 +171,27 @@ export function ShiftTable({ rule: initialRule, couriers, shift }: { rule: Couri
         )}
       </section>
 
+      {settlements.length > 0 && (
+        <section className="panel" aria-labelledby="acertos" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+          <h2 id="acertos" style={{ fontSize: "var(--t-lg)", fontWeight: 600 }}>Acertos feitos</h2>
+          <div className="table-wrap">
+            <table className="table">
+              <thead><tr><th>Hora</th><th>Motoboy</th><th className="r">Pago</th><th className="r">Dinheiro entregue</th></tr></thead>
+              <tbody>
+                {settlements.map((x) => (
+                  <tr key={x.id}>
+                    <td className="nowrap">{hhmm(x.settledAt)}</td>
+                    <td>{x.courierName}<span className="cell-sub">{x.orderCodes.join(", ")}. Acertado por {x.settledBy}</span></td>
+                    <td className="r nowrap">{money(x.dueCents)}</td>
+                    <td className="r nowrap">{money(x.cashCents)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
+
       {rows.length > 0 && (
         <section className="notes">
           <div className="notice">
@@ -136,7 +204,7 @@ export function ShiftTable({ rule: initialRule, couriers, shift }: { rule: Couri
           <div className="notice">
             <IconInfo size={18} />
             <span>
-              <strong>Dinheiro das entregas: {money(totals.cash)} com os motoboys.</strong> O acerto já desconta esse valor: quem recebeu mais do que tem a receber devolve a diferença. Pedidos pagos pelo Mercado Pago não entram aqui.
+              <strong>Dinheiro das entregas: {money(totals.cash)} com os motoboys.</strong> No acerto, o motoboy entrega esse dinheiro e a loja paga o que ele tem a receber; a coluna Acerto mostra a diferença. Pedidos pagos pelo Mercado Pago não entram aqui.
             </span>
           </div>
         </section>

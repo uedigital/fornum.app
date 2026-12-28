@@ -3,6 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { getCurrentStore } from "@/lib/data";
 import { addCourier, removeCourier, rotateToken, type StoreCourier } from "@/lib/data/couriers";
+import { setFlags } from "@/lib/data/flags";
+import { settleCourier } from "@/lib/data/settle";
 import { getEmail, getRole } from "@/lib/role-header";
 
 const who = async () => (await getEmail()) ?? "teste local";
@@ -36,4 +38,25 @@ export async function removerMotoboy(id: string): Promise<{ erro?: string }> {
   if (erro) return { erro };
   revalidatePath("/loja/motoboys");
   return {};
+}
+
+/** Diária e mínimo garantido: só o Administrador define valores. */
+export async function salvarRegra(dailyCents: number, minimumCents: number): Promise<{ erro?: string }> {
+  if ((await getRole()) !== "admin") return { erro: "Só o Administrador muda a diária e o mínimo." };
+  const ok = (v: number) => Number.isInteger(v) && v >= 0 && v <= 1_000_000;
+  if (!ok(dailyCents) || !ok(minimumCents)) return { erro: "Valores inválidos." };
+  await setFlags((await getCurrentStore()).slug, { courierRule: { dailyCents, minimumCents } });
+  revalidatePath("/loja/motoboys");
+  return {};
+}
+
+/** Acerta com o motoboy: grava o acerto e lança o pagamento como saída do caixa aberto. */
+export async function acertar(courierId: string): Promise<{ erro?: string; ok?: string }> {
+  if ((await getRole()) === "cozinha") return { erro: "Sem permissão." };
+  const r = await settleCourier((await getCurrentStore()).slug, courierId, await who());
+  if (r.erro || !r.settlement) return { erro: r.erro ?? "Não foi possível acertar." };
+  revalidatePath("/loja/motoboys");
+  revalidatePath("/loja/caixa");
+  const s = r.settlement;
+  return { ok: `Acerto de ${s.courierName} feito. Saída de ${(s.dueCents / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" })} lançada no caixa.` };
 }

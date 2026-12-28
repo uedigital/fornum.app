@@ -50,6 +50,8 @@ export interface SessionView {
   outCents: number;
   /** o que deveria estar na gaveta agora (ou no fechamento) */
   drawerCents: number;
+  /** dinheiro de entregas ainda com os motoboys (sem acerto): não está na gaveta */
+  withCouriersCents: number;
 }
 
 type Row = {
@@ -122,6 +124,19 @@ async function entriesOf(storeSlug: string, sessionId: string): Promise<CashEntr
 }
 
 /** Vendas feitas dentro do turno (do horário de abertura até o fechamento, ou agora). */
+async function withCouriers(storeSlug: string, s: CashSession): Promise<number> {
+  const sql = await ready();
+  if (!sql) return 0;
+  const until = s.closedAt ? new Date(s.closedAt) : new Date();
+  const [r] = await sql<{ c: number }[]>`
+    select coalesce(sum(total_cents), 0)::int as c from orders
+    where store_slug = ${storeSlug} and status = 'finalizado' and courier_id is not null
+      and payment_method = 'dinheiro' and payment_status = 'na_entrega'
+      and (settlement_id is null or settlement_id in (select id from courier_settlements where settled_at > ${until}))
+      and created_at >= ${new Date(s.openedAt)} and created_at <= ${until}`;
+  return r.c;
+}
+
 async function salesOf(storeSlug: string, s: CashSession): Promise<Sales> {
   const sql = await ready();
   if (!sql) return { byMethod: [], pendingCount: 0, pendingCents: 0 };
@@ -145,18 +160,20 @@ async function salesOf(storeSlug: string, s: CashSession): Promise<Sales> {
 }
 
 export async function viewSession(storeSlug: string, session: CashSession): Promise<SessionView> {
-  const [all, sales] = await Promise.all([entriesOf(storeSlug, session.id), salesOf(storeSlug, session)]);
+  const [all, sales, courierCash] = await Promise.all([entriesOf(storeSlug, session.id), salesOf(storeSlug, session), withCouriers(storeSlug, session)]);
   // cancelados aparecem na lista, mas não entram na conta
   const entries = all.filter((e) => !e.canceledAt);
   const salesCents = sales.byMethod.reduce((t, s) => t + s.cents, 0);
   const inCents = entries.filter((e) => e.kind === "entrada").reduce((t, e) => t + e.amountCents, 0);
   const outCents = entries.filter((e) => e.kind === "saida").reduce((t, e) => t + e.amountCents, 0);
-  // gaveta: troco inicial + dinheiro das entregas finalizadas + entradas em dinheiro − saídas em dinheiro
+  // gaveta: troco inicial + dinheiro das vendas + entradas em dinheiro − saídas em dinheiro,
+  // menos o dinheiro de entregas que ainda está com os motoboys (entra no acerto)
   const drawerCents =
+    -courierCash +
     session.openingCents +
     (sales.byMethod.find((x) => x.method === "dinheiro")?.cents ?? 0) +
     entries.filter((e) => e.method === "dinheiro").reduce((t, e) => t + (e.kind === "entrada" ? e.amountCents : -e.amountCents), 0);
-  return { session, entries: all, sales, salesCents, inCents, outCents, drawerCents };
+  return { session, entries: all, sales, salesCents, inCents, outCents, drawerCents, withCouriersCents: courierCash };
 }
 
 export async function addCash(storeSlug: string, e: Omit<CashEntry, "id" | "createdAt" | "canceledBy" | "canceledAt">) {

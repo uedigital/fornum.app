@@ -38,7 +38,10 @@ function Totals({ v }: { v: SessionView }) {
           <div className="is-main"><dt>Contado</dt><dd>{money(s.countedCents ?? 0)}</dd></div>
         </>
       ) : (
-        <div className="is-main"><dt>Dinheiro na gaveta</dt><dd>{money(v.drawerCents)}</dd></div>
+        <>
+          <div className="is-main"><dt>Dinheiro na gaveta</dt><dd>{money(v.drawerCents)}</dd></div>
+          {v.withCouriersCents > 0 && <div><dt>Com motoboys, sem acerto</dt><dd>{money(v.withCouriersCents)}</dd></div>}
+        </>
       )}
     </dl>
   );
@@ -175,7 +178,7 @@ async function Caixa({ searchParams }: { searchParams: Promise<{ turno?: string 
         <Movements v={v} canDelete={role === "admin"} />
         <div className="cash-col">
           <CashEntryForm />
-          <CloseCash expectedCents={v.drawerCents} />
+          <CloseCash expectedCents={v.drawerCents} withCouriersCents={v.withCouriersCents} />
         </div>
       </div>
       <History list={list} />

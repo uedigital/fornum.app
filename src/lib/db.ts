@@ -172,6 +172,22 @@ export async function ready(): Promise<Sql | null> {
       alter table orders add column if not exists delivered_at timestamptz;
       alter table orders add column if not exists delivery_proof text;
       create index if not exists orders_courier on orders (store_slug, courier_id, status);
+      alter table orders add column if not exists settlement_id bigint;
+      create table if not exists courier_settlements (
+        id bigint generated always as identity primary key,
+        store_slug text not null,
+        courier_id text not null,
+        courier_name text not null,
+        order_codes text[] not null,
+        daily_cents integer not null,
+        payouts_cents integer not null,
+        due_cents integer not null,
+        cash_cents integer not null,
+        settled_by text not null,
+        settled_at timestamptz not null default now()
+      );
+      create index if not exists courier_settlements_store on courier_settlements (store_slug, settled_at desc);
+      alter table courier_settlements enable row level security;
       alter table orders add column if not exists status_log jsonb not null default '[]';
       alter table orders add column if not exists scheduled_for timestamptz;
       alter table store_members enable row level security;

@@ -5,7 +5,7 @@
 import * as mock from "./mock";
 import { connection } from "next/server";
 import { lastChecks } from "./courier-checks";
-import { courierByToken, courierOrders, listCouriers, shiftTotals } from "./couriers";
+import { courierByToken, courierOrders, listCouriers, listSettlements, shiftTotals } from "./couriers";
 import { getFlags } from "./flags";
 import { loadMenu } from "./menu";
 import { listSignups } from "./orders";
@@ -45,13 +45,14 @@ export async function getShiftBoard() {
 export async function getCourierShift() {
   await connection();
   const slug = mock.store.slug;
-  const [couriers, totals, { demo }] = await Promise.all([listCouriers(slug), shiftTotals(slug), getFlags(slug)]);
+  const [couriers, totals, { demo, courierRule }, settlements] = await Promise.all([listCouriers(slug), shiftTotals(slug), getFlags(slug), listSettlements(slug)]);
   const real: ShiftCourier[] = totals
     .filter((t) => couriers.some((c) => c.id === t.courier_id))
     .map((t) => ({ courierId: t.courier_id, deliveries: t.deliveries, cashReceivedCents: t.cash_cents, settled: false }));
   const day = new Date().toLocaleDateString("pt-BR", { weekday: "long", day: "2-digit", month: "2-digit", timeZone: "America/Sao_Paulo" });
   return {
-    rule: clone(mock.courierPayRule),
+    rule: courierRule,
+    settlements,
     couriers,
     shift: { id: "hoje", label: `Turno de ${day}`, openedAt: "", couriers: [...real, ...(demo ? clone(mock.currentShift.couriers) : [])] } satisfies Shift,
     locations: demo ? clone(mock.courierLocations) : [],
@@ -65,7 +66,8 @@ export async function getCourierApp(token: string) {
   const courier = await courierByToken(token);
   if (!courier) return null;
   const check = (await lastChecks(courier.storeSlug)).find((c) => c.courierId === courier.id) ?? null;
-  const base = { token, check, store: clone(mock.store), rule: clone(mock.courierPayRule) };
+  const { courierRule } = await getFlags(courier.storeSlug);
+  const base = { token, check, store: clone(mock.store), rule: courier.example ? clone(mock.courierPayRule) : courierRule };
   if (courier.example) {
     // motoboy de exemplo: pedidos de exemplo, código conferido na tela
     const orders = [...mock.orders, ...mock.marketplaceOrders].filter((o) => o.courierId === courier.id && o.status === "entrega");
