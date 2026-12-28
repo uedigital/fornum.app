@@ -66,6 +66,11 @@ export function CourierApp(props: {
               <span className={`mb-chan mb-chan--${o.channel ?? "proprio"}`}>{CHANNEL[o.channel ?? "proprio"]}</span>
             </div>
             <p className="mb-name">{o.customerName}</p>
+            <ul className="mb-items" aria-label={`Entregar no pedido ${o.code}`}>
+              {o.items.map((it, k) => (
+                <li key={k}><b className="num">{it.qty}x</b> {it.name}{it.note && <em> ({it.note})</em>}</li>
+              ))}
+            </ul>
             <p className="mb-addr">{o.address}</p>
             <p className="mb-meta num">{o.distanceKm !== null ? `${km(o.distanceKm)} da loja` : ""}{o.distanceKm !== null ? ", " : ""}repasse {money(o.courierPayoutCents)}</p>
             <p className={`mb-collect${o.payment.channel === "online" ? " mb-collect--paid" : ""}`}>{collectText(o)}</p>
@@ -108,6 +113,15 @@ export function CourierApp(props: {
 
 const hhmm = (iso: string) => new Date(iso).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" });
 
+/** Total de itens para conferir na bag, separando bebidas (saem do balcão, não da cozinha). */
+function volumes(orders: Order[]) {
+  const items = orders.flatMap((o) => o.items);
+  const drinks = items.filter((i) => i.drink).reduce((t, i) => t + i.qty, 0);
+  const food = items.filter((i) => !i.drink).reduce((t, i) => t + i.qty, 0);
+  const parts = [food && `${food} ${food === 1 ? "item da cozinha" : "itens da cozinha"}`, drinks && `${drinks} ${drinks === 1 ? "bebida" : "bebidas"}`].filter(Boolean);
+  return parts.join(" e ") || "nenhum item";
+}
+
 /** Antes de sair: quantos pedidos, quais, como cada um é pago, e o check de que recebeu tudo. */
 function Checklist({ token, orders, checked, check, onChecked }: { token: string; orders: Order[]; checked: boolean; check: CourierCheck | null; onChecked: (c: CourierCheck) => void }) {
   const [marks, setMarks] = useState<string[]>([]);
@@ -134,12 +148,23 @@ function Checklist({ token, orders, checked, check, onChecked }: { token: string
               {checked && <IconCheck size={16} />}
               <span>
                 <strong className="num">{o.code}</strong> {o.customerName}
+                <ul className="mb-items" aria-label={`O que vai no pedido ${o.code}`}>
+                  {o.items.map((it, k) => (
+                    <li key={k}>
+                      <b className="num">{it.qty}x</b> {it.name}
+                      {it.note && <em> ({it.note})</em>}
+                    </li>
+                  ))}
+                </ul>
                 <small>{paymentLabel(o.payment).text}, {money(o.totalCents)}</small>
               </span>
             </label>
           </li>
         ))}
       </ul>
+      <p className="mb-volumes">
+        Confira na bag: <strong>{volumes(orders)}</strong>
+      </p>
       <dl className="mb-check-sum">
         {cash.length > 0 && (<><dt>Cobrar em dinheiro</dt><dd className="num">{money(sum(cash))}{change > 0 ? `, leve ${money(change)} de troco` : ""}</dd></>)}
         {card.length > 0 && (<><dt>Cobrar na maquininha</dt><dd className="num">{money(sum(card))}</dd></>)}
@@ -169,7 +194,7 @@ function Checklist({ token, orders, checked, check, onChecked }: { token: string
               }
             }}
           >
-            {busy ? "Registrando…" : all ? `Recebi ${n === 1 ? "o pedido" : `os ${n} pedidos`}, vou sair` : "Marque cada pedido que você pegou"}
+            {busy ? "Registrando…" : all ? `Recebi ${n === 1 ? "o pedido" : `os ${n} pedidos`} completos, vou sair` : "Marque cada pedido depois de conferir os itens"}
           </button>
         </>
       )}

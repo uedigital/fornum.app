@@ -46,3 +46,7 @@
 .mb-check-sum { display: grid; grid-template-columns: minmax(0, auto) minmax(0, 1fr); gap: 4px 12px; margin: 0; font-size: 14px; }
 .mb-check-sum dt { color: var(--cx-muted, #6b5e57); }
 .mb-check-sum dd { margin: 0; text-align: right; overflow-wrap: anywhere; }
+.mb-items { list-style: none; margin: 4px 0 2px; padding: 8px 10px; border-radius: 8px; background: var(--cx-soft, #f6efe9); display: flex; flex-direction: column; gap: 4px; font-size: 15px; line-height: 1.35; }
+.mb-items b { font-weight: 700; margin-right: 2px; }
+.mb-items em { font-style: normal; color: var(--cx-muted, #6b5e57); }
+.mb-volumes { margin: 0; font-size: 15px; }
