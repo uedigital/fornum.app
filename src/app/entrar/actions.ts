@@ -2,6 +2,7 @@
 
 import { redirect } from "next/navigation";
 import { getCurrentStore } from "@/lib/data";
+import { emailOn } from "@/lib/email";
 import { passwordProblem } from "@/lib/password";
 import { destino, safePath } from "@/lib/auth-paths";
 import { homeOf } from "@/lib/roles";
@@ -99,7 +100,7 @@ export async function esqueci(_prev: FormState, form: FormData): Promise<FormSta
     captchaToken: captcha(form),
   });
   if (error?.message.toLowerCase().includes("captcha")) return { erro: "Confirme que você não é um robô e tente de novo.", email };
-  if (error?.status === 429 || /rate limit/i.test(error?.message ?? "")) return { erro: "Muitos pedidos de troca de senha. Aguarde alguns minutos.", email };
+  if (error?.status === 429 || /rate limit/i.test(error?.message ?? "")) return { erro: emailOn() ? "Muitos pedidos de troca de senha. Aguarde alguns minutos." : "O limite de 2 e-mails por hora foi atingido. Espere 1 hora e peça de novo.", email };
   if (error) {
     // o servidor de e-mail padrão do Supabase só entrega para a equipe do projeto e manda pouquíssimos por hora
     console.error("esqueci", error.status, error.message);
@@ -109,7 +110,9 @@ export async function esqueci(_prev: FormState, form: FormData): Promise<FormSta
   }
   const store = await getCurrentStore();
   await logAccess({ storeSlug: store.slug, email, action: "senha_esqueci", ip, userAgent });
-  return { ok: "Se esse e-mail for da equipe, chega em instantes um link para criar uma nova senha. Confira também o spam.", email };
+  // enquanto o login usa o envio padrão do Supabase, só saem 2 e-mails por hora para o projeto inteiro
+  const limite = emailOn() ? "" : " Atenção: por enquanto o envio é limitado a 2 e-mails por hora. Se não chegar, espere 1 hora antes de pedir de novo.";
+  return { ok: `Se esse e-mail for da equipe, chega em instantes um link para criar uma nova senha. Confira também o spam.${limite}`, email };
 }
 
 export async function novaSenha(_prev: FormState, form: FormData): Promise<FormState> {
