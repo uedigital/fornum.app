@@ -6,6 +6,8 @@ import { DeliveryCodeForm } from "@/components/delivery-code-form";
 import { IconCheck } from "@/components/icons";
 import { collectText, routeUrl } from "@/lib/courier-message";
 import { km, money } from "@/lib/money";
+import { paymentLabel } from "@/lib/order-format";
+import type { CourierCheck } from "@/lib/data/courier-checks";
 import type { Courier, CourierPayRule, Order, Store } from "@/lib/types";
 
 const CHANNEL: Record<NonNullable<Order["channel"]>, string> = { proprio: "Cardápio", ifood: "iFood", "99food": "99Food" };
@@ -17,12 +19,17 @@ export function CourierApp(props: {
   shiftLabel: string;
   orders: { order: Order; code: string }[];
   done: { orderCode: string; payoutCents: number }[];
+  token: string;
+  check: CourierCheck | null;
 }) {
   const { courier, store, rule } = props;
   const [open, setOpen] = useState(props.orders);
   const [done, setDone] = useState(props.done.map((d) => ({ ...d, how: "código" as string })));
   const payouts = done.reduce((t, d) => t + d.payoutCents, 0);
   const due = Math.max(rule.dailyCents + payouts, rule.minimumCents);
+  // conferido quando a última conferência cobre todos os pedidos que estão com ele agora
+  const [check, setCheck] = useState(props.check);
+  const checked = open.length > 0 && !!check && open.every((x) => check.orderCodes.includes(x.order.code));
 
   return (
     <div className="mb">
@@ -45,6 +52,8 @@ export function CourierApp(props: {
         <p className="mb-note">Abaixo do mínimo: a loja completa até {money(rule.minimumCents)}.</p>
       )}
 
+      {open.length > 0 && <Checklist token={props.token} orders={open.map((x) => x.order)} checked={checked} check={check} onChecked={setCheck} />}
+
       <h1 className="mb-title">Em rota <span className="num">{open.length}</span></h1>
       {open.length === 0 && <p className="mb-empty">Nenhuma entrega com você agora. Quando a loja mandar um pedido, ele aparece aqui e no seu WhatsApp.</p>}
 
@@ -60,13 +69,14 @@ export function CourierApp(props: {
             <p className="mb-addr">{o.address}</p>
             <p className="mb-meta num">{o.distanceKm !== null ? `${km(o.distanceKm)} da loja` : ""}{o.distanceKm !== null ? ", " : ""}repasse {money(o.courierPayoutCents)}</p>
             <p className={`mb-collect${o.payment.channel === "online" ? " mb-collect--paid" : ""}`}>{collectText(o)}</p>
-            {o.address && (
+            {!checked && <p className="mb-hint">Confira os pedidos lá em cima antes de sair. A rota e a finalização liberam depois.</p>}
+            {checked && o.address && (
               <a className="cx-cta" href={routeUrl(store, o.address)} target="_blank" rel="noreferrer">Abrir rota no Google Maps</a>
             )}
             {market && (
               <p className="mb-hint">Retirada no {CHANNEL[o.channel!]} já confirmada pela loja. Você só precisa do código que aparece no app do cliente.</p>
             )}
-            <DeliveryCodeForm
+            {checked && <DeliveryCodeForm
               expected={code}
               allowWithout={!market}
               help={market ? `O código que aparece no app do ${CHANNEL[o.channel!]} do cliente.` : undefined}
@@ -74,7 +84,7 @@ export function CourierApp(props: {
                 setOpen(open.filter((x) => x.order.id !== o.id));
                 setDone([{ orderCode: o.code, payoutCents: o.courierPayoutCents, how: how.code ? "código" : `sem código: ${how.reason}` }, ...done]);
               }}
-            />
+            />}
             {market && <small className="mb-hint">Pedido de marketplace só finaliza com o código, como no app do {CHANNEL[o.channel!]}. Problema na entrega: ligue para a loja.</small>}
           </article>
         );
@@ -93,6 +103,77 @@ export function CourierApp(props: {
       </ul>
       <p className="mb-foot">Link pessoal de {courier.name}. Não repasse: com ele dá para finalizar entregas. A loja pode trocar o link quando quiser.</p>
     </div>
+  );
+}
+
+const hhmm = (iso: string) => new Date(iso).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" });
+
+/** Antes de sair: quantos pedidos, quais, como cada um é pago, e o check de que recebeu tudo. */
+function Checklist({ token, orders, checked, check, onChecked }: { token: string; orders: Order[]; checked: boolean; check: CourierCheck | null; onChecked: (c: CourierCheck) => void }) {
+  const [marks, setMarks] = useState<string[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const cash = orders.filter((o) => o.payment.channel !== "online" && o.payment.method === "dinheiro");
+  const card = orders.filter((o) => o.payment.channel !== "online" && o.payment.method === "maquininha");
+  const paid = orders.filter((o) => o.payment.channel === "online");
+  const sum = (l: Order[]) => l.reduce((t, o) => t + o.totalCents, 0);
+  const change = cash.reduce((t, o) => t + (o.payment.changeForCents ? o.payment.changeForCents - o.totalCents : 0), 0);
+  const all = orders.every((o) => marks.includes(o.code));
+  const n = orders.length;
+
+  return (
+    <section className={`mb-check${checked ? " is-done" : ""}`} aria-labelledby="conf">
+      <h1 id="conf" className="mb-title">{n === 1 ? "1 pedido com você" : `${n} pedidos com você`}</h1>
+      <ul className="mb-check-list">
+        {orders.map((o) => (
+          <li key={o.id}>
+            <label>
+              {!checked && (
+                <input type="checkbox" checked={marks.includes(o.code)} onChange={(e) => setMarks(e.target.checked ? [...marks, o.code] : marks.filter((c) => c !== o.code))} />
+              )}
+              {checked && <IconCheck size={16} />}
+              <span>
+                <strong className="num">{o.code}</strong> {o.customerName}
+                <small>{paymentLabel(o.payment).text}, {money(o.totalCents)}</small>
+              </span>
+            </label>
+          </li>
+        ))}
+      </ul>
+      <dl className="mb-check-sum">
+        {cash.length > 0 && (<><dt>Cobrar em dinheiro</dt><dd className="num">{money(sum(cash))}{change > 0 ? `, leve ${money(change)} de troco` : ""}</dd></>)}
+        {card.length > 0 && (<><dt>Cobrar na maquininha</dt><dd className="num">{money(sum(card))}</dd></>)}
+        {paid.length > 0 && (<><dt>Já pagos online</dt><dd className="num">{paid.length === 1 ? "1 pedido" : `${paid.length} pedidos`}, não cobrar</dd></>)}
+      </dl>
+      {checked ? (
+        <p className="mb-note">Conferido às {hhmm(check!.checkedAt)}. A loja já vê que você saiu com {n === 1 ? "o pedido" : `os ${n} pedidos`}.</p>
+      ) : (
+        <>
+          {error && <p className="cx-alert" role="alert">{error}</p>}
+          <button
+            type="button"
+            className="cx-cta"
+            disabled={!all || busy}
+            onClick={async () => {
+              setBusy(true);
+              setError(null);
+              try {
+                const res = await fetch("/api/motoboy/conferencia", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token, pedidos: orders.map((o) => o.code) }) });
+                const body = await res.json().catch(() => ({}));
+                if (!res.ok) throw new Error(body.erro ?? "Não foi possível registrar. Tente de novo.");
+                onChecked(body.check);
+              } catch (e) {
+                setError(e instanceof Error ? e.message : "Não foi possível registrar. Tente de novo.");
+              } finally {
+                setBusy(false);
+              }
+            }}
+          >
+            {busy ? "Registrando…" : all ? `Recebi ${n === 1 ? "o pedido" : `os ${n} pedidos`}, vou sair` : "Marque cada pedido que você pegou"}
+          </button>
+        </>
+      )}
+    </section>
   );
 }
 

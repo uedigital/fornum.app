@@ -4,6 +4,7 @@
 // As telas não importam mock.ts diretamente: sempre passam por aqui.
 import * as mock from "./mock";
 import { connection } from "next/server";
+import { lastChecks } from "./courier-checks";
 import { getFlags } from "./flags";
 import { loadMenu } from "./menu";
 import { listSignups } from "./orders";
@@ -54,7 +55,11 @@ export async function getCourierApp(token: string) {
   const orders = [...mock.orders, ...mock.marketplaceOrders].filter((o) => o.courierId === courier.id && o.status === "entrega");
   const phone = (cid: string) => mock.customers.find((c) => c.id === cid)?.phone ?? "";
   const shift = mock.currentShift.couriers.find((c) => c.courierId === courier.id);
+  await connection();
+  const check = (await lastChecks(mock.store.slug)).find((c) => c.courierId === courier.id) ?? null;
   return {
+    token,
+    check,
     courier: clone(courier),
     store: clone(mock.store),
     rule: clone(mock.courierPayRule),

@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { IconCopy, IconPlus } from "@/components/icons";
 import { km } from "@/lib/money";
+import type { CourierCheck } from "@/lib/data/courier-checks";
 import type { Courier, CourierLocation } from "@/lib/types";
 
 const BASE = "https://fornum.vercel.app/m/";
@@ -20,8 +21,11 @@ const STATUS: Record<CourierLocation["status"], { label: string; cls: string }> 
   sem_sinal: { label: "Sem sinal", cls: "tag--alert" },
 };
 
-export function TeamPanel({ couriers: initial, locations, storeLocation }: { couriers: Courier[]; locations: CourierLocation[]; storeLocation: { lat: number; lng: number } }) {
+export function TeamPanel({ couriers: initial, locations, storeLocation, canRemove, checks }: { couriers: Courier[]; locations: CourierLocation[]; storeLocation: { lat: number; lng: number }; canRemove: boolean; checks: CourierCheck[] }) {
   const [couriers, setCouriers] = useState(initial);
+  const [confirm, setConfirm] = useState<string | null>(null);
+  const checkOf = (id: string) => checks.find((c) => c.courierId === id);
+  const hhmm = (iso: string) => new Date(iso).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" });
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [notice, setNotice] = useState<string | null>(null);
@@ -100,7 +104,14 @@ export function TeamPanel({ couriers: initial, locations, storeLocation }: { cou
             <tbody>
               {couriers.map((c) => (
                 <tr key={c.id}>
-                  <td><strong>{c.name}</strong></td>
+                  <td>
+                    <strong>{c.name}</strong>
+                    {checkOf(c.id) && (
+                      <span className="cell-sub">
+                        Conferiu {checkOf(c.id)!.orderCodes.length === 1 ? "1 pedido" : `${checkOf(c.id)!.orderCodes.length} pedidos`} às {hhmm(checkOf(c.id)!.checkedAt)}: {checkOf(c.id)!.orderCodes.join(", ")}
+                      </span>
+                    )}
+                  </td>
                   <td className="num">{c.phone}</td>
                   <td className="num link-cell">fornum.vercel.app/m/{c.token}</td>
                   <td>
@@ -117,6 +128,25 @@ export function TeamPanel({ couriers: initial, locations, storeLocation }: { cou
                       >
                         Trocar link
                       </button>
+                      {canRemove &&
+                        (confirm === c.id ? (
+                          <>
+                            <button
+                              type="button"
+                              className="btn btn--sm btn--danger"
+                              onClick={() => {
+                                setCouriers(couriers.filter((x) => x.id !== c.id));
+                                setConfirm(null);
+                                setNotice(`${c.name} saiu da equipe. O link dele parou de funcionar.`);
+                              }}
+                            >
+                              Remover {c.name}
+                            </button>
+                            <button type="button" className="btn btn--sm btn--ghost" onClick={() => setConfirm(null)}>Voltar</button>
+                          </>
+                        ) : (
+                          <button type="button" className="btn btn--sm btn--ghost" onClick={() => setConfirm(c.id)}>Remover</button>
+                        ))}
                     </div>
                   </td>
                 </tr>

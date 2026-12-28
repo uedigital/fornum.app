@@ -29,7 +29,6 @@ const states = [
   { href: "/loja/pedidos?whatsapp=api&estado=erro", label: "WhatsApp da loja desconectado" },
   { href: "/loja/motoboys?estado=vazio", label: "Turno sem motoboys" },
   { href: "/loja/clientes?estado=vazio", label: "Loja sem clientes" },
-  { href: "/c/hugos-pizza?estado=fechada", label: "Cardápio com a loja fechada" },
   { href: "/c/hugos-pizza/pagamento?estado=erro", label: "Mercado Pago fora do ar" },
   { href: "/c/hugos-pizza/pagamento?estado=recusado", label: "Cartão recusado" },
   { href: "/c/hugos-pizza/pix?estado=vencido", label: "Pix vencido" },

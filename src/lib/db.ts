@@ -143,6 +143,16 @@ export async function ready(): Promise<Sql | null> {
       alter table cash_entries add column if not exists session_id bigint;
       alter table cash_entries add column if not exists canceled_at timestamptz;
       alter table cash_entries add column if not exists canceled_by text;
+      create table if not exists courier_checks (
+        id bigint generated always as identity primary key,
+        store_slug text not null,
+        courier_id text not null,
+        order_codes text[] not null,
+        checked_at timestamptz not null default now(),
+        ip text
+      );
+      create index if not exists courier_checks_by on courier_checks (store_slug, courier_id, checked_at desc);
+      alter table courier_checks enable row level security;
       alter table orders add column if not exists status_log jsonb not null default '[]';
       alter table orders add column if not exists scheduled_for timestamptz;
       alter table store_members enable row level security;
