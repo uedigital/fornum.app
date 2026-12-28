@@ -1,3 +1,5 @@
+import type { MenuPick } from "@/lib/menu-price";
+
 // Lado do navegador: o que as telas do cliente precisam para pagar pelo Mercado Pago.
 
 /** Chave pública do Mercado Pago. Sem ela, as telas ficam no modo demonstração. */
@@ -19,12 +21,12 @@ export interface OrderDraft {
   address: string | null;
   distanceKm: number | null;
   etaMin: number;
-  lines: { name: string; detail?: string; qty: number; unitCents: number }[];
+  lines: { name: string; detail?: string; qty: number; unitCents: number; pick: MenuPick }[];
   changeForCents?: number | null;
 }
 
 export function draftFromCart(
-  cart: { lines: { name: string; detail?: string; qty: number; unitCents: number }[]; mode: "delivery" | "retirada"; address: { text: string; km: number } | null },
+  cart: { lines: { name: string; detail?: string; qty: number; unitCents: number; pick: MenuPick }[]; mode: "delivery" | "retirada"; address: { text: string; km: number } | null },
   code: string,
   etaMin: number,
   changeForCents?: number | null,
@@ -35,7 +37,7 @@ export function draftFromCart(
     address: cart.mode === "delivery" ? cart.address?.text ?? null : null,
     distanceKm: cart.mode === "delivery" ? cart.address?.km ?? null : null,
     etaMin,
-    lines: cart.lines.map((l) => ({ name: l.name, detail: l.detail, qty: l.qty, unitCents: l.unitCents })),
+    lines: cart.lines.map((l) => ({ name: l.name, detail: l.detail, qty: l.qty, unitCents: l.unitCents, pick: l.pick })),
     changeForCents: changeForCents ?? null,
   };
 }

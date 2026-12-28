@@ -1,0 +1,77 @@
+// Cardápio de cada loja, guardado no banco como um documento só. Só no servidor.
+// Sem banco (local sem POSTGRES_URL), fica na memória; sem nada salvo ainda, vale o cardápio inicial.
+
+import { ready } from "@/lib/db";
+import type { MenuDoc } from "@/lib/menu-price";
+import * as mock from "./mock";
+
+const g = globalThis as typeof globalThis & { __fornumMenus?: Map<string, MenuDoc> };
+const memory = (g.__fornumMenus ??= new Map<string, MenuDoc>());
+
+const initial = (): MenuDoc =>
+  structuredClone({ categories: mock.categories, products: mock.products, complements: mock.complements, pizzaRules: mock.pizzaRules });
+
+export async function loadMenu(storeSlug: string): Promise<MenuDoc> {
+  const sql = await ready();
+  if (!sql) return structuredClone(memory.get(storeSlug) ?? initial());
+  const [row] = await sql<{ data: MenuDoc }[]>`select data from menus where store_slug = ${storeSlug}`;
+  return row ? row.data : initial();
+}
+
+export async function saveMenu(storeSlug: string, doc: MenuDoc, email: string | null) {
+  const sql = await ready();
+  if (!sql) {
+    memory.set(storeSlug, structuredClone(doc));
+    return;
+  }
+  await sql`
+    insert into menus (store_slug, data, updated_by) values (${storeSlug}, ${sql.json(doc as never)}, ${email})
+    on conflict (store_slug) do update set data = excluded.data, updated_by = excluded.updated_by, updated_at = now()`;
+}
+
+// ---------- conferência do que a tela manda ----------
+
+const str = (v: unknown, max: number) => typeof v === "string" && v.length <= max;
+const cents = (v: unknown) => Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 10_000_000;
+const id = (v: unknown) => typeof v === "string" && /^[a-z0-9_-]{1,60}$/i.test(v);
+
+/** Confere a estrutura inteira. Devolve a mensagem do primeiro problema ou null. */
+export function invalidMenu(raw: unknown): string | null {
+  const d = raw as Partial<MenuDoc> | null;
+  if (!d || !Array.isArray(d.categories) || !Array.isArray(d.products) || !Array.isArray(d.complements) || !d.pizzaRules) return "Cardápio incompleto.";
+  if (d.products.length > 500 || d.categories.length > 50) return "Cardápio grande demais.";
+  for (const c of d.categories) if (!id(c?.id) || !str(c.name, 60) || !str(c.short, 30) || !Number.isInteger(c.position)) return "Categoria inválida.";
+  const cats = new Set(d.categories.map((c) => c.id));
+  const groups = new Set(d.complements.map((x) => x?.id));
+  const seen = new Set<string>();
+  for (const p of d.products) {
+    if (!p || !id(p.id) || seen.has(p.id)) return "Produto com identificação repetida ou inválida.";
+    seen.add(p.id);
+    if (!str(p.name, 80) || !p.name.trim()) return "Todo produto precisa de nome.";
+    if (!str(p.description, 400)) return `Descrição grande demais em ${p.name}.`;
+    if (!cats.has(p.categoryId)) return `${p.name} está numa categoria que não existe.`;
+    if (!cents(p.priceCents) || (p.promoPriceCents !== null && !cents(p.promoPriceCents))) return `Preço inválido em ${p.name}.`;
+    if (typeof p.available !== "boolean" || typeof p.isPizza !== "boolean") return `Dados inválidos em ${p.name}.`;
+    if (!Array.isArray(p.complementGroupIds) || p.complementGroupIds.some((x) => !groups.has(x))) return `Adicionais inválidos em ${p.name}.`;
+    if (p.combo) {
+      const c = p.combo;
+      if (!Number.isInteger(c.pizzas) || c.pizzas < 0 || c.pizzas > 6 || !Number.isInteger(c.drinks) || c.drinks < 0 || c.drinks > 6) return `Regras do combo ${p.name} inválidas.`;
+      if (!Array.isArray(c.flavorOptions) || c.flavorOptions.some((o) => !id(o?.id) || !str(o.name, 80) || !cents(o.extraCents))) return `Sabores do combo ${p.name} inválidos.`;
+      if (!Array.isArray(c.drinkOptions) || c.drinkOptions.some((x) => !str(x, 80))) return `Refris do combo ${p.name} inválidos.`;
+    }
+  }
+  for (const gr of d.complements) {
+    if (!id(gr?.id) || !str(gr.name, 60) || !Number.isInteger(gr.max) || !Array.isArray(gr.options)) return "Grupo de adicionais inválido.";
+    if (gr.options.some((o) => !id(o?.id) || !str(o.name, 100) || !cents(o.priceCents))) return `Opção inválida em ${gr.name}.`;
+  }
+  const r = d.pizzaRules;
+  if (![1, 2, 3, 4].includes(r.maxFlavors) || !["mais_cara", "media"].includes(r.pricing) || !Array.isArray(r.crusts)) return "Regras da pizza inválidas.";
+  if (r.crusts.some((c) => !id(c?.id) || !str(c.name, 60) || !c.name.trim() || !cents(c.priceCents) || typeof c.active !== "boolean")) return "Borda inválida.";
+  return null;
+}
+
+/** Gerente só esgota ou volta itens: do que ele mandou, vale apenas o "disponível". */
+export function onlyAvailability(current: MenuDoc, sent: MenuDoc): MenuDoc {
+  const on = new Map(sent.products.map((p) => [p.id, p.available]));
+  return { ...current, products: current.products.map((p) => (on.has(p.id) ? { ...p, available: !!on.get(p.id) } : p)) };
+}

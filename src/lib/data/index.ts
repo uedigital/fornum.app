@@ -3,6 +3,9 @@
 // políticas de RLS garantem que cada loja só vê o que é dela).
 // As telas não importam mock.ts diretamente: sempre passam por aqui.
 import * as mock from "./mock";
+import { connection } from "next/server";
+import { getFlags } from "./flags";
+import { loadMenu } from "./menu";
 import { listSignups } from "./orders";
 
 const clone = <T>(v: T): T => structuredClone(v);
@@ -16,22 +19,23 @@ export async function getCurrentStore() {
 export async function getDelivery() {
   return { bands: clone(mock.distanceBands), settings: clone(mock.deliverySettings) };
 }
-export async function getMenu() {
-  return {
-    categories: clone(mock.categories),
-    products: clone(mock.products),
-    complements: clone(mock.complements),
-    pizzaRules: clone(mock.pizzaRules),
-  };
+/** Cardápio salvo da loja (banco). Lido a cada pedido de página, para o cliente ver na hora o que a loja mudou. */
+export async function getMenu(storeSlug: string = mock.store.slug) {
+  await connection();
+  return loadMenu(storeSlug);
 }
+/** Turno do gestor de pedidos. Com o exemplo desligado, só entra o que é real (os pedidos do banco chegam pela consulta do kanban). */
 export async function getShiftBoard() {
+  await connection();
+  const { demo } = await getFlags(mock.store.slug);
   return {
-    orders: clone(mock.orders),
-    threads: clone(mock.waThreads),
+    demo,
+    orders: demo ? clone(mock.orders) : [],
+    threads: demo ? clone(mock.waThreads) : [],
     couriers: clone(mock.couriers),
-    customers: clone(mock.customers),
+    customers: demo ? clone(mock.customers) : [],
     nowMin: mock.NOW_MIN,
-    finalizedToday: mock.FINALIZED_TODAY,
+    finalizedToday: demo ? mock.FINALIZED_TODAY : 0,
   };
 }
 export async function getCourierShift() {
@@ -61,13 +65,19 @@ export async function getCourierApp(token: string) {
   };
 }
 
+/** Só as regras de atendimento no local (barra lateral, configurações, cozinha). */
+export async function getDiningSettings() {
+  return clone(mock.diningSettings);
+}
 export async function getDining() {
-  return { settings: clone(mock.diningSettings), sessions: clone(mock.tableSessions), products: clone(mock.products), categories: clone(mock.categories) };
+  const [menu, { demo }] = await Promise.all([getMenu(), getFlags(mock.store.slug)]);
+  return { settings: clone(mock.diningSettings), sessions: demo ? clone(mock.tableSessions) : [], products: menu.products, categories: menu.categories };
 }
 
 export async function getCustomers(storeSlug: string) {
   // cadastros do cardápio (banco) primeiro; os de exemplo depois, sem repetir telefone
-  const signups = await listSignups(storeSlug);
+  const [signups, { demo }] = await Promise.all([listSignups(storeSlug), getFlags(storeSlug)]);
+  if (!demo) return signups;
   const known = new Set(signups.map((c) => c.phone.replace(/\D/g, "")));
   return [...signups, ...clone(mock.customers).filter((c) => !known.has(c.phone.replace(/\D/g, "")))];
 }

@@ -3,6 +3,7 @@
 
 import { ready } from "@/lib/db";
 import { quote } from "@/lib/delivery";
+import { priceLine, type MenuDoc, type MenuPick } from "@/lib/menu-price";
 import type { Customer, CustomerSignup, Order, OrderStatus, PaymentMethod } from "@/lib/types";
 import * as mock from "./mock";
 
@@ -13,7 +14,7 @@ export interface OrderDraft {
   address: string | null;
   distanceKm: number | null;
   etaMin: number;
-  lines: { name: string; detail?: string; qty: number; unitCents: number }[];
+  lines: { name: string; detail?: string; qty: number; unitCents: number; pick?: MenuPick }[];
   changeForCents?: number | null;
 }
 
@@ -24,13 +25,21 @@ export interface CheckedOrder extends OrderDraft {
 }
 
 /** Confere o rascunho: itens válidos, entrega dentro do raio, taxa pela tabela da loja. */
-export function checkDraft(raw: unknown): CheckedOrder | string {
+export function checkDraft(raw: unknown, menu: Omit<MenuDoc, "categories">): CheckedOrder | string {
   const d = raw as Partial<OrderDraft> | null;
   if (!d || typeof d.code !== "string" || !/^[A-Za-z0-9-]{1,20}$/.test(d.code)) return "Código de pedido inválido.";
   if (d.type !== "delivery" && d.type !== "retirada") return "Escolha entrega ou retirada.";
   if (!Array.isArray(d.lines) || d.lines.length === 0) return "A sacola está vazia.";
-  const lines = d.lines.filter((l) => l && typeof l.name === "string" && Number.isInteger(l.qty) && l.qty > 0 && l.qty <= 50 && Number.isInteger(l.unitCents) && l.unitCents >= 0);
-  if (lines.length !== d.lines.length) return "Há itens inválidos na sacola.";
+  if (d.lines.length > 40) return "Sacola grande demais.";
+  // o preço de cada item sai do cardápio salvo, não da tela
+  const lines: CheckedOrder["lines"] = [];
+  for (const l of d.lines) {
+    if (!l || !Number.isInteger(l.qty) || l.qty < 1 || l.qty > 50 || !l.pick || typeof l.pick !== "object") return "Há itens inválidos na sacola. Monte de novo.";
+    const p = priceLine(menu, l.pick);
+    if (typeof p === "string") return p;
+    if (p.unitCents !== l.unitCents) return `O preço de ${p.name} mudou para ${(p.unitCents / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}. Tire o item da sacola e adicione de novo.`;
+    lines.push({ name: p.name, detail: p.detail, qty: l.qty, unitCents: p.unitCents });
+  }
   const subtotalCents = lines.reduce((t, l) => t + l.qty * l.unitCents, 0);
   if (subtotalCents < mock.deliverySettings.minOrderCents) return "O pedido não chega ao mínimo da loja.";
   let feeCents = 0;
@@ -46,7 +55,7 @@ export function checkDraft(raw: unknown): CheckedOrder | string {
     address: d.type === "delivery" ? d.address!.trim().slice(0, 200) : null,
     distanceKm: d.type === "delivery" ? d.distanceKm! : null,
     etaMin: Number.isInteger(d.etaMin) ? d.etaMin! : 40,
-    lines: lines.map((l) => ({ name: l.name.slice(0, 120), detail: typeof l.detail === "string" ? l.detail.slice(0, 200) : undefined, qty: l.qty, unitCents: l.unitCents })),
+    lines,
     changeForCents: typeof d.changeForCents === "number" ? d.changeForCents : null,
     subtotalCents,
     feeCents,
@@ -180,14 +189,23 @@ export async function markPaid(storeSlug: string, code: string, mpOrderId: strin
   const sql = await ready();
   if (!sql) return;
   await sql`
-    update orders set payment_status = 'aprovado', updated_at = now()
+    update orders set payment_status = 'aprovado', updated_at = now(),
+      status_log = status_log || jsonb_build_array(jsonb_build_object('status', 'pago', 'at', now()))
     where store_slug = ${storeSlug} and code = ${code} and mp_order_id = ${mpOrderId} and payment_status = 'aguardando'`;
 }
 
 export async function setOrderStatus(storeSlug: string, code: string, status: OrderStatus, courierId?: string | null) {
   const sql = await ready();
   if (!sql) return false;
-  const r = await sql`update orders set status = ${status}, updated_at = now() where store_slug = ${storeSlug} and code = ${code}`;
+  // guarda a hora de cada passo para a tela de acompanhamento do cliente
+  const r = await sql`
+    update orders set status = ${status}, updated_at = now(),
+      status_log = status_log || jsonb_build_array(jsonb_build_object('status', ${status}::text, 'at', now()))
+    where store_slug = ${storeSlug} and code = ${code} and status <> ${status}`;
+  if (r.count === 0) {
+    const [same] = await sql`select 1 from orders where store_slug = ${storeSlug} and code = ${code}`;
+    return !!same;
+  }
   void courierId; // motoboy fica para quando a escala for para o banco
   return r.count > 0;
 }
@@ -240,4 +258,25 @@ export async function listLiveOrders(storeSlug: string): Promise<LiveOrder[] | n
       createdAtIso: r.created_at.toISOString(),
     } satisfies LiveOrder;
   });
+}
+
+// ---------- acompanhamento do cliente ----------
+
+/** O que a tela do cliente pode ver do pedido: só andamento e horários, sem nome, telefone ou endereço. */
+export interface Tracking {
+  status: OrderStatus;
+  type: "delivery" | "retirada";
+  payment: "aguardando" | "aprovado" | "na_entrega" | "recusado";
+  createdAt: string;
+  steps: { status: string; at: string }[];
+}
+
+export async function getTracking(storeSlug: string, code: string): Promise<Tracking | null> {
+  const sql = await ready();
+  if (!sql) return null;
+  const [r] = await sql<{ status: OrderStatus; type: Tracking["type"]; payment_status: Tracking["payment"]; created_at: Date; status_log: Tracking["steps"] }[]>`
+    select status, type, payment_status, created_at, status_log from orders
+    where store_slug = ${storeSlug} and code = ${code} and created_at > now() - interval '2 days'`;
+  if (!r) return null;
+  return { status: r.status, type: r.type, payment: r.payment_status, createdAt: r.created_at.toISOString(), steps: r.status_log };
 }

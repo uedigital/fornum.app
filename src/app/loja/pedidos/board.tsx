@@ -10,7 +10,7 @@ import { courierMessage, deliveryCode, routeUrl, waLink } from "@/lib/courier-me
 import { DeliveryCodeForm } from "@/components/delivery-code-form";
 import { openChannel, type LojaMsg } from "@/lib/channel";
 import { useDiningSettings } from "@/lib/store-settings";
-import { clock, lateBy, paymentLabel } from "@/lib/order-format";
+import { clock, lateBy, paymentLabel, realNow } from "@/lib/order-format";
 import type {
   Courier,
   Customer,
@@ -45,6 +45,7 @@ interface State {
 
 type Action =
   | { t: "tick" }
+  | { t: "setNow"; now: number }
   | { t: "toggleAuto" }
   | { t: "analise"; open: boolean }
   | { t: "filter"; v: State["filter"] }
@@ -89,6 +90,8 @@ function reducer(s: State, a: Action): State {
   switch (a.t) {
     case "tick":
       return { ...s, now: s.now + 1 };
+    case "setNow":
+      return s.now === a.now ? s : { ...s, now: a.now };
     case "toggleAuto": {
       // ligar o aceite automático aceita o que estava esperando
       if (!s.auto) {
@@ -362,6 +365,8 @@ export interface BoardProps {
     customers: Customer[];
     nowMin: number;
     finalizedToday: number;
+    /** pedidos de exemplo ligados; desligado, o relógio é o real e só entra pedido real */
+    demo: boolean;
   };
   products: Product[];
   bands: DistanceBand[];
@@ -407,10 +412,18 @@ export function Board({ initial, products, bands, settings, whatsapp, store, din
   }, [s]);
 
   // relógio: 1 min real por minuto; na simulação, 1 min a cada 1,5 s
+  // sem exemplo, vale o relógio de Brasília
+  const realClock = !initial.demo && !sim;
   useEffect(() => {
+    if (realClock) {
+      const sync = () => dispatch({ t: "setNow", now: realNow() });
+      sync();
+      const id = window.setInterval(sync, 20000);
+      return () => window.clearInterval(id);
+    }
     const id = window.setInterval(() => dispatch({ t: "tick" }), sim ? 1500 : 60000);
     return () => window.clearInterval(id);
-  }, [sim]);
+  }, [sim, realClock]);
 
   // simulação do turno: chegam pedidos e a cozinha anda sozinha
   useEffect(() => {
@@ -594,6 +607,9 @@ export function Board({ initial, products, bands, settings, whatsapp, store, din
             <span className={`tag ${liveOn ? "tag--ok" : "tag--muted"}`} title={liveOn ? "Pedidos feitos no cardápio entram aqui sozinhos" : "Sem banco de dados: só pedidos de exemplo"}>
               {liveOn ? "Cardápio conectado" : "Sem banco: só exemplo"}
             </span>
+          )}
+          {initial.demo && liveOn && (
+            <span className="tag tag--muted" title="O Administrador desliga em Configurações, Modo de operação">Com pedidos de exemplo</span>
           )}
           <button type="button" role="switch" aria-checked={s.auto} className="switch" onClick={() => dispatch({ t: "toggleAuto" })}>
             <span className="switch-track"><span className="switch-knob" /></span>

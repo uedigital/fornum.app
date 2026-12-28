@@ -5,19 +5,25 @@ import { Board } from "./board";
 
 export const metadata: Metadata = { title: "Pedidos" };
 
-export default async function PedidosPage() {
+async function Loaded() {
   const [store, board, menu, delivery, dining] = await Promise.all([getCurrentStore(), getShiftBoard(), getMenu(), getDelivery(), getDining()]);
   return (
+    <Board
+      initial={board}
+      products={menu.products}
+      bands={delivery.bands}
+      settings={delivery.settings}
+      whatsapp={store.whatsapp}
+      store={store}
+      dining={dining.settings}
+    />
+  );
+}
+
+export default function PedidosPage() {
+  return (
     <Suspense fallback={<main className="loading">Carregando pedidos…</main>}>
-      <Board
-        initial={board}
-        products={menu.products}
-        bands={delivery.bands}
-        settings={delivery.settings}
-        whatsapp={store.whatsapp}
-        store={store}
-        dining={dining.settings}
-      />
+      <Loaded />
     </Suspense>
   );
 }

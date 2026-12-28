@@ -1,7 +1,9 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import { connection } from "next/server";
-import { getCurrentStore, getDining } from "@/lib/data";
+import { getCurrentStore, getDiningSettings } from "@/lib/data";
+import { getFlags } from "@/lib/data/flags";
+import { ModeSwitch } from "./mode-switch";
 import { currentSession } from "@/lib/session";
 import { listMembers, recentAccess, type AccessAction } from "@/lib/team";
 import { turnstileOn } from "@/lib/turnstile";
@@ -26,6 +28,7 @@ const ACTION_LABEL: Record<AccessAction, string> = {
   convite_aceito: "Aceitou o convite",
   convite_cancelado: "Cancelou convite",
   nivel_alterado: "Mudou nível",
+  modo_alterado: "Mudou o modo de operação",
   acesso_removido: "Tirou acesso",
 };
 const ALERT: AccessAction[] = ["login_falhou", "login_bloqueado", "sem_acesso", "2etapas_falhou"];
@@ -99,8 +102,15 @@ function Protecao() {
   );
 }
 
+async function Mode() {
+  await connection();
+  const store = await getCurrentStore();
+  const { demo } = await getFlags(store.slug);
+  return <ModeSwitch demo={demo} />;
+}
+
 export default async function ConfiguracoesPage() {
-  const { settings } = await getDining();
+  const settings = await getDiningSettings();
   return (
     <main className="page">
       <div className="page-head">
@@ -109,6 +119,13 @@ export default async function ConfiguracoesPage() {
           <p>Só o Administrador vê esta tela: atendimento, equipe, recebimento e segurança.</p>
         </div>
       </div>
+      <section className="panel settings-section" aria-labelledby="modo">
+        <h2 id="modo">Modo de operação</h2>
+        <Suspense fallback={<p className="muted">Carregando…</p>}>
+          <Mode />
+        </Suspense>
+      </section>
+
       <SettingsForm initial={settings} />
 
       <section className="panel settings-section" aria-labelledby="eq">

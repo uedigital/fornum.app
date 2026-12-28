@@ -5,11 +5,17 @@ import { Menu } from "./menu";
 
 export const metadata: Metadata = { title: "Cardápio da Hugo’s Pizza" };
 
-export default async function CustomerMenuPage() {
-  const menu = await getMenu();
+export default function CustomerMenuPage({ params }: PageProps<"/c/[loja]">) {
   return (
     <Suspense fallback={<p className="cx-loading">Carregando o cardápio…</p>}>
-      <Menu categories={menu.categories} products={menu.products} complements={menu.complements} pizzaRules={menu.pizzaRules} />
+      <Loaded params={params} />
     </Suspense>
   );
+}
+
+async function Loaded({ params }: { params: Promise<{ loja: string }> }) {
+  const { loja } = await params;
+  // o cardápio salvo da loja, lido a cada visita: o que a loja esgota some na hora
+  const menu = await getMenu(loja);
+  return <Menu categories={menu.categories} products={menu.products} complements={menu.complements} pizzaRules={menu.pizzaRules} />;
 }

@@ -2,6 +2,7 @@
 
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { quote, type Quote } from "@/lib/delivery";
+import type { MenuPick } from "@/lib/menu-price";
 import type { DeliverySettings, DistanceBand, PaymentMethod, Store } from "@/lib/types";
 
 export interface CartLine {
@@ -10,6 +11,8 @@ export interface CartLine {
   detail?: string;
   qty: number;
   unitCents: number;
+  /** o que o cliente escolheu; o servidor refaz o preço a partir disso */
+  pick: MenuPick;
 }
 
 export interface PlacedOrder {
@@ -70,7 +73,7 @@ export function CartProvider({ store, bands, settings, children }: { store: Stor
   useEffect(() => {
     const s = load(k, null as null | { lines: CartLine[]; mode: "delivery" | "retirada"; address: { text: string; km: number } | null; placed: PlacedOrder | null });
     // eslint-disable-next-line react-hooks/set-state-in-effect -- restaura a sacola salva na sessão depois da hidratação
-    if (s) { setLines(s.lines); setMode(s.mode); setAddress(s.address); setPlaced(s.placed); }
+    if (s) { setLines(s.lines.filter((l) => l.pick)); setMode(s.mode); setAddress(s.address); setPlaced(s.placed); }
     setReady(true);
   }, [k]);
   useEffect(() => {
@@ -85,7 +88,7 @@ export function CartProvider({ store, bands, settings, children }: { store: Stor
       store, bands, settings, lines, mode, setMode, address, setAddress, placed,
       add: (l) =>
         setLines((ls) => {
-          const key = `${l.name}|${l.detail ?? ""}|${l.unitCents}`;
+          const key = JSON.stringify(l.pick);
           const found = ls.find((x) => x.key === key);
           return found ? ls.map((x) => (x.key === key ? { ...x, qty: x.qty + l.qty } : x)) : [...ls, { ...l, key }];
         }),

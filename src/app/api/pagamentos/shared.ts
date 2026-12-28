@@ -1,4 +1,5 @@
 import { getStoreBySlug } from "@/lib/data";
+import { loadMenu } from "@/lib/data/menu";
 import { checkDraft, saveCustomer, type CheckedOrder } from "@/lib/data/orders";
 import { optInText } from "@/lib/consent";
 import { MpError, mpCredentials, type OrderItem, type Payer } from "@/lib/payments/mercadopago";
@@ -28,15 +29,14 @@ export interface ReadOrder {
 
 /**
  * Lê o pedido da tela: loja, rascunho do pedido e cadastro do cliente.
- * O servidor refaz a taxa de entrega e o total; o preço de cada item ainda
- * vem da tela até o cardápio ir para o banco.
+ * O servidor refaz o preço de cada item pelo cardápio salvo, a taxa de entrega e o total.
  */
 export async function readOrder(req: Request): Promise<ReadOrder | Response> {
   const body = (await req.json().catch(() => null)) as Record<string, unknown> | null;
   if (!body || typeof body.loja !== "string") return fail(400, "Pedido incompleto.");
   const store = await getStoreBySlug(body.loja);
   if (!store) return fail(404, "Loja não encontrada.");
-  const order = checkDraft(body.pedido);
+  const order = checkDraft(body.pedido, await loadMenu(store.slug));
   if (typeof order === "string") return fail(400, order);
   const customer = readCustomer(body.cliente);
   if (!customer) return fail(400, "Faltam seus dados (nome, WhatsApp e e-mail).");

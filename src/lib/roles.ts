@@ -20,6 +20,7 @@ export function canOpen(role: Role, path: string): boolean {
   if (role === "admin") return true;
   if (role === "cozinha") return path === "/cozinha" || path.startsWith("/cozinha/") || path.startsWith("/api/pedidos");
   // gerente: tudo, menos Configurações (equipe, recebimento, taxas) e a gestão da equipe
+  // (no cardápio a rota aceita, mas só grava o disponível / em falta)
   return !path.startsWith("/loja/configuracoes") && !path.startsWith("/api/equipe");
 }
 

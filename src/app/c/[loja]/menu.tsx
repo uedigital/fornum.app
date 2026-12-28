@@ -7,7 +7,8 @@ import { IconAlert, IconBag, IconImage, IconPlus } from "@/components/icons";
 import { km, money } from "@/lib/money";
 import { mockRouteDistance } from "@/lib/delivery";
 import type { Category, ComplementGroup, Crust, PizzaRules, Product } from "@/lib/types";
-import { activeCrusts, FLAVOR_WORD, flavorLabel, pizzaPrice } from "@/lib/pizza";
+import { activeCrusts, pizzaPrice } from "@/lib/pizza";
+import { priceLine, type MenuDoc, type MenuPick } from "@/lib/menu-price";
 import { useCart } from "./cart";
 import { Sheet } from "./sheet";
 import { MadeWith } from "./made-with";
@@ -21,6 +22,7 @@ export function Menu({ categories, products, complements, pizzaRules }: { catego
   const visibleCats = categories.filter((c) => products.some((p) => p.categoryId === c.id));
   const minOk = cart.subtotalCents >= cart.settings.minOrderCents;
   const outOfRange = cart.delivery && !cart.delivery.ok;
+  const doc = { products, complements, pizzaRules };
 
   return (
     <>
@@ -102,7 +104,7 @@ export function Menu({ categories, products, complements, pizzaRules }: { catego
         </div>
       )}
 
-      {product && product.combo && <ComboSheet key={product.id} product={product} complements={complements} onClose={() => setProduct(null)} />}
+      {product && product.combo && <ComboSheet key={product.id} product={product} complements={complements} doc={doc} onClose={() => setProduct(null)} />}
       {product && !product.combo && (
         <ProductSheet
           key={product.id}
@@ -110,6 +112,7 @@ export function Menu({ categories, products, complements, pizzaRules }: { catego
           pizzas={products.filter((x) => x.isPizza && x.available && x.id !== product.id && x.categoryId !== "doces")}
           complements={complements}
           rules={pizzaRules}
+          doc={doc}
           onClose={() => setProduct(null)}
         />
       )}
@@ -258,7 +261,7 @@ function CrustPicker({ crusts, value, onChange, name }: { crusts: Crust[]; value
   );
 }
 
-function ProductSheet({ product, pizzas, complements, rules, onClose }: { product: Product; pizzas: Product[]; complements: ComplementGroup[]; rules: PizzaRules; onClose: () => void }) {
+function ProductSheet({ product, pizzas, complements, rules, doc, onClose }: { product: Product; pizzas: Product[]; complements: ComplementGroup[]; rules: PizzaRules; doc: Omit<MenuDoc, "categories">; onClose: () => void }) {
   const cart = useCart();
   const [qty, setQty] = useState(1);
   const [flavors, setFlavors] = useState<string[]>([product.id]);
@@ -268,18 +271,9 @@ function ProductSheet({ product, pizzas, complements, rules, onClose }: { produc
   const crusts = activeCrusts(rules);
   const chosen = flavors.map((id) => (id === product.id ? product : pizzas.find((p) => p.id === id)!)).filter(Boolean);
   const base = product.isPizza ? pizzaPrice(chosen, rules.pricing) : product.promoPriceCents ?? product.priceCents;
-  const crustObj = crusts.find((c) => c.id === crust);
-  const allOpts = complements.flatMap((g) => g.options);
-  const extras = opts.reduce((t, id) => t + (allOpts.find((o) => o.id === id)?.priceCents ?? 0), 0) + (crustObj?.priceCents ?? 0);
-  const unit = base + extras;
-  const detail = [
-    chosen.length > 1 && flavorLabel(chosen),
-    crustObj && `borda de ${crustObj.name.toLowerCase()}`,
-    ...opts.map((id) => allOpts.find((o) => o.id === id)?.name),
-    note && `obs: ${note}`,
-  ]
-    .filter(Boolean)
-    .join("; ");
+  const pick: MenuPick = { kind: "item", productId: product.id, flavors: product.isPizza ? flavors : undefined, crust: crust || null, options: opts, note };
+  const line = priceLine(doc, pick);
+  const unit = typeof line === "string" ? 0 : line.unitCents;
 
   return (
     <Sheet
@@ -297,7 +291,8 @@ function ProductSheet({ product, pizzas, complements, rules, onClose }: { produc
             type="button"
             className="cx-cta"
             onClick={() => {
-              cart.add({ name: chosen.length > 1 ? `Pizza ${FLAVOR_WORD[chosen.length]}` : product.name, detail: detail || undefined, qty, unitCents: unit });
+              if (typeof line === "string") return;
+              cart.add({ ...line, qty, pick });
               onClose();
             }}
           >
@@ -363,7 +358,7 @@ function ComplementGroups({ groups, value, onChange }: { groups: ComplementGroup
   );
 }
 
-function ComboSheet({ product, complements, onClose }: { product: Product; complements: ComplementGroup[]; onClose: () => void }) {
+function ComboSheet({ product, complements, doc, onClose }: { product: Product; complements: ComplementGroup[]; doc: Omit<MenuDoc, "categories">; onClose: () => void }) {
   const cart = useCart();
   const combo = product.combo!;
   const groups = complements.filter((g) => product.complementGroupIds.includes(g.id));
@@ -371,11 +366,10 @@ function ComboSheet({ product, complements, onClose }: { product: Product; compl
   const [drinkSel, setDrinkSel] = useState<string[]>(Array.from({ length: combo.drinks }, () => ""));
   const [opts, setOpts] = useState<string[]>([]);
   const [tried, setTried] = useState(false);
-  const opt = (id: string) => combo.flavorOptions.find((o) => o.id === id);
-  const flavorExtras = pizzas.reduce((t, id) => t + (opt(id)?.extraCents ?? 0), 0);
-  const allOpts = groups.flatMap((g) => g.options);
-  const addons = opts.reduce((t, id) => t + (allOpts.find((o) => o.id === id)?.priceCents ?? 0), 0);
-  const unit = (product.promoPriceCents ?? product.priceCents) + flavorExtras + addons;
+  const pick: MenuPick = { kind: "combo", productId: product.id, pizzas, drinks: drinkSel, options: opts };
+  const line = priceLine(doc, pick);
+  // enquanto falta escolher, mostra o preço base com os adicionais
+  const unit = typeof line === "string" ? (product.promoPriceCents ?? product.priceCents) + groups.flatMap((g) => g.options).filter((o) => opts.includes(o.id)).reduce((t, o) => t + o.priceCents, 0) : line.unitCents;
   const missingPizza = pizzas.findIndex((x) => !x);
   const missingDrink = drinkSel.findIndex((x) => !x);
 
@@ -394,13 +388,8 @@ function ComboSheet({ product, complements, onClose }: { product: Product; compl
             onClick={() => {
               setTried(true);
               if (missingPizza >= 0 || missingDrink >= 0) return;
-              const detail = [
-                ...(combo.fixed ?? []),
-                ...pizzas.map((id, i) => `pizza ${i + 1}: ${opt(id)?.name}`),
-                ...drinkSel.map((d) => `refri: ${d}`),
-                ...opts.map((id) => allOpts.find((o) => o.id === id)?.name),
-              ].join("; ");
-              cart.add({ name: product.name, detail, qty: 1, unitCents: unit });
+              if (typeof line === "string") return;
+              cart.add({ ...line, qty: 1, pick });
               onClose();
             }}
           >

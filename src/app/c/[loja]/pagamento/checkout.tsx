@@ -47,8 +47,7 @@ export function Checkout() {
   useEffect(() => {
     if (estado && !seeded.current && cart.lines.length === 0) {
       seeded.current = true;
-      cart.add({ name: "Marguerita", qty: 2, unitCents: 4500 });
-      cart.add({ name: "Coca-Cola 600ml", qty: 1, unitCents: 700 });
+      cart.add({ name: "Coca-Cola 600 ml", qty: 2, unitCents: 999, pick: { kind: "item", productId: "b-coca" } });
     }
   }, [estado, cart]);
   const total = cart.totalCents;

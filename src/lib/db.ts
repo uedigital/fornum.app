@@ -99,6 +99,20 @@ export async function ready(): Promise<Sql | null> {
       );
       create index if not exists access_log_recent on access_log (store_slug, created_at desc);
       create index if not exists access_log_fail on access_log (email, created_at desc) where action = 'login_falhou';
+      create table if not exists menus (
+        store_slug text primary key,
+        data jsonb not null,
+        updated_by text,
+        updated_at timestamptz not null default now()
+      );
+      alter table menus enable row level security;
+      create table if not exists store_settings (
+        store_slug text primary key,
+        data jsonb not null,
+        updated_at timestamptz not null default now()
+      );
+      alter table store_settings enable row level security;
+      alter table orders add column if not exists status_log jsonb not null default '[]';
       alter table store_members enable row level security;
       alter table access_log enable row level security;
       alter table customers enable row level security;

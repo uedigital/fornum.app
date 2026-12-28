@@ -19,6 +19,22 @@ export function MenuEditor(props: { categories: Category[]; products: Product[];
   const [draft, setDraft] = useState<Product | null>(props.products.find((p) => p.id === "marguerita") ?? null);
   const [dragging, setDragging] = useState<string | null>(null);
   const [savedMsg, setSavedMsg] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  /** Grava o cardápio inteiro no servidor. Gerente só tem o disponível / em falta gravado. */
+  const persist = async (next: { cats?: Category[]; products?: Product[]; rules?: PizzaRules }) => {
+    setError(null);
+    const cardapio = { categories: next.cats ?? cats, products: next.products ?? products, complements: props.complements, pizzaRules: next.rules ?? rules };
+    try {
+      const res = await fetch("/api/cardapio", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ loja: props.storeSlug, cardapio }) });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(body.erro ?? "Não foi possível salvar.");
+      return true;
+    } catch (e) {
+      setError(`${e instanceof Error ? e.message : "Não foi possível salvar."} A mudança ainda não chegou ao cardápio do cliente.`);
+      return false;
+    }
+  };
 
   const inCat = products.filter((p) => p.categoryId === catId);
   const cat = cats.find((c) => c.id === catId)!;
@@ -36,14 +52,18 @@ export function MenuEditor(props: { categories: Category[]; products: Product[];
     setDraft(p);
     setSavedMsg(null);
   };
-  const save = () => {
+  const save = async () => {
     if (!draft || !draft.name.trim()) return;
-    setProducts((ps) => (ps.some((p) => p.id === draft.id) ? ps.map((p) => (p.id === draft.id ? draft : p)) : [...ps, draft]));
-    setSavedMsg(`${draft.name} salvo. Já aparece assim no cardápio do cliente.`);
+    const next = products.some((p) => p.id === draft.id) ? products.map((p) => (p.id === draft.id ? draft : p)) : [...products, draft];
+    setProducts(next);
+    setSavedMsg(null);
+    if (await persist({ products: next })) setSavedMsg(`${draft.name} salvo. Já aparece assim no cardápio do cliente.`);
   };
   const toggle = (id: string) => {
-    setProducts((ps) => ps.map((p) => (p.id === id ? { ...p, available: !p.available } : p)));
+    const next = products.map((p) => (p.id === id ? { ...p, available: !p.available } : p));
+    setProducts(next);
     if (draft?.id === id) setDraft({ ...draft, available: !draft.available });
+    void persist({ products: next });
   };
   const move = (from: string, to: string) => {
     if (from === to) return;
@@ -52,7 +72,9 @@ export function MenuEditor(props: { categories: Category[]; products: Product[];
     const ti = list.findIndex((c) => c.id === to);
     const [item] = list.splice(fi, 1);
     list.splice(ti, 0, item);
-    setCats(list.map((c, i) => ({ ...c, position: i + 1 })));
+    const next = list.map((c, i) => ({ ...c, position: i + 1 }));
+    setCats(next);
+    void persist({ cats: next });
   };
   const nameMissing = draft !== null && !draft.name.trim();
 
@@ -77,8 +99,9 @@ export function MenuEditor(props: { categories: Category[]; products: Product[];
         </div>
       </div>
 
+      {error && <div className="notice notice--alert" role="alert">{error}</div>}
       {tab === "regras" ? (
-        <PizzaRulesPanel rules={rules} onChange={setRules} />
+        <PizzaRulesPanel rules={rules} onChange={setRules} onSave={(r) => persist({ rules: r })} />
       ) : (
       <div className="editor">
         <nav className="panel cats" aria-label="Categorias">
@@ -260,7 +283,7 @@ export function MenuEditor(props: { categories: Category[]; products: Product[];
   );
 }
 
-function PizzaRulesPanel({ rules, onChange }: { rules: PizzaRules; onChange: (r: PizzaRules) => void }) {
+function PizzaRulesPanel({ rules, onChange, onSave }: { rules: PizzaRules; onChange: (r: PizzaRules) => void; onSave: (r: PizzaRules) => Promise<boolean> }) {
   const [saved, setSaved] = useState(true);
   const set = (r: PizzaRules) => {
     onChange(r);
@@ -342,7 +365,7 @@ function PizzaRulesPanel({ rules, onChange }: { rules: PizzaRules; onChange: (r:
       </section>
 
       <div className="rules-save">
-        <button type="button" className="btn btn--primary" disabled={saved || rules.crusts.some((c) => !c.name.trim())} onClick={() => setSaved(true)}>
+        <button type="button" className="btn btn--primary" disabled={saved || rules.crusts.some((c) => !c.name.trim())} onClick={async () => setSaved(await onSave(rules))}>
           {saved ? "Regras salvas" : "Salvar regras da pizza"}
         </button>
         {rules.crusts.some((c) => !c.name.trim()) && <span className="field-error">Dê um nome para cada borda.</span>}
