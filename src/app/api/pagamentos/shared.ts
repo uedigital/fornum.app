@@ -1,4 +1,5 @@
 import { getStoreBySlug } from "@/lib/data";
+import { getFlags } from "@/lib/data/flags";
 import { loadMenu } from "@/lib/data/menu";
 import { checkWhen } from "@/lib/data/schedule";
 import { checkDraft, saveCustomer, type CheckedOrder } from "@/lib/data/orders";
@@ -37,7 +38,8 @@ export async function readOrder(req: Request): Promise<ReadOrder | Response> {
   if (!body || typeof body.loja !== "string") return fail(400, "Pedido incompleto.");
   const store = await getStoreBySlug(body.loja);
   if (!store) return fail(404, "Loja não encontrada.");
-  const order = checkDraft(body.pedido, await loadMenu(store.slug));
+  const [menu, { delivery }] = await Promise.all([loadMenu(store.slug), getFlags(store.slug)]);
+  const order = checkDraft(body.pedido, menu, delivery);
   if (typeof order === "string") return fail(400, order);
   // loja fechada: só com agendamento, na abertura ou num horário com vaga
   const when = await checkWhen(store.slug, (body.pedido as { when?: unknown } | null)?.when, order.code);

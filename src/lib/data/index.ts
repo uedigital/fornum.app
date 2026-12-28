@@ -19,8 +19,10 @@ export async function getStoreBySlug(slug: string) {
 export async function getCurrentStore() {
   return clone(mock.store);
 }
-export async function getDelivery() {
-  return { bands: clone(mock.distanceBands), settings: clone(mock.deliverySettings) };
+/** Tabela de entrega salva da loja (faixas de km e regras). */
+export async function getDelivery(storeSlug: string = mock.store.slug) {
+  await connection();
+  return (await getFlags(storeSlug)).delivery;
 }
 /** Cardápio salvo da loja (banco). Lido a cada pedido de página, para o cliente ver na hora o que a loja mudou. */
 export async function getMenu(storeSlug: string = mock.store.slug) {

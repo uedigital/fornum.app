@@ -4,7 +4,7 @@
 import { randomBytes } from "node:crypto";
 import { ready } from "@/lib/db";
 import { quote } from "@/lib/delivery";
-import type { Courier, Order, OrderStatus, PaymentMethod } from "@/lib/types";
+import type { Courier, DeliverySettings, DistanceBand, Order, OrderStatus, PaymentMethod } from "@/lib/types";
 import { getFlags } from "./flags";
 import * as mock from "./mock";
 
@@ -102,9 +102,9 @@ type ORow = {
   delivery_fee_cents: number; promised_min: number; delivered_at: Date | null; delivery_proof: string | null;
 };
 
-const toOrder = (r: ORow): Order => {
+const toOrder = (r: ORow, delivery: { bands: DistanceBand[]; settings: DeliverySettings }): Order => {
   const km = r.distance_km === null ? null : Number(r.distance_km);
-  const band = km !== null ? quote(mock.distanceBands, mock.deliverySettings, km) : null;
+  const band = km !== null ? quote(delivery.bands, delivery.settings, km) : null;
   return {
     id: `db_${r.id}`, code: r.code, channel: "proprio", status: r.status, type: "delivery", customerId: `db_${r.customer_id}`, customerName: r.customer_name,
     address: r.address, distanceKm: km, deliveryFeeCents: r.delivery_fee_cents,
@@ -123,9 +123,10 @@ export async function courierOrders(storeSlug: string, courierId: string) {
     select * from orders where store_slug = ${storeSlug} and courier_id = ${courierId}
       and (status = 'entrega' or (status = 'finalizado' and delivered_at > now() - interval '18 hours'))
     order by coalesce(delivered_at, dispatched_at) desc`;
+  const { delivery } = await getFlags(storeSlug);
   return {
-    open: rows.filter((r) => r.status === "entrega").map(toOrder),
-    done: rows.filter((r) => r.status === "finalizado").map((r) => ({ order: toOrder(r), proof: r.delivery_proof ?? "código" })),
+    open: rows.filter((r) => r.status === "entrega").map((r) => toOrder(r, delivery)),
+    done: rows.filter((r) => r.status === "finalizado").map((r) => ({ order: toOrder(r, delivery), proof: r.delivery_proof ?? "código" })),
   };
 }
 

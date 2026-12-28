@@ -2,7 +2,8 @@
 
 import { ready } from "@/lib/db";
 import type { Scheduling, StoreHours } from "@/lib/hours";
-import type { CourierPayRule } from "@/lib/types";
+import type { CourierPayRule, DeliverySettings, DistanceBand } from "@/lib/types";
+import * as mock from "./mock";
 
 export interface StoreFlags {
   /** mostra os pedidos, conversas, clientes e mesas de exemplo junto com os reais */
@@ -12,17 +13,22 @@ export interface StoreFlags {
   scheduling: Scheduling;
   /** diária e mínimo garantido dos motoboys */
   courierRule: CourierPayRule;
+  /** faixas de km (taxa do cliente, repasse do motoboy, tempo) e regras da entrega */
+  delivery: { bands: DistanceBand[]; settings: DeliverySettings };
 }
 
 const g = globalThis as typeof globalThis & { __fornumFlags?: Map<string, StoreFlags> };
 const memory = (g.__fornumFlags ??= new Map<string, StoreFlags>());
-const DEFAULT: StoreFlags = { demo: true, hours: null, scheduling: { enabled: false, perSlot: 3 }, courierRule: { dailyCents: 3000, minimumCents: 8000 } };
+const DEFAULT: StoreFlags = { demo: true, hours: null, scheduling: { enabled: false, perSlot: 3 }, courierRule: { dailyCents: 3000, minimumCents: 8000 },
+  // tabela da Hugo's passada pelo Rodrigo em 27/12, até o Administrador salvar outra
+  delivery: { bands: mock.distanceBands, settings: mock.deliverySettings },
+};
 
 export async function getFlags(storeSlug: string): Promise<StoreFlags> {
   const sql = await ready();
-  if (!sql) return { ...DEFAULT, ...memory.get(storeSlug) };
+  if (!sql) return structuredClone({ ...DEFAULT, ...memory.get(storeSlug) });
   const [row] = await sql<{ data: Partial<StoreFlags> }[]>`select data from store_settings where store_slug = ${storeSlug}`;
-  return { ...DEFAULT, ...row?.data };
+  return structuredClone({ ...DEFAULT, ...row?.data });
 }
 
 export async function setFlags(storeSlug: string, patch: Partial<StoreFlags>) {

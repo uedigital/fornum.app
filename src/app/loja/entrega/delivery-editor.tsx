@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useTransition } from "react";
+import { salvarEntrega } from "./actions";
 import { IconAlert, IconInfo, IconPlus } from "@/components/icons";
 import { km, money, signedMoney } from "@/lib/money";
 import { MoneyField } from "@/components/money-field";
@@ -13,6 +14,15 @@ export function DeliveryEditor({ initialBands, initialSettings }: { initialBands
   const [address, setAddress] = useState("Rua Exemplo, 1200, Canudos");
   const [checked, setChecked] = useState({ address: "Rua Exemplo, 1200, Canudos", km: 6.4 });
   const [saved, setSaved] = useState(true);
+  const [msg, setMsg] = useState<{ ok?: string; erro?: string }>({});
+  const [pending, start] = useTransition();
+  const save = () =>
+    start(async () => {
+      const r = await salvarEntrega(bands, settings);
+      if (r.erro) return setMsg({ erro: r.erro });
+      setSaved(true);
+      setMsg({ ok: "Tabela salva. O cardápio e o cálculo do pedido já usam estes valores." });
+    });
 
   const q = quote(bands, settings, checked.km);
   const update = (id: string, patch: Partial<DistanceBand>) => {
@@ -134,11 +144,14 @@ export function DeliveryEditor({ initialBands, initialSettings }: { initialBands
           </div>
           <div className="page-actions">
             <button type="button" className="btn" onClick={addBand}><IconPlus />Nova faixa</button>
-            <button type="button" className="btn btn--primary" disabled={saved} onClick={() => setSaved(true)}>
-              {saved ? "Faixas salvas" : "Salvar faixas"}
+            <button type="button" className="btn btn--primary" disabled={saved || pending} onClick={save}>
+              {pending ? "Salvando…" : saved ? "Tabela salva" : "Salvar tabela"}
             </button>
           </div>
         </div>
+        {!saved && !msg.erro && <p className="notice" role="status">Há mudanças não salvas. O cardápio continua com a tabela anterior até você salvar.</p>}
+        {msg.erro && <p className="notice notice--alert" role="alert">{msg.erro}</p>}
+        {saved && msg.ok && <p className="notice notice--ok" role="status">{msg.ok}</p>}
         <div className="table-wrap bands">
           <table className="table">
             <thead>

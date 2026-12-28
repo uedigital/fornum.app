@@ -4,7 +4,8 @@
 import { ready } from "@/lib/db";
 import { quote } from "@/lib/delivery";
 import { priceLine, type MenuDoc, type MenuPick } from "@/lib/menu-price";
-import type { Customer, CustomerSignup, Order, OrderStatus, PaymentMethod } from "@/lib/types";
+import { getFlags } from "./flags";
+import type { Customer, CustomerSignup, DeliverySettings, DistanceBand, Order, OrderStatus, PaymentMethod } from "@/lib/types";
 import * as mock from "./mock";
 
 /** O pedido como a tela do cliente manda. O servidor refaz a taxa e o total. */
@@ -29,7 +30,7 @@ export interface CheckedOrder extends OrderDraft {
 }
 
 /** Confere o rascunho: itens válidos, entrega dentro do raio, taxa pela tabela da loja. */
-export function checkDraft(raw: unknown, menu: Omit<MenuDoc, "categories">): CheckedOrder | string {
+export function checkDraft(raw: unknown, menu: Omit<MenuDoc, "categories">, delivery: { bands: DistanceBand[]; settings: DeliverySettings }): CheckedOrder | string {
   const d = raw as Partial<OrderDraft> | null;
   if (!d || typeof d.code !== "string" || !/^[A-Za-z0-9-]{1,20}$/.test(d.code)) return "Código de pedido inválido.";
   if (d.type !== "delivery" && d.type !== "retirada") return "Escolha entrega ou retirada.";
@@ -45,11 +46,11 @@ export function checkDraft(raw: unknown, menu: Omit<MenuDoc, "categories">): Che
     lines.push({ name: p.name, detail: p.detail, qty: l.qty, unitCents: p.unitCents });
   }
   const subtotalCents = lines.reduce((t, l) => t + l.qty * l.unitCents, 0);
-  if (subtotalCents < mock.deliverySettings.minOrderCents) return "O pedido não chega ao mínimo da loja.";
+  if (subtotalCents < delivery.settings.minOrderCents) return "O pedido não chega ao mínimo da loja.";
   let feeCents = 0;
   if (d.type === "delivery") {
     if (typeof d.address !== "string" || !d.address.trim() || typeof d.distanceKm !== "number") return "Informe o endereço de entrega.";
-    const q = quote(mock.distanceBands, mock.deliverySettings, d.distanceKm, subtotalCents);
+    const q = quote(delivery.bands, delivery.settings, d.distanceKm, subtotalCents);
     if (!q.ok) return "Endereço fora da área de entrega.";
     feeCents = q.feeCents;
   }
@@ -216,7 +217,8 @@ export async function setOrderStatus(storeSlug: string, code: string, status: Or
   }
   if (going) {
     const [o] = await sql<{ distance_km: string | null }[]>`select distance_km from orders where store_slug = ${storeSlug} and code = ${code}`;
-    const q = o?.distance_km != null ? quote(mock.distanceBands, mock.deliverySettings, Number(o.distance_km)) : null;
+    const { delivery } = await getFlags(storeSlug);
+    const q = o?.distance_km != null ? quote(delivery.bands, delivery.settings, Number(o.distance_km)) : null;
     await sql`update orders set courier_payout_cents = ${q && q.ok ? q.payoutCents : 0} where store_slug = ${storeSlug} and code = ${code}`;
   }
   return true;
@@ -240,9 +242,10 @@ export async function listLiveOrders(storeSlug: string): Promise<LiveOrder[] | n
       and status not in ('finalizado', 'cancelado')
       and (created_at > now() - interval '18 hours' or scheduled_for > now() - interval '6 hours')
     order by coalesce(scheduled_for, created_at)`;
+  const { delivery } = await getFlags(storeSlug);
   return rows.map((r) => {
     const km = r.distance_km === null ? null : Number(r.distance_km);
-    const band = km !== null ? quote(mock.distanceBands, mock.deliverySettings, km) : null;
+    const band = km !== null ? quote(delivery.bands, delivery.settings, km) : null;
     return {
       id: `db_${r.id}`,
       code: r.code,
