@@ -74,7 +74,7 @@ function Recebimento() {
   const key = process.env.NEXT_PUBLIC_MP_PUBLIC_KEY ?? "";
   const on = key !== "" && !!process.env.MP_ACCESS_TOKEN;
   return (
-    <dl className="kv">
+    <dl className="kv-list">
       <dt>Mercado Pago</dt>
       <dd>{on ? <span className="tag tag--ok">Conectado</span> : <span className="tag tag--alert">Não conectado</span>}</dd>
       {on && <><dt>Chave pública</dt><dd>termina em {key.slice(-6)}</dd></>}
@@ -88,7 +88,7 @@ function Recebimento() {
 
 function Protecao() {
   return (
-    <dl className="kv">
+    <dl className="kv-list">
       <dt>2 etapas</dt><dd>Obrigatória para Administrador (app autenticador)</dd>
       <dt>Senha</dt><dd>Mínimo de 10 caracteres, letras e números; recusa senhas que já vazaram</dd>
       <dt>Tentativas erradas</dt><dd>5 seguidas no mesmo e-mail travam a entrada por 15 minutos</dd>

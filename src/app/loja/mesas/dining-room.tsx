@@ -1,18 +1,18 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { IconCheck, IconPlus } from "@/components/icons";
+import { IconCheck, IconPlus, IconSearch } from "@/components/icons";
 import Link from "next/link";
 import { openChannel } from "@/lib/channel";
 import { useDiningSettings } from "@/lib/store-settings";
 import { money } from "@/lib/money";
-import type { DiningSettings, Order, OrderItem, Product, TableSession } from "@/lib/types";
+import type { Category, DiningSettings, Order, OrderItem, Product, TableSession } from "@/lib/types";
 
 const sum = (items: OrderItem[]) => items.reduce((t, i) => t + i.qty * i.unitCents, 0);
 const sessionTotal = (s: TableSession) => s.rounds.reduce((t, r) => t + sum(r.items), 0);
 const nowHHMM = () => new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
 
-export function DiningRoom({ settings: initialSettings, sessions: initialSessions, products }: { settings: DiningSettings; sessions: TableSession[]; products: Product[] }) {
+export function DiningRoom({ settings: initialSettings, sessions: initialSessions, products, categories }: { settings: DiningSettings; sessions: TableSession[]; products: Product[]; categories: Category[] }) {
   const [settings] = useDiningSettings(initialSettings);
   const [sessions, setSessions] = useState(initialSessions);
   const [sel, setSel] = useState<number | null>(null);
@@ -131,6 +131,7 @@ export function DiningRoom({ settings: initialSettings, sessions: initialSession
               session={session}
               settings={settings}
               products={products}
+              categories={categories}
               onSend={(items) => sendRound(session.table, items)}
               onServed={(code) => update(session.table, (s) => ({ ...s, rounds: s.rounds.map((r) => (r.orderCode === code ? { ...r, status: "servido" } : r)) }))}
               onBill={() => update(session.table, (s) => ({ ...s, billRequested: true }))}
@@ -171,18 +172,17 @@ function TableDetail(props: {
   session: TableSession;
   settings: DiningSettings;
   products: Product[];
+  categories: Category[];
   onSend: (items: OrderItem[]) => void;
   onServed: (code: string) => void;
   onBill: () => void;
   onClose: (how: string) => void;
 }) {
-  const { session: s, settings, products } = props;
+  const { session: s, settings, products, categories } = props;
   const [view, setView] = useState<"comanda" | "lancar" | "conta">(s.billRequested ? "conta" : "comanda");
   const sellable = products.filter((p) => p.available && !p.combo);
-  const [pick, setPick] = useState(sellable[0]?.id ?? "");
-  const [qty, setQty] = useState(1);
-  const [note, setNote] = useState("");
-  const [draft, setDraft] = useState<OrderItem[]>([]);
+  const [lines, setLines] = useState<RoundLine[]>([]);
+  const draft: OrderItem[] = lines.map((l) => ({ qty: l.qty, name: l.name, unitCents: l.unitCents, note: l.note.trim() || undefined, ...(l.drink ? { drink: true } : {}) }));
   const [service, setService] = useState(settings.serviceFeeOn);
   const [split, setSplit] = useState(s.guests);
   const [method, setMethod] = useState("maquininha-credito");
@@ -238,48 +238,36 @@ function TableDetail(props: {
             e.preventDefault();
             if (draft.length === 0) return;
             props.onSend(draft);
-            setDraft([]);
+            setLines([]);
             setView("comanda");
           }}
         >
-          <div className="launch-row">
-            <label className="field" style={{ flex: 1 }}>
-              <span>Produto</span>
-              <select className="input" value={pick} onChange={(e) => setPick(e.target.value)}>
-                {sellable.map((p) => <option key={p.id} value={p.id}>{p.name}, {money(p.promoPriceCents ?? p.priceCents)}</option>)}
-              </select>
-            </label>
-            <label className="field" style={{ width: 80 }}>
-              <span>Qtd.</span>
-              <input className="input num" type="number" min={1} value={qty} onChange={(e) => setQty(Math.max(1, Number(e.target.value) || 1))} />
-            </label>
-          </div>
-          <label className="field">
-            <span>Observação para a cozinha</span>
-            <input className="input" placeholder="Ex.: sem cebola, bem assada" value={note} onChange={(e) => setNote(e.target.value)} />
-          </label>
-          <button
-            type="button"
-            className="btn"
-            onClick={() => {
-              const p = sellable.find((x) => x.id === pick);
-              if (!p) return;
-              setDraft([...draft, { qty, name: p.name, unitCents: p.promoPriceCents ?? p.priceCents, note: note.trim() || undefined, ...(p.categoryId === "bebidas" ? { drink: true } : {}) }]);
-              setQty(1);
-              setNote("");
-            }}
-          >
-            <IconPlus size={14} /> Adicionar à rodada
-          </button>
-          {draft.length > 0 && (
-            <ul className="draft">
-              {draft.map((i, k) => (
-                <li key={k}>
-                  <span className="num">{i.qty}x</span> {i.name}{i.note && <small> ({i.note})</small>}
-                  <button type="button" className="link-btn" onClick={() => setDraft(draft.filter((_, j) => j !== k))}>Tirar</button>
-                </li>
-              ))}
-            </ul>
+          <ProductPicker products={sellable} categories={categories} lines={lines} setLines={setLines} />
+          {lines.length > 0 && (
+            <section aria-label="Esta rodada">
+              <ul className="round-lines">
+                {lines.map((l) => (
+                  <li key={l.pid} className="round-line">
+                    <div className="round-line-top">
+                      <strong>{l.name}</strong>
+                      <span className="num">{money(l.unitCents * l.qty)}</span>
+                      <span className="stepper">
+                        <button type="button" aria-label={`Tirar um ${l.name}`} onClick={() => setLines(bump(lines, l.pid, -1))}>−</button>
+                        <span aria-live="polite">{l.qty}</span>
+                        <button type="button" aria-label={`Mais um ${l.name}`} onClick={() => setLines(bump(lines, l.pid, 1))}>+</button>
+                      </span>
+                    </div>
+                    <input
+                      className="input"
+                      aria-label={`Observação para a cozinha: ${l.name}`}
+                      placeholder="Observação para a cozinha (ex.: sem cebola)"
+                      value={l.note}
+                      onChange={(e) => setLines(lines.map((x) => (x.pid === l.pid ? { ...x, note: e.target.value } : x)))}
+                    />
+                  </li>
+                ))}
+              </ul>
+            </section>
           )}
           <button type="submit" className="btn btn--primary" disabled={draft.length === 0}>
             Enviar para a cozinha{draft.length ? `, ${money(sum(draft))}` : ""}
@@ -331,6 +319,79 @@ function TableDetail(props: {
           </button>
         </div>
       )}
+    </div>
+  );
+}
+
+// ---------- seletor de produtos do lançamento ----------
+
+interface RoundLine {
+  pid: string;
+  name: string;
+  unitCents: number;
+  qty: number;
+  note: string;
+  drink: boolean;
+}
+
+/** soma (ou tira) da linha; chegando a zero, sai da rodada */
+function bump(lines: RoundLine[], pid: string, d: number): RoundLine[] {
+  return lines.flatMap((l) => (l.pid !== pid ? [l] : l.qty + d <= 0 ? [] : [{ ...l, qty: l.qty + d }]));
+}
+
+/** busca sem acento e sem diferença de maiúsculas */
+const fold = (t: string) => t.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
+
+function ProductPicker({ products, categories, lines, setLines }: { products: Product[]; categories: Category[]; lines: RoundLine[]; setLines: (l: RoundLine[]) => void }) {
+  const [q, setQ] = useState("");
+  const cats = categories.filter((c) => products.some((p) => p.categoryId === c.id)).sort((a, b) => a.position - b.position);
+  const [cat, setCat] = useState(cats[0]?.id ?? "");
+  const term = fold(q.trim());
+  const shown = term
+    ? products.filter((p) => fold(`${p.name} ${p.description}`).includes(term))
+    : products.filter((p) => p.categoryId === cat);
+  const catName = (id: string) => categories.find((c) => c.id === id)?.short ?? "";
+  const qtyOf = (pid: string) => lines.find((l) => l.pid === pid)?.qty ?? 0;
+  const add = (p: Product) =>
+    setLines(
+      qtyOf(p.id)
+        ? bump(lines, p.id, 1)
+        : [...lines, { pid: p.id, name: p.name, unitCents: p.promoPriceCents ?? p.priceCents, qty: 1, note: "", drink: p.categoryId === "bebidas" }],
+    );
+
+  return (
+    <div className="picker">
+      <div className="picker-search">
+        <IconSearch size={16} />
+        <input className="input" type="search" placeholder="Buscar pelo nome do produto" aria-label="Buscar produto" value={q} onChange={(e) => setQ(e.target.value)} />
+      </div>
+      {!term && (
+        <div className="picker-cats" role="group" aria-label="Categorias">
+          {cats.map((c) => (
+            <button key={c.id} type="button" aria-pressed={cat === c.id} onClick={() => setCat(c.id)}>
+              {c.short}
+            </button>
+          ))}
+        </div>
+      )}
+      <ul className="picker-list" aria-label={term ? `Resultados para ${q}` : "Produtos da categoria"}>
+        {shown.length === 0 && <li className="picker-empty">Nada encontrado para “{q}”. Confira a escrita ou procure pela categoria.</li>}
+        {shown.map((p) => {
+          const n = qtyOf(p.id);
+          return (
+            <li key={p.id}>
+              <button type="button" className="picker-item" onClick={() => add(p)} aria-label={`Adicionar ${p.name}, ${money(p.promoPriceCents ?? p.priceCents)}${n ? `, já tem ${n} na rodada` : ""}`}>
+                <strong>{p.name}</strong>
+                {(term || p.description) && <small>{term ? `${catName(p.categoryId)}${p.description ? `: ${p.description}` : ""}` : p.description}</small>}
+                <span className="price">
+                  {money(p.promoPriceCents ?? p.priceCents)}
+                  {n > 0 ? <span className="badge">{n}</span> : <IconPlus size={16} />}
+                </span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
     </div>
   );
 }

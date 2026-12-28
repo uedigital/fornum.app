@@ -62,7 +62,7 @@ export async function getCourierApp(token: string) {
 }
 
 export async function getDining() {
-  return { settings: clone(mock.diningSettings), sessions: clone(mock.tableSessions), products: clone(mock.products) };
+  return { settings: clone(mock.diningSettings), sessions: clone(mock.tableSessions), products: clone(mock.products), categories: clone(mock.categories) };
 }
 
 export async function getCustomers(storeSlug: string) {
