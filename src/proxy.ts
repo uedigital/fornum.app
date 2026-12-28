@@ -11,8 +11,26 @@ import { memberFor } from "@/lib/team";
  * o envio de pedido e o link do motoboy continuam abertos. O índice de telas
  * (a página inicial) é só do Administrador.
  */
+/** Loja pelo subdomínio (minha-loja.fornum.com.br), quando FORNUM_DOMAIN está configurado. */
+function storeFromHost(host: string | null): string | null {
+  const base = (process.env.FORNUM_DOMAIN ?? "").toLowerCase();
+  const h = (host ?? "").toLowerCase().split(":")[0];
+  if (!base || !h.endsWith(`.${base}`)) return null;
+  const sub = h.slice(0, -(base.length + 1));
+  return /^[a-z0-9-]{2,40}$/.test(sub) && sub !== "www" ? sub : null;
+}
+
 export async function proxy(req: NextRequest) {
   const { pathname, search } = req.nextUrl;
+
+  // endereço curto do cardápio: minha-loja.fornum.com.br/cardapio (ou /cardapio no domínio principal)
+  const sub = storeFromHost(req.headers.get("host"));
+  if (pathname === "/cardapio" || pathname.startsWith("/cardapio/") || (sub && pathname === "/")) {
+    const slug = sub ?? (await getCurrentStore()).slug;
+    const url = req.nextUrl.clone();
+    url.pathname = `/c/${slug}${pathname.startsWith("/cardapio") ? pathname.slice("/cardapio".length) : ""}`;
+    return NextResponse.rewrite(url);
+  }
   // o cliente manda o pedido com pagamento na entrega por aqui
   if (pathname === "/api/pedidos" && req.method === "POST") return NextResponse.next();
 
@@ -69,5 +87,5 @@ export async function proxy(req: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/", "/loja/:path*", "/cozinha", "/cozinha/:path*", "/api/pedidos", "/api/pedidos/:path*", "/api/equipe/:path*", "/api/cardapio"],
+  matcher: ["/", "/cardapio", "/cardapio/:path*", "/loja/:path*", "/cozinha", "/cozinha/:path*", "/api/pedidos", "/api/pedidos/:path*", "/api/equipe/:path*", "/api/cardapio"],
 };

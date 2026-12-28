@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { FornumSymbol, Wordmark } from "./brand";
 import { useDiningSettings } from "@/lib/store-settings";
+import { StoreLinks } from "./store-links";
 import type { DiningSettings } from "@/lib/types";
 import { canOpen, homeOf, type Role } from "@/lib/roles";
 
@@ -21,7 +22,7 @@ const sections = [
 ] as const;
 
 /** role vazio = ainda carregando: esconde o que é só do Administrador. */
-export function StoreNav({ storeName, city, dining, account, role }: { storeName: string; city: string; dining: DiningSettings; account?: React.ReactNode; role?: Role }) {
+export function StoreNav({ storeName, city, slug, dining, account, role }: { storeName: string; city: string; slug: string; dining: DiningSettings; account?: React.ReactNode; role?: Role }) {
   const path = usePathname();
   const [d] = useDiningSettings(dining);
   return (
@@ -37,10 +38,7 @@ export function StoreNav({ storeName, city, dining, account, role }: { storeName
           </Link>
         ))}
       </nav>
-      <div className="topbar-store">
-        <strong>{storeName}</strong>
-        <span>{city}</span>
-      </div>
+      <StoreLinks storeName={storeName} city={city} slug={slug} />
       {account}
     </header>
   );

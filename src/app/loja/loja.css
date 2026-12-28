@@ -428,3 +428,22 @@ dialog.modal--wide { width: min(760px, calc(100vw - 32px)); }
 .a-street { grid-column: span 4; } .a-number { grid-column: span 1; } .a-compl { grid-column: span 1; }
 .a-district { grid-column: span 2; } .a-city { grid-column: span 2; } .a-state { grid-column: span 1; } .a-cep { grid-column: span 1; }
 @media (max-width: 700px) { .address-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .address-grid .field { grid-column: span 2; } .a-number, .a-compl, .a-state, .a-cep { grid-column: span 1; } }
+
+/* nome da loja: links e QR Code do cardápio */
+.store-links { position: relative; padding-left: var(--s-md); }
+.sl-trigger { display: flex; flex-direction: column; align-items: flex-start; line-height: 1.25; background: none; border: 0; padding: 6px 8px; margin: -6px -8px; border-radius: var(--r-sm, 6px); cursor: pointer; font: inherit; color: inherit; text-align: left; }
+.sl-trigger:hover { background: var(--surface-2, rgba(0,0,0,.04)); }
+.sl-trigger:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.sl-trigger strong { font-size: var(--t-sm); font-weight: 600; }
+.sl-trigger span { font-size: var(--t-xs); color: var(--muted); }
+.sl-panel { position: absolute; top: calc(100% + 10px); right: 0; z-index: 50; width: min(440px, calc(100vw - 24px)); background: var(--surface); border: 1px solid var(--rule); border-radius: var(--r-card); box-shadow: 0 12px 32px rgba(0,0,0,.14); padding: var(--s-md); display: flex; flex-direction: column; gap: var(--s-md); }
+.sl-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s-sm); }
+.sl-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px var(--s-sm); align-items: center; }
+.sl-label { grid-column: 1 / -1; font-size: var(--t-xs); color: var(--muted); }
+.sl-url { font-weight: 600; overflow-wrap: anywhere; min-width: 0; }
+.sl-list small { grid-column: 1; font-size: var(--t-xs); color: var(--muted); }
+.sl-list .btn { grid-column: 2; grid-row: 2 / span 2; }
+.sl-qr { display: flex; gap: var(--s-md); align-items: center; flex-wrap: wrap; border-top: 1px solid var(--rule); padding-top: var(--s-md); }
+.sl-qr img, .sl-qr-wait { width: 160px; height: 160px; border-radius: 8px; border: 1px solid var(--rule); background: #fff; }
+.sl-qr > div { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; flex: 1 1 160px; min-width: 0; }
+.sl-qr small, .sl-note { font-size: var(--t-xs); color: var(--muted); }
