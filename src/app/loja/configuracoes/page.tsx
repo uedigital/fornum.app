@@ -7,6 +7,7 @@ import { ModeSwitch } from "./mode-switch";
 import { currentSession } from "@/lib/session";
 import { listMembers, recentAccess, type AccessAction } from "@/lib/team";
 import { turnstileOn } from "@/lib/turnstile";
+import { emailOn } from "@/lib/email";
 import { SettingsForm } from "./settings-form";
 import { TeamPanel } from "./team-panel";
 
@@ -97,6 +98,8 @@ function Protecao() {
       <dt>Tentativas erradas</dt><dd>5 seguidas no mesmo e-mail travam a entrada por 15 minutos</dd>
       <dt>Bloqueio de robôs</dt>
       <dd>{turnstileOn() ? <span className="tag tag--ok">Ligado</span> : <span className="tag tag--alert">Desligado: falta configurar o Cloudflare Turnstile</span>}</dd>
+      <dt>E-mail do convite</dt>
+      <dd>{emailOn() ? <span className="tag tag--ok">Ligado</span> : <span className="tag tag--alert">Desligado: falta configurar a Resend</span>}</dd>
       <dt>Entrar com Google</dt><dd>Só para quem foi convidado com aquele e-mail</dd>
     </dl>
   );

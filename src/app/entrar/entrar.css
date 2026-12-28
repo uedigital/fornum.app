@@ -24,3 +24,4 @@
 .steps-list { display: flex; flex-direction: column; gap: 8px; margin: 0; padding-left: 20px; font-size: var(--t-sm); }
 .role-card { display: flex; flex-direction: column; gap: 4px; padding: var(--s-sm) var(--s-md); border: 1px solid var(--rule); border-radius: 10px; background: var(--paper); font-size: var(--t-sm); }
 .btn-line { min-height: 44px; width: 100%; justify-content: center; border-color: var(--rule-strong); }
+.turnstile { min-height: 65px; display: flex; flex-direction: column; gap: 6px; }

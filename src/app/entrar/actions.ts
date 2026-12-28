@@ -99,7 +99,14 @@ export async function esqueci(_prev: FormState, form: FormData): Promise<FormSta
     captchaToken: captcha(form),
   });
   if (error?.message.toLowerCase().includes("captcha")) return { erro: "Confirme que você não é um robô e tente de novo.", email };
-  if (error?.status === 429) return { erro: "Muitos pedidos de troca de senha. Aguarde alguns minutos.", email };
+  if (error?.status === 429 || /rate limit/i.test(error?.message ?? "")) return { erro: "Muitos pedidos de troca de senha. Aguarde alguns minutos.", email };
+  if (error) {
+    // o servidor de e-mail padrão do Supabase só entrega para a equipe do projeto e manda pouquíssimos por hora
+    console.error("esqueci", error.status, error.message);
+    const store = await getCurrentStore();
+    await logAccess({ storeSlug: store.slug, email, action: "senha_esqueci", detail: `falhou: ${error.message}`.slice(0, 200), ip, userAgent });
+    return { erro: "Não conseguimos mandar o e-mail agora. Avise o Administrador da loja: o envio de e-mails do login precisa de ajuste.", email };
+  }
   const store = await getCurrentStore();
   await logAccess({ storeSlug: store.slug, email, action: "senha_esqueci", ip, userAgent });
   return { ok: "Se esse e-mail for da equipe, chega em instantes um link para criar uma nova senha. Confira também o spam.", email };

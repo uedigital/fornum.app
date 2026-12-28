@@ -31,7 +31,7 @@ export function LoginForm() {
         <label htmlFor="senha">Senha</label>
         <PasswordInput id="senha" name="senha" autoComplete="current-password" />
       </div>
-      <Turnstile />
+      <Turnstile resetKey={state} />
       {erro && (
         <p className="notice notice--alert" role="alert">
           <span>{erro}</span>

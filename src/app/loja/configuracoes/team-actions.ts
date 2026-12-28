@@ -1,7 +1,9 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { isRole, type Role } from "@/lib/roles";
+import { getCurrentStore } from "@/lib/data";
+import { inviteEmail, sendEmail } from "@/lib/email";
+import { isRole, ROLE_LABEL, type Role } from "@/lib/roles";
 import { reqInfo, requireRole } from "@/lib/session";
 import { createInvite, logAccess, removeMember, setRole } from "@/lib/team";
 
@@ -9,6 +11,8 @@ export interface InviteResult {
   erro?: string;
   link?: string;
   email?: string;
+  /** o convite também saiu por e-mail */
+  emailed?: boolean;
   role?: Role;
 }
 
@@ -25,8 +29,12 @@ export async function convidar(_prev: InviteResult, form: FormData): Promise<Inv
   if ("erro" in r) return { erro: r.erro };
   const info = await reqInfo();
   await logAccess({ storeSlug: s.storeSlug, userId: s.user.id, email: s.member.email, action: "convite_criado", detail: `${email} como ${role}`, ip: info.ip, userAgent: info.userAgent });
+  const link = `${info.origin}/convite/${r.token}`;
+  const store = await getCurrentStore();
+  const m = inviteEmail(store.name, ROLE_LABEL[role], link);
+  const emailed = await sendEmail(email, m.subject, m.text, m.html);
   revalidatePath("/loja/configuracoes");
-  return { link: `${info.origin}/convite/${r.token}`, email, role };
+  return { link, email, role, emailed };
 }
 
 export async function mudarNivel(id: string, role: string): Promise<string | null> {

@@ -21,7 +21,7 @@ export default function EsqueciPage() {
             <label htmlFor="email">E-mail da sua conta</label>
             <input id="email" name="email" type="email" className="input" autoComplete="username" defaultValue={state.email} required />
           </div>
-          <Turnstile />
+          <Turnstile resetKey={state} />
           {state.erro && <p className="notice notice--alert" role="alert"><span>{state.erro}</span></p>}
           <button type="submit" className="btn btn--primary" disabled={pending} aria-busy={pending}>
             {pending ? "Enviando…" : "Mandar o link"}

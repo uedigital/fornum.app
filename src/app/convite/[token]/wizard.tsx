@@ -58,7 +58,7 @@ export function InviteWizard(p: { token: string; email: string; role: Role; role
           <label htmlFor="confirma">Repita a senha</label>
           <PasswordInput id="confirma" name="confirma" autoComplete="new-password" />
         </div>
-        <Turnstile />
+        <Turnstile resetKey={state} />
         {state.erro && <p className="notice notice--alert" role="alert"><span>{state.erro}</span></p>}
         <button type="submit" className="btn btn--primary" disabled={pending} aria-busy={pending}>
           {pending ? "Criando a conta…" : p.role === "admin" ? "Criar conta e seguir" : "Criar conta e entrar"}

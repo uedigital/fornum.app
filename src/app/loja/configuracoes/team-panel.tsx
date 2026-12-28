@@ -40,7 +40,7 @@ export function TeamPanel({ members, meId, storeName }: { members: Member[]; meI
       {state.link && (
         <div className="notice notice--ok invite-link" role="status">
           <span>
-            Convite para <strong>{state.email}</strong> como {ROLE_LABEL[state.role!]}. Mande o link para a pessoa; ele vale 7 dias e funciona uma vez.
+            Convite para <strong>{state.email}</strong> como {ROLE_LABEL[state.role!]}. {state.emailed ? "Enviamos o link por e-mail (peça para conferir o spam). Se preferir, mande também pelo WhatsApp." : "O envio por e-mail ainda não está ligado: mande o link pelo WhatsApp."} Ele vale 7 dias e funciona uma vez.
           </span>
           <input className="input" readOnly value={state.link} aria-label="Link do convite" onFocus={(e) => e.currentTarget.select()} />
           <div className="invite-actions">
