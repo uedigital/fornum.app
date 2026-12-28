@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { dayWord, hhmm as clockOf, whenLabel } from "@/lib/hours";
 import { IconCheck } from "@/components/icons";
 import { money } from "@/lib/money";
 import type { OrderStatus as Status, PaymentMethod } from "@/lib/types";
@@ -22,6 +23,7 @@ interface Tracking {
   payment: "aguardando" | "aprovado" | "na_entrega" | "recusado";
   createdAt: string;
   steps: { status: string; at: string }[];
+  scheduledFor: string | null;
 }
 
 const hhmm = (iso: string) => new Date(iso).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" });
@@ -103,7 +105,12 @@ export function OrderStatus({ code }: { code: string }) {
       ];
 
   const cancelled = live?.status === "cancelado";
-  const lead = !live
+  // pedido feito com a loja fechada: entra na cozinha no horário escolhido
+  const sched = live?.scheduledFor ? Date.parse(live.scheduledFor) : o.scheduledFor ?? null;
+  const waiting = sched !== null && sched > Date.now() && (!live || live.status === "analise");
+  const lead = waiting
+    ? `Agendado: entra na cozinha ${whenLabel(sched!)}.`
+    : !live
     ? "Já está na cozinha."
     : cancelled
       ? "A loja cancelou o pedido. Se você pagou online, o valor volta pelo mesmo meio de pagamento."
@@ -139,7 +146,7 @@ export function OrderStatus({ code }: { code: string }) {
 
       <dl className="cx-card cx-kv">
         <dt>{o.address ? "Previsão de entrega" : "Previsão para retirar"}</dt>
-        <dd className="num">{at(o.etaMin - 5)} a {at(o.etaMin + 5)}</dd>
+        <dd className="num">{sched !== null ? `${dayWord(sched)}, ${clockOf(sched + (o.etaMin - 5) * 60000)} a ${clockOf(sched + (o.etaMin + 5) * 60000)}` : `${at(o.etaMin - 5)} a ${at(o.etaMin + 5)}`}</dd>
         <dt>Pagamento</dt>
         <dd>{METHOD[o.method]}, {money(o.totalCents)}</dd>
         <dt>{o.address ? "Endereço" : "Retirada"}</dt>

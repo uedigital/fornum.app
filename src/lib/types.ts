@@ -164,7 +164,8 @@ export interface Order {
   createdAt: number;
   /** minutos previstos até entregar ou ficar pronto */
   promisedMin: number;
-  scheduledFor?: string;
+  /** pedido feito com a loja fechada: início do horário agendado (ISO) */
+  scheduledFor?: string | null;
   customerNotified?: boolean;
 }
 

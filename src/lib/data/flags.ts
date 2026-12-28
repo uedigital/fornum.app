@@ -1,15 +1,19 @@
 // Chaves de operação da loja, guardadas no banco. Só no servidor.
 
 import { ready } from "@/lib/db";
+import type { Scheduling, StoreHours } from "@/lib/hours";
 
 export interface StoreFlags {
   /** mostra os pedidos, conversas, clientes e mesas de exemplo junto com os reais */
   demo: boolean;
+  /** horário de funcionamento; null enquanto o Administrador não definir (aí a loja conta como sempre aberta) */
+  hours: StoreHours | null;
+  scheduling: Scheduling;
 }
 
 const g = globalThis as typeof globalThis & { __fornumFlags?: Map<string, StoreFlags> };
 const memory = (g.__fornumFlags ??= new Map<string, StoreFlags>());
-const DEFAULT: StoreFlags = { demo: true };
+const DEFAULT: StoreFlags = { demo: true, hours: null, scheduling: { enabled: false, perSlot: 3 } };
 
 export async function getFlags(storeSlug: string): Promise<StoreFlags> {
   const sql = await ready();

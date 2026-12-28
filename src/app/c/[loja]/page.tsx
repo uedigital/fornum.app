@@ -1,6 +1,8 @@
 import { Suspense } from "react";
+import { connection } from "next/server";
 import type { Metadata } from "next";
 import { getMenu } from "@/lib/data";
+import { storeClock } from "@/lib/data/schedule";
 import { Menu } from "./menu";
 
 export const metadata: Metadata = { title: "Cardápio da Hugo’s Pizza" };
@@ -15,7 +17,8 @@ export default function CustomerMenuPage({ params }: PageProps<"/c/[loja]">) {
 
 async function Loaded({ params }: { params: Promise<{ loja: string }> }) {
   const { loja } = await params;
+  await connection();
   // o cardápio salvo da loja, lido a cada visita: o que a loja esgota some na hora
-  const menu = await getMenu(loja);
-  return <Menu categories={menu.categories} products={menu.products} complements={menu.complements} pizzaRules={menu.pizzaRules} />;
+  const [menu, clock] = await Promise.all([getMenu(loja), storeClock(loja)]);
+  return <Menu categories={menu.categories} products={menu.products} complements={menu.complements} pizzaRules={menu.pizzaRules} clock={clock} />;
 }

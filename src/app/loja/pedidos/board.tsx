@@ -11,6 +11,7 @@ import { DeliveryCodeForm } from "@/components/delivery-code-form";
 import { openChannel, type LojaMsg } from "@/lib/channel";
 import { useDiningSettings } from "@/lib/store-settings";
 import { clock, lateBy, paymentLabel, realNow } from "@/lib/order-format";
+import { scheduleText } from "@/lib/hours";
 import type {
   Courier,
   Customer,
@@ -245,7 +246,7 @@ function reducer(s: State, a: Action): State {
     case "live": {
       // pedido feito no cardápio: entra com o status do banco (ou vai direto para o preparo com o aceite automático)
       const o = a.order;
-      const age = Math.max(0, Math.round((Date.now() - Date.parse(o.createdAtIso)) / 60000));
+      const age = Math.max(0, Math.round((Date.now() - Date.parse(o.scheduledFor ?? o.createdAtIso)) / 60000));
       const status: OrderStatus = o.status === "analise" && s.auto ? "preparo" : o.status;
       const { customerPhone, createdAtIso, ...order } = o;
       void createdAtIso;
@@ -898,7 +899,7 @@ function OrderCard({ o, now, selected, onPick, courier }: { o: Order; now: numbe
             Passou {late} min do previsto
           </span>
         )}
-        {o.scheduledFor && <span className="tag">Agendado para {o.scheduledFor}</span>}
+        {o.scheduledFor && <span className="tag">Agendado para {scheduleText(o.scheduledFor)}</span>}
         {o.channel && o.channel !== "proprio" && <span className="tag tag--accent">{o.channel === "ifood" ? "iFood" : "99Food"}</span>}
         {o.status === "pronto" && o.customerNotified && <span className="tag">Cliente avisado</span>}
         {o.type === "mesa" ? (
@@ -1202,7 +1203,7 @@ function OrderView({ order: o, now, courier, onAdvance, code, onFinish }: { orde
         <span className={`tag${o.status === "finalizado" ? " tag--ok" : " tag--accent"}`}>{STATUS_LABEL[o.status]}</span>
         <span className="muted num">Feito às {clock(o.createdAt)}, há {now - o.createdAt} min</span>
         {late > 0 && <span className="tag tag--alert"><IconAlert size={12} />Passou {late} min do previsto</span>}
-        {o.scheduledFor && <span className="tag">Agendado para {o.scheduledFor}</span>}
+        {o.scheduledFor && <span className="tag">Agendado para {scheduleText(o.scheduledFor)}</span>}
       </div>
 
       <section aria-label="Itens">
@@ -1251,7 +1252,7 @@ function OrderView({ order: o, now, courier, onAdvance, code, onFinish }: { orde
             <dd>até {clock(o.createdAt + o.promisedMin)}</dd>
           </dl>
         ) : (
-          <p className="muted" style={{ fontSize: "var(--t-sm)" }}>Cliente retira na loja{o.scheduledFor ? ` às ${o.scheduledFor}` : ""}.</p>
+          <p className="muted" style={{ fontSize: "var(--t-sm)" }}>Cliente retira na loja{o.scheduledFor ? `, ${scheduleText(o.scheduledFor)}` : ""}.</p>
         )}
       </section>
 

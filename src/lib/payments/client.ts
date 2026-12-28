@@ -23,6 +23,8 @@ export interface OrderDraft {
   etaMin: number;
   lines: { name: string; detail?: string; qty: number; unitCents: number; pick: MenuPick }[];
   changeForCents?: number | null;
+  /** loja fechada: "abertura" ou o início do intervalo agendado (ms) */
+  when?: "agora" | "abertura" | number;
 }
 
 export function draftFromCart(
@@ -30,6 +32,7 @@ export function draftFromCart(
   code: string,
   etaMin: number,
   changeForCents?: number | null,
+  when?: OrderDraft["when"],
 ): OrderDraft {
   return {
     code,
@@ -39,6 +42,7 @@ export function draftFromCart(
     etaMin,
     lines: cart.lines.map((l) => ({ name: l.name, detail: l.detail, qty: l.qty, unitCents: l.unitCents, pick: l.pick })),
     changeForCents: changeForCents ?? null,
+    when: when ?? "agora",
   };
 }
 

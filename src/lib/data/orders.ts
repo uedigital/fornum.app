@@ -16,9 +16,13 @@ export interface OrderDraft {
   etaMin: number;
   lines: { name: string; detail?: string; qty: number; unitCents: number; pick?: MenuPick }[];
   changeForCents?: number | null;
+  /** loja fechada: "abertura" ou o início do intervalo agendado (ms) */
+  when?: "agora" | "abertura" | number;
 }
 
 export interface CheckedOrder extends OrderDraft {
+  /** preenchido pelo servidor depois de conferir o horário; null = agora */
+  scheduledFor?: Date | null;
   subtotalCents: number;
   feeCents: number;
   totalCents: number;
@@ -171,11 +175,12 @@ export async function saveOrder(o: SaveOrder): Promise<boolean> {
   const d = o.order;
   await sql`
     insert into orders (store_slug, code, customer_id, customer_name, customer_phone, type, address, distance_km,
-      delivery_fee_cents, items, total_cents, payment_method, payment_status, change_for_cents, mp_order_id, promised_min)
+      delivery_fee_cents, items, total_cents, payment_method, payment_status, change_for_cents, mp_order_id, promised_min, scheduled_for)
     values (${o.storeSlug}, ${d.code}, ${o.customerId}, ${o.customerName}, ${digits(o.customerPhone)}, ${d.type}, ${d.address},
       ${d.distanceKm}, ${d.feeCents}, ${sql.json(d.lines)}, ${d.totalCents}, ${o.method}, ${o.paymentStatus},
-      ${d.changeForCents ?? null}, ${o.mpOrderId ?? null}, ${d.etaMin})
+      ${d.changeForCents ?? null}, ${o.mpOrderId ?? null}, ${d.etaMin}, ${d.scheduledFor ?? null})
     on conflict (store_slug, code) do update set
+      scheduled_for = excluded.scheduled_for,
       payment_method = excluded.payment_method,
       payment_status = excluded.payment_status,
       mp_order_id = excluded.mp_order_id,
@@ -211,7 +216,7 @@ export async function setOrderStatus(storeSlug: string, code: string, status: Or
 }
 
 /** Pedidos do cardápio que a loja precisa ver agora: pagos ou para pagar na entrega, ainda abertos. */
-export type LiveOrder = Order & { customerPhone: string; createdAtIso: string };
+export type LiveOrder = Order & { customerPhone: string; createdAtIso: string; scheduledForIso: string | null };
 
 export async function listLiveOrders(storeSlug: string): Promise<LiveOrder[] | null> {
   const sql = await ready();
@@ -220,14 +225,14 @@ export async function listLiveOrders(storeSlug: string): Promise<LiveOrder[] | n
     id: string; code: string; customer_id: string; customer_name: string; customer_phone: string; type: "delivery" | "retirada";
     address: string | null; distance_km: string | null; delivery_fee_cents: number; items: CheckedOrder["lines"]; total_cents: number;
     payment_method: PaymentMethod; payment_status: "aprovado" | "na_entrega"; change_for_cents: number | null; status: OrderStatus;
-    promised_min: number; created_at: Date;
+    promised_min: number; created_at: Date; scheduled_for: Date | null;
   }[]>`
     select * from orders
     where store_slug = ${storeSlug}
       and payment_status in ('aprovado', 'na_entrega')
       and status not in ('finalizado', 'cancelado')
-      and created_at > now() - interval '18 hours'
-    order by created_at`;
+      and (created_at > now() - interval '18 hours' or scheduled_for > now() - interval '6 hours')
+    order by coalesce(scheduled_for, created_at)`;
   return rows.map((r) => {
     const km = r.distance_km === null ? null : Number(r.distance_km);
     const band = km !== null ? quote(mock.distanceBands, mock.deliverySettings, km) : null;
@@ -256,6 +261,8 @@ export async function listLiveOrders(storeSlug: string): Promise<LiveOrder[] | n
       createdAt: 0,
       promisedMin: r.promised_min,
       createdAtIso: r.created_at.toISOString(),
+      scheduledForIso: r.scheduled_for?.toISOString() ?? null,
+      scheduledFor: r.scheduled_for?.toISOString() ?? null,
     } satisfies LiveOrder;
   });
 }
@@ -269,14 +276,15 @@ export interface Tracking {
   payment: "aguardando" | "aprovado" | "na_entrega" | "recusado";
   createdAt: string;
   steps: { status: string; at: string }[];
+  scheduledFor: string | null;
 }
 
 export async function getTracking(storeSlug: string, code: string): Promise<Tracking | null> {
   const sql = await ready();
   if (!sql) return null;
-  const [r] = await sql<{ status: OrderStatus; type: Tracking["type"]; payment_status: Tracking["payment"]; created_at: Date; status_log: Tracking["steps"] }[]>`
-    select status, type, payment_status, created_at, status_log from orders
+  const [r] = await sql<{ status: OrderStatus; type: Tracking["type"]; payment_status: Tracking["payment"]; created_at: Date; status_log: Tracking["steps"]; scheduled_for: Date | null }[]>`
+    select status, type, payment_status, created_at, status_log, scheduled_for from orders
     where store_slug = ${storeSlug} and code = ${code} and created_at > now() - interval '2 days'`;
   if (!r) return null;
-  return { status: r.status, type: r.type, payment: r.payment_status, createdAt: r.created_at.toISOString(), steps: r.status_log };
+  return { status: r.status, type: r.type, payment: r.payment_status, createdAt: r.created_at.toISOString(), steps: r.status_log, scheduledFor: r.scheduled_for?.toISOString() ?? null };
 }

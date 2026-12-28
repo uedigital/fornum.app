@@ -22,6 +22,10 @@ export interface PlacedOrder {
   address: string | null;
   etaMin: number;
   placedAt: string;
+  /** loja fechada: para a abertura ou um horário agendado */
+  when?: "agora" | "abertura" | number;
+  /** horário agendado (ms), para mostrar na confirmação */
+  scheduledFor?: number | null;
 }
 
 interface CartState {

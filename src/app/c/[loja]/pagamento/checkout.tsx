@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
+import { hhmm, whenLabel } from "@/lib/hours";
+import type { Slot, StoreClock } from "@/lib/data/schedule";
 import { useRouter, useSearchParams } from "next/navigation";
 import { IconAlert, IconBack } from "@/components/icons";
 import { money, parseCents } from "@/lib/money";
@@ -42,6 +44,14 @@ export function Checkout() {
   const [code] = useState(newCode);
   const [leaving, setLeaving] = useState(false);
   const slug = cart.store.slug;
+  // loja fechada: o cliente escolhe, sem opção marcada de antemão, abertura ou horário agendado
+  const clock = useClock(slug);
+  const [when, setWhen] = useState<"abertura" | number | null>(null);
+  const closed = !!clock && !clock.open;
+  const canSchedule = closed && clock.scheduling.enabled && !!clock.next;
+  const firstSlot = canSchedule ? clock.slots[0] : undefined;
+  const whenSent: "agora" | "abertura" | number = closed ? (when ?? "agora") : "agora";
+  const whenMissing = closed && when === null;
   // links de estado (erro, recusado) abrem com uma sacola de exemplo
   const seeded = useRef(false);
   useEffect(() => {
@@ -87,6 +97,8 @@ export function Checkout() {
     address: cart.mode === "delivery" ? cart.address?.text ?? null : null,
     etaMin,
     placedAt: new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }),
+    when: whenSent,
+    scheduledFor: closed && clock?.next ? (when === "abertura" ? clock.next.start : typeof when === "number" ? when : null) : null,
   });
 
   /** Cartão de verdade: o formulário do Mercado Pago gera o token e o servidor do Fornum cria o pagamento. */
@@ -96,7 +108,7 @@ export function Checkout() {
     try {
       res = await api("/api/pagamentos/cartao", {
         method: "POST",
-        body: JSON.stringify({ loja: slug, pedido: draftFromCart(cart, code, etaMin), cartao: card, tipo: card.tipo, cliente: customer }),
+        body: JSON.stringify({ loja: slug, pedido: draftFromCart(cart, code, etaMin, null, whenSent), cartao: card, tipo: card.tipo, cliente: customer }),
       });
     } catch (e) {
       setDeclined(e instanceof Error ? e.message : "Não foi possível falar com o Mercado Pago.");
@@ -117,7 +129,7 @@ export function Checkout() {
   };
 
   const submit = () => {
-    if (changeBad || liveCard || !customer) return;
+    if (changeBad || liveCard || !customer || whenMissing || (closed && !canSchedule)) return;
     const order = buildOrder();
     if (method === "pix") {
       cart.place(order, false);
@@ -146,7 +158,7 @@ export function Checkout() {
     fetch("/api/pedidos", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ loja: slug, pedido: draftFromCart(cart, code, etaMin, method === "dinheiro" ? changeCents : null), cliente: customer, metodo: method }),
+      body: JSON.stringify({ loja: slug, pedido: draftFromCart(cart, code, etaMin, method === "dinheiro" ? changeCents : null, whenSent), cliente: customer, metodo: method }),
     })
       .then(async (res) => {
         const r = await res.json().catch(() => ({}));
@@ -210,7 +222,11 @@ export function Checkout() {
         )}
       </section>
 
-      {customer && !editing && (
+      {customer && !editing && closed && (
+        <WhenPicker clock={clock!} canSchedule={canSchedule} firstSlot={firstSlot} when={when} onPick={setWhen} />
+      )}
+
+      {customer && !editing && (!closed || (canSchedule && !whenMissing)) && (
       <>
       <fieldset className="cx-card cx-pay">
         <legend>Pagar agora</legend>
@@ -263,6 +279,72 @@ export function Checkout() {
       )}
       <MadeWith />
     </main>
+  );
+}
+
+/** Situação da loja agora, lida do servidor ao abrir o pagamento e a cada minuto. */
+function useClock(slug: string) {
+  const [clock, setClock] = useState<StoreClock | null>(null);
+  useEffect(() => {
+    let stop = false;
+    const pull = () =>
+      fetch(`/api/horarios?loja=${encodeURIComponent(slug)}`, { cache: "no-store" })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((c) => !stop && c && setClock(c))
+        .catch(() => undefined);
+    void pull();
+    const id = window.setInterval(pull, 60_000);
+    return () => {
+      stop = true;
+      window.clearInterval(id);
+    };
+  }, [slug]);
+  return clock;
+}
+
+function WhenPicker({ clock, canSchedule, firstSlot, when, onPick }: { clock: StoreClock; canSchedule: boolean; firstSlot?: Slot; when: "abertura" | number | null; onPick: (w: "abertura" | number) => void }) {
+  if (!canSchedule || !clock.next) {
+    return (
+      <section className="cx-card" aria-labelledby="qd">
+        <h2 id="qd">A loja está fechada</h2>
+        <p>{clock.next ? `Abre ${whenLabel(clock.next.start)}. ` : ""}Por enquanto a loja não aceita pedidos com ela fechada. Sua sacola fica salva neste celular.</p>
+      </section>
+    );
+  }
+  const openFull = !firstSlot || firstSlot.left <= 0;
+  const slots = clock.slots;
+  return (
+    <fieldset className="cx-card cx-when">
+      <legend>A loja está fechada. Quando você quer o pedido?</legend>
+      <p className="muted">Ela abre {whenLabel(clock.next.start)}. Escolha uma das opções para continuar.</p>
+      <label className="cx-opt cx-opt--pay" data-checked={when === "abertura" || undefined}>
+        <input type="radio" name="quando" checked={when === "abertura"} disabled={openFull} onChange={() => onPick("abertura")} />
+        <span>
+          <strong>Na abertura, {whenLabel(clock.next.start)}</strong>
+          <small>{openFull ? "Lotado: escolha um horário abaixo." : "Seu pedido é o primeiro a entrar na cozinha quando a loja abrir."}</small>
+        </span>
+      </label>
+      <div className="cx-when-slots" role="radiogroup" aria-label="Horário agendado, de 15 em 15 minutos">
+        <strong>Ou agende um horário</strong>
+        <div className="cx-slots">
+          {slots.slice(1).map((s) => (
+            <button
+              key={s.at}
+              type="button"
+              role="radio"
+              aria-checked={when === s.at}
+              className="cx-slot"
+              disabled={s.left <= 0}
+              onClick={() => onPick(s.at)}
+            >
+              {hhmm(s.at)}
+              {s.left <= 0 && <small>lotado</small>}
+            </button>
+          ))}
+        </div>
+      </div>
+      {typeof when === "number" && <p className="cx-step"><strong>Pedido agendado para {whenLabel(when)}.</strong> O pedido entra na cozinha nesse horário.</p>}
+    </fieldset>
   );
 }
 

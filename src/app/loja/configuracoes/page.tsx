@@ -4,6 +4,7 @@ import { connection } from "next/server";
 import { getCurrentStore, getDiningSettings } from "@/lib/data";
 import { getFlags } from "@/lib/data/flags";
 import { ModeSwitch } from "./mode-switch";
+import { HoursForm } from "./hours-form";
 import { currentSession } from "@/lib/session";
 import { listMembers, recentAccess, type AccessAction } from "@/lib/team";
 import { turnstileOn } from "@/lib/turnstile";
@@ -105,6 +106,12 @@ function Protecao() {
   );
 }
 
+async function Hours() {
+  await connection();
+  const { hours, scheduling } = await getFlags((await getCurrentStore()).slug);
+  return <HoursForm hours={hours} scheduling={scheduling} />;
+}
+
 async function Mode() {
   await connection();
   const store = await getCurrentStore();
@@ -122,6 +129,13 @@ export default async function ConfiguracoesPage() {
           <p>Só o Administrador vê esta tela: atendimento, equipe, recebimento e segurança.</p>
         </div>
       </div>
+      <section className="panel settings-section" aria-labelledby="horario">
+        <h2 id="horario">Horário de funcionamento</h2>
+        <Suspense fallback={<p className="muted">Carregando…</p>}>
+          <Hours />
+        </Suspense>
+      </section>
+
       <section className="panel settings-section" aria-labelledby="modo">
         <h2 id="modo">Modo de operação</h2>
         <Suspense fallback={<p className="muted">Carregando…</p>}>

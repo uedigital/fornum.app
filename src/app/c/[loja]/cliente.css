@@ -175,3 +175,12 @@ dialog.sheet::backdrop { background: var(--scrim); }
 .cx-step p { font-size: var(--t-sm); color: var(--ink-2); }
 .cx-check { display: flex; gap: 10px; align-items: flex-start; font-size: var(--t-sm); color: var(--ink-2); cursor: pointer; }
 .cx-check input { flex: none; width: 20px; height: 20px; margin: 1px 0 0; accent-color: var(--store-accent); }
+.cx-closed { margin: 12px 0 0; padding: 10px 12px; border-radius: 10px; background: var(--cx-warn-bg, #fbefdc); color: var(--cx-ink, #221c19); font-size: 14px; line-height: 1.45; }
+.cx-when { display: flex; flex-direction: column; gap: 10px; }
+.cx-when-slots { display: flex; flex-direction: column; gap: 8px; }
+.cx-slots { display: flex; flex-wrap: wrap; gap: 8px; }
+.cx-slot { min-width: 72px; min-height: 44px; padding: 6px 10px; border: 1px solid var(--cx-rule, #e2d8d0); border-radius: 10px; background: #fff; font: inherit; font-variant-numeric: tabular-nums; display: flex; flex-direction: column; align-items: center; justify-content: center; cursor: pointer; }
+.cx-slot small { font-size: 11px; color: var(--cx-muted, #6b5e57); }
+.cx-slot[aria-checked="true"] { border-color: var(--accent, #8e2a1e); background: var(--accent, #8e2a1e); color: #fff; }
+.cx-slot:disabled { opacity: .45; cursor: not-allowed; }
+.cx-slot:focus-visible { outline: 2px solid var(--accent, #8e2a1e); outline-offset: 2px; }

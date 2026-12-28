@@ -7,6 +7,7 @@ import { IconCheck } from "@/components/icons";
 import { openChannel } from "@/lib/channel";
 import { clock } from "@/lib/order-format";
 import { useDiningSettings } from "@/lib/store-settings";
+import { scheduleText } from "@/lib/hours";
 import type { DiningSettings, Order } from "@/lib/types";
 
 type Filter = "todos" | "delivery" | "retirada" | "mesa";
@@ -45,7 +46,7 @@ export function Kds({ initialOrders, initialNow, dining, storeSlug, account, can
         const t = Date.now();
         setDbOrders(list.map(({ customerPhone, createdAtIso, ...o }) => {
           void customerPhone;
-          return { ...o, ageMin: Math.max(0, Math.round((t - Date.parse(createdAtIso)) / 60000)) };
+          return { ...o, ageMin: Math.max(0, Math.round((t - Date.parse(o.scheduledFor ?? createdAtIso)) / 60000)) };
         }));
       } catch {
         /* sem rede: tenta de novo */
@@ -148,6 +149,7 @@ export function Kds({ initialOrders, initialNow, dining, storeSlug, account, can
                   <span className="ticket-age num">{age} min</span>
                 </header>
                 {o.type !== "mesa" && <p className="ticket-name">{o.customerName}</p>}
+                {o.scheduledFor && <p className="ticket-name">Agendado para {scheduleText(o.scheduledFor)}</p>}
                 <ul>
                   {o.items.map((it, k) => {
                     if (it.drink) return null;

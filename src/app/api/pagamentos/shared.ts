@@ -1,5 +1,6 @@
 import { getStoreBySlug } from "@/lib/data";
 import { loadMenu } from "@/lib/data/menu";
+import { checkWhen } from "@/lib/data/schedule";
 import { checkDraft, saveCustomer, type CheckedOrder } from "@/lib/data/orders";
 import { optInText } from "@/lib/consent";
 import { MpError, mpCredentials, type OrderItem, type Payer } from "@/lib/payments/mercadopago";
@@ -38,6 +39,10 @@ export async function readOrder(req: Request): Promise<ReadOrder | Response> {
   if (!store) return fail(404, "Loja não encontrada.");
   const order = checkDraft(body.pedido, await loadMenu(store.slug));
   if (typeof order === "string") return fail(400, order);
+  // loja fechada: só com agendamento, na abertura ou num horário com vaga
+  const when = await checkWhen(store.slug, (body.pedido as { when?: unknown } | null)?.when, order.code);
+  if (typeof when === "string") return fail(409, when);
+  order.scheduledFor = when.scheduledFor;
   const customer = readCustomer(body.cliente);
   if (!customer) return fail(400, "Faltam seus dados (nome, WhatsApp e e-mail).");
   const customerId = await saveCustomer(store.slug, customer, optInText(store.name));

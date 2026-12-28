@@ -2,20 +2,23 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
 import { IconAlert, IconBag, IconImage, IconPlus } from "@/components/icons";
 import { km, money } from "@/lib/money";
 import { mockRouteDistance } from "@/lib/delivery";
 import type { Category, ComplementGroup, Crust, PizzaRules, Product } from "@/lib/types";
 import { activeCrusts, pizzaPrice } from "@/lib/pizza";
 import { priceLine, type MenuDoc, type MenuPick } from "@/lib/menu-price";
+import { whenLabel } from "@/lib/hours";
+import type { StoreClock } from "@/lib/data/schedule";
 import { useCart } from "./cart";
 import { Sheet } from "./sheet";
 import { MadeWith } from "./made-with";
 
-export function Menu({ categories, products, complements, pizzaRules }: { categories: Category[]; products: Product[]; complements: ComplementGroup[]; pizzaRules: PizzaRules }) {
+export function Menu({ categories, products, complements, pizzaRules, clock }: { categories: Category[]; products: Product[]; complements: ComplementGroup[]; pizzaRules: PizzaRules; clock: StoreClock }) {
   const cart = useCart();
-  const closed = useSearchParams().get("estado") === "fechada";
+  // fechada sem agendamento: dá para ver o cardápio, mas não pedir
+  const closed = !clock.open;
+  const blocked = closed && !(clock.scheduling.enabled && clock.next);
   const [product, setProduct] = useState<Product | null>(null);
   const [bagOpen, setBagOpen] = useState(false);
   const [addrOpen, setAddrOpen] = useState(false);
@@ -36,10 +39,17 @@ export function Menu({ categories, products, complements, pizzaRules }: { catego
           </div>
         </div>
         <div className="cx-facts">
-          {closed ? <span className="cx-pill cx-pill--off">Fechado agora, abre às 18:30</span> : <span className="cx-pill">Aberto agora</span>}
+          {closed ? <span className="cx-pill cx-pill--off">{clock.next ? `Fechado agora, abre ${whenLabel(clock.next.start)}` : "Fechado agora"}</span> : <span className="cx-pill">Aberto agora</span>}
           <span>Entrega de {cart.bands[0].etaMin} a {cart.bands[cart.bands.length - 1].etaMin} min</span>
           <span>Pedido mínimo {money(cart.settings.minOrderCents)}</span>
         </div>
+        {closed && (
+          <p className="cx-closed" role="status">
+            {blocked
+              ? `A loja está fechada${clock.next ? ` e abre ${whenLabel(clock.next.start)}` : ""}. Os pedidos voltam no horário de funcionamento.`
+              : `A loja está fechada agora. Você pode montar o pedido e, no pagamento, escolher se quer receber na abertura (${whenLabel(clock.next!.start)}) ou num horário agendado.`}
+          </p>
+        )}
         <div className="cx-mode" role="group" aria-label="Como receber">
           <button type="button" aria-pressed={cart.mode === "delivery"} onClick={() => cart.setMode("delivery")}>Entrega</button>
           <button type="button" aria-pressed={cart.mode === "retirada"} onClick={() => cart.setMode("retirada")}>Retirar na loja</button>
@@ -71,7 +81,7 @@ export function Menu({ categories, products, complements, pizzaRules }: { catego
             <ul>
               {products.filter((p) => p.categoryId === c.id).map((p) => (
                 <li key={p.id}>
-                  <button type="button" className="cx-item" disabled={!p.available || closed} onClick={() => setProduct(p)}>
+                  <button type="button" className="cx-item" disabled={!p.available || blocked} onClick={() => setProduct(p)}>
                     <span className="cx-item-text">
                       <strong>{p.name}</strong>
                       <span>{p.description}</span>

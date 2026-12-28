@@ -73,7 +73,7 @@ export function PixPay() {
     setPix(null);
     api("/api/pagamentos/pix", {
       method: "POST",
-      body: JSON.stringify({ loja: slug, pedido: draftFromCart(cart, o.code, o.etaMin), tentativa: round, cliente: customer }),
+      body: JSON.stringify({ loja: slug, pedido: draftFromCart(cart, o.code, o.etaMin, null, o.when), tentativa: round, cliente: customer }),
     })
       .then((res) => {
         if (cancelled) return;

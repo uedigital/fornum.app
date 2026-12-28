@@ -404,3 +404,15 @@ dialog.modal--wide { width: min(760px, calc(100vw - 32px)); }
 .cash-sales { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .cash-sales li { display: flex; justify-content: space-between; gap: var(--s-sm); flex-wrap: wrap; }
 .cash-open { max-width: 520px; }
+
+/* horário de funcionamento */
+.hours-form { display: flex; flex-direction: column; gap: var(--s-sm); align-items: stretch; }
+.hours-form h3 { margin: var(--s-sm) 0 0; font-size: var(--t-md, 1rem); }
+.hours-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; max-width: 520px; }
+.hours-list li { display: flex; align-items: center; justify-content: space-between; gap: var(--s-sm); flex-wrap: wrap; min-height: 44px; }
+.hours-list li.is-off strong { color: var(--ink-2); }
+.hours-day { display: flex; align-items: center; gap: 8px; min-height: 44px; cursor: pointer; }
+.hours-times { display: flex; align-items: center; gap: 8px; }
+.hours-times .input { width: 120px; }
+.hours-slot { max-width: 320px; }
+.hours-form > .btn { align-self: flex-start; }
