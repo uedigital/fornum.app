@@ -26,8 +26,11 @@ export function db(): Sql | null {
 export async function ready(): Promise<Sql | null> {
   const sql = db();
   if (!sql) return null;
+  // vários servidores sobem juntos depois de um deploy: a trava garante que só um cria as tabelas por vez
   g.__fornumSchema ??= sql
-    .unsafe(
+    .begin(async (tx) => {
+      await tx`select pg_advisory_xact_lock(724001)`;
+      await tx.unsafe(
       `
       create table if not exists customers (
         id uuid primary key default gen_random_uuid(),
@@ -205,7 +208,8 @@ export async function ready(): Promise<Sql | null> {
       alter table customers enable row level security;
       alter table orders enable row level security;
       `,
-    )
+      );
+    })
     .then(() => undefined)
     .catch((e) => {
       g.__fornumSchema = undefined;
