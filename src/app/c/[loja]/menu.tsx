@@ -4,7 +4,6 @@ import { useState } from "react";
 import Link from "next/link";
 import { IconAlert, IconBag, IconImage, IconPlus } from "@/components/icons";
 import { km, money } from "@/lib/money";
-import { mockRouteDistance } from "@/lib/delivery";
 import type { Category, ComplementGroup, Crust, PizzaRules, Product } from "@/lib/types";
 import { activeCrusts, pizzaPrice } from "@/lib/pizza";
 import { priceLine, type MenuDoc, type MenuPick } from "@/lib/menu-price";
@@ -25,6 +24,7 @@ export function Menu({ categories, products, complements, pizzaRules, clock }: {
   const visibleCats = categories.filter((c) => products.some((p) => p.categoryId === c.id));
   const minOk = cart.subtotalCents >= cart.settings.minOrderCents;
   const outOfRange = cart.delivery && !cart.delivery.ok;
+  const noAddress = cart.mode === "delivery" && !cart.address;
   const doc = { products, complements, pizzaRules };
 
   return (
@@ -63,7 +63,7 @@ export function Menu({ categories, products, complements, pizzaRules, clock }: {
               )}
               {outOfRange && <span>Fora da área de entrega ({km(cart.delivery!.distanceKm)}). Dá para retirar na loja.</span>}
             </div>
-            <button type="button" className="cx-link" onClick={() => setAddrOpen(true)}>Trocar</button>
+            <button type="button" className="cx-link" onClick={() => setAddrOpen(true)}>{cart.address ? "Trocar" : "Informar"}</button>
           </div>
         )}
       </header>
@@ -135,7 +135,12 @@ export function Menu({ categories, products, complements, pizzaRules, clock }: {
           <>
             {!minOk && <p className="cx-warn">Faltam {money(cart.settings.minOrderCents - cart.subtotalCents)} para o pedido mínimo.</p>}
             {outOfRange && <p className="cx-warn">Endereço fora da área de entrega. Troque o endereço ou escolha retirar na loja.</p>}
-            {minOk && !outOfRange ? (
+            {noAddress && (
+              <button type="button" className="cx-link" onClick={() => { setBagOpen(false); setAddrOpen(true); }}>
+                Informe o endereço de entrega para continuar
+              </button>
+            )}
+            {minOk && !outOfRange && !noAddress ? (
               <Link className="cx-cta" href={`/c/${cart.store.slug}/pagamento`}>
                 <span>Continuar para o pagamento</span>
                 <span className="num">{money(cart.totalCents)}</span>
@@ -447,27 +452,36 @@ function AddressSheet({ open, onClose }: { open: boolean; onClose: () => void })
   const cart = useCart();
   const [text, setText] = useState(cart.address?.text ?? "");
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   return (
     <Sheet open={open} onClose={onClose} title="Endereço de entrega">
       <form
         className="cx-form"
-        onSubmit={(e) => {
+        onSubmit={async (e) => {
           e.preventDefault();
           if (!text.trim()) return;
           setBusy(true);
-          // no sistema real: geocodifica e calcula a rota no Google Maps (com cache por endereço)
-          window.setTimeout(() => {
-            cart.setAddress({ text: text.trim(), km: mockRouteDistance(text) });
-            setBusy(false);
+          setError(null);
+          // a distância pela rua é calculada no servidor (Google Maps), com cache por endereço
+          try {
+            const res = await fetch("/api/distancia", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ loja: cart.store.slug, endereco: text }) });
+            const body = (await res.json().catch(() => ({}))) as { km?: number; endereco?: string; erro?: string };
+            if (!res.ok || typeof body.km !== "number") throw new Error(body.erro ?? "Não conseguimos calcular a distância. Tente de novo.");
+            cart.setAddress({ text: text.trim(), km: body.km, found: body.endereco });
             onClose();
-          }, 500);
+          } catch (err) {
+            setError(err instanceof Error ? err.message : "Não conseguimos calcular a distância. Tente de novo.");
+          } finally {
+            setBusy(false);
+          }
         }}
       >
         <label className="cx-field">
           <span>Rua, número e bairro</span>
           <input value={text} onChange={(e) => setText(e.target.value)} autoComplete="street-address" required />
         </label>
-        <p className="cx-help"><IconAlert size={14} /> A taxa é calculada pela distância da rota até a loja. Teste “Campo Bom” para ver um endereço fora da área.</p>
+        <p className="cx-help"><IconAlert size={14} /> A taxa é calculada pela distância da rota, da loja até você. Informe rua, número e bairro.</p>
+        {error && <p className="cx-alert" role="alert">{error}</p>}
         <button type="submit" className="cx-cta" aria-busy={busy} disabled={busy}>
           {busy ? "Calculando a rota…" : "Usar este endereço"}
         </button>

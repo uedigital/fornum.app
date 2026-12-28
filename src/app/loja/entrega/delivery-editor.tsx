@@ -5,14 +5,15 @@ import { salvarEntrega } from "./actions";
 import { IconAlert, IconInfo, IconPlus } from "@/components/icons";
 import { km, money, signedMoney } from "@/lib/money";
 import { MoneyField } from "@/components/money-field";
-import { mockRouteDistance, quote } from "@/lib/delivery";
+import { quote } from "@/lib/delivery";
 import type { DeliverySettings, DistanceBand } from "@/lib/types";
 
 export function DeliveryEditor({ initialBands, initialSettings }: { initialBands: DistanceBand[]; initialSettings: DeliverySettings }) {
   const [bands, setBands] = useState(initialBands);
   const [settings, setSettings] = useState(initialSettings);
   const [address, setAddress] = useState("Rua Exemplo, 1200, Canudos");
-  const [checked, setChecked] = useState({ address: "Rua Exemplo, 1200, Canudos", km: 6.4 });
+  const [checked, setChecked] = useState({ address: "Rua Exemplo, 1200, Canudos (exemplo)", km: 6.4 });
+  const [testErr, setTestErr] = useState<string | null>(null);
   const [saved, setSaved] = useState(true);
   const [msg, setMsg] = useState<{ ok?: string; erro?: string }>({});
   const [pending, start] = useTransition();
@@ -47,7 +48,14 @@ export function DeliveryEditor({ initialBands, initialSettings }: { initialBands
             className="tester-form"
             onSubmit={(e) => {
               e.preventDefault();
-              setChecked({ address, km: mockRouteDistance(address) });
+              setTestErr(null);
+              void fetch("/api/distancia", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ loja: "hugos-pizza", endereco: address }) })
+                .then(async (r) => {
+                  const b = (await r.json().catch(() => ({}))) as { km?: number; endereco?: string; erro?: string };
+                  if (!r.ok || typeof b.km !== "number") return setTestErr(b.erro ?? "Não foi possível calcular.");
+                  setChecked({ address: b.endereco ?? address, km: b.km });
+                })
+                .catch(() => setTestErr("Sem conexão."));
             }}
           >
             <label className="field">
@@ -56,6 +64,7 @@ export function DeliveryEditor({ initialBands, initialSettings }: { initialBands
             </label>
             <button type="submit" className="btn">Calcular</button>
           </form>
+          {testErr && <p className="notice notice--alert" role="alert">{testErr}</p>}
           {q.ok ? (
             <dl className="kv">
               <dt>Distância pela rota</dt>

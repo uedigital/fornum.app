@@ -15,6 +15,8 @@ export interface StoreFlags {
   courierRule: CourierPayRule;
   /** faixas de km (taxa do cliente, repasse do motoboy, tempo) e regras da entrega */
   delivery: { bands: DistanceBand[]; settings: DeliverySettings };
+  /** ponto de saída das entregas (endereço da loja no mapa); sem ele, não há entrega */
+  origin: { lat: number; lng: number; formatted: string } | null;
 }
 
 const g = globalThis as typeof globalThis & { __fornumFlags?: Map<string, StoreFlags> };
@@ -22,6 +24,7 @@ const memory = (g.__fornumFlags ??= new Map<string, StoreFlags>());
 const DEFAULT: StoreFlags = { demo: true, hours: null, scheduling: { enabled: false, perSlot: 3 }, courierRule: { dailyCents: 3000, minimumCents: 8000 },
   // tabela da Hugo's passada pelo Rodrigo em 27/12, até o Administrador salvar outra
   delivery: { bands: mock.distanceBands, settings: mock.deliverySettings },
+  origin: null,
 };
 
 export async function getFlags(storeSlug: string): Promise<StoreFlags> {

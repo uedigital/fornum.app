@@ -416,3 +416,8 @@ dialog.modal--wide { width: min(760px, calc(100vw - 32px)); }
 .hours-times .input { width: 120px; }
 .hours-slot { max-width: 320px; }
 .hours-form > .btn { align-self: flex-start; }
+.origin { display: flex; flex-direction: column; gap: var(--s-sm); margin-bottom: var(--s-md); }
+.origin h2 { font-size: var(--t-lg); font-weight: 600; margin: 0; }
+.origin p { margin: 0; }
+.origin-form { display: flex; align-items: flex-end; gap: var(--s-sm); flex-wrap: wrap; }
+.origin-form .field { flex: 1 1 320px; min-width: 0; }

@@ -15,6 +15,13 @@ export interface CartLine {
   pick: MenuPick;
 }
 
+/** Endereço com a distância calculada pelo servidor. `found` = como o Google entendeu (sem ele, é endereço antigo e pede de novo). */
+export interface CartAddress {
+  text: string;
+  km: number;
+  found?: string;
+}
+
 export interface PlacedOrder {
   code: string;
   method: PaymentMethod;
@@ -38,8 +45,8 @@ interface CartState {
   clear: () => void;
   mode: "delivery" | "retirada";
   setMode: (m: "delivery" | "retirada") => void;
-  address: { text: string; km: number } | null;
-  setAddress: (a: { text: string; km: number } | null) => void;
+  address: CartAddress | null;
+  setAddress: (a: CartAddress | null) => void;
   subtotalCents: number;
   delivery: Quote | null;
   totalCents: number;
@@ -70,14 +77,14 @@ export function CartProvider({ store, bands, settings, children }: { store: Stor
   const k = `fornum:${store.slug}`;
   const [lines, setLines] = useState<CartLine[]>([]);
   const [mode, setMode] = useState<"delivery" | "retirada">("delivery");
-  const [address, setAddress] = useState<{ text: string; km: number } | null>({ text: "Rua Exemplo, 1200, Canudos", km: 6.4 });
+  const [address, setAddress] = useState<CartAddress | null>(null);
   const [placed, setPlaced] = useState<PlacedOrder | null>(null);
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
-    const s = load(k, null as null | { lines: CartLine[]; mode: "delivery" | "retirada"; address: { text: string; km: number } | null; placed: PlacedOrder | null });
+    const s = load(k, null as null | { lines: CartLine[]; mode: "delivery" | "retirada"; address: CartAddress | null; placed: PlacedOrder | null });
     // eslint-disable-next-line react-hooks/set-state-in-effect -- restaura a sacola salva na sessão depois da hidratação
-    if (s) { setLines(s.lines.filter((l) => l.pick)); setMode(s.mode); setAddress(s.address); setPlaced(s.placed); }
+    if (s) { setLines(s.lines.filter((l) => l.pick)); setMode(s.mode); setAddress(s.address?.found ? s.address : null); setPlaced(s.placed); }
     setReady(true);
   }, [k]);
   useEffect(() => {

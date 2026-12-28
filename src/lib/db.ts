@@ -188,6 +188,16 @@ export async function ready(): Promise<Sql | null> {
       );
       create index if not exists courier_settlements_store on courier_settlements (store_slug, settled_at desc);
       alter table courier_settlements enable row level security;
+      create table if not exists geo_cache (
+        key text primary key,
+        km numeric(6,1) not null,
+        formatted text not null,
+        created_at timestamptz not null default now()
+      );
+      alter table geo_cache enable row level security;
+      create table if not exists geo_hits (ip text not null, at timestamptz not null default now());
+      create index if not exists geo_hits_ip on geo_hits (ip, at);
+      alter table geo_hits enable row level security;
       alter table orders add column if not exists status_log jsonb not null default '[]';
       alter table orders add column if not exists scheduled_for timestamptz;
       alter table store_members enable row level security;
