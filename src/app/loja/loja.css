@@ -268,8 +268,8 @@ dialog.modal--wide { width: min(760px, calc(100vw - 32px)); }
 .loc-grid { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: var(--s-lg); align-items: stretch; }
 @media (max-width: 1000px) { .loc-grid { grid-template-columns: minmax(0, 1fr); } }
 .loc-map { position: relative; margin: 0; min-height: 300px; border-radius: var(--r-card); background: var(--paper-2); overflow: hidden; }
-.loc-map svg { position: absolute; inset: 0; width: 100%; height: 100%; }
-.loc-map figcaption { position: absolute; left: 10px; bottom: 8px; font-size: var(--t-xs); color: var(--muted); }
+.loc-map > svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.loc-map figcaption { position: absolute; z-index: 500; left: 10px; bottom: 26px; background: var(--surface); padding: 2px 6px; border-radius: 4px; font-size: var(--t-xs); color: var(--muted); }
 .loc-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; border: 1px solid var(--rule); border-radius: var(--r-card); background: var(--surface); }
 .loc-list li { display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; border-bottom: 1px solid var(--rule); font-size: var(--t-sm); }
 .loc-list li:last-child { border-bottom: 0; }
@@ -524,3 +524,7 @@ dialog.new-order { width: min(1080px, calc(100vw - 24px)); }
 .brand-capa { width: 100%; aspect-ratio: 2 / 1; }
 .brand-logo { width: 140px; aspect-ratio: 1; border-radius: 50%; }
 .brand-field .field-ok { color: var(--ok-ink, var(--ink)); font-size: var(--t-sm); }
+.leaflet-marker-icon.map-pin--velha { background: var(--muted); }
+.leaflet-tooltip.map-tip--velha { background: var(--muted); }
+.leaflet-tooltip-top.map-tip--velha::before { border-top-color: var(--muted); }
+.loc-map:has(.route-map) { position: relative; min-height: 360px; overflow: hidden; border-radius: var(--r-card); }

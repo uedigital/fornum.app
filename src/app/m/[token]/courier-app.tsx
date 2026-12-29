@@ -41,7 +41,7 @@ export function CourierApp(props: {
         </div>
       </header>
 
-      <LocationShare active={open.length > 0} />
+      <LocationShare active={open.length > 0} token={props.token} />
 
       <section className="mb-sum" aria-label="Seu turno">
         <div><span>Entregas</span><strong className="num">{done.length}</strong></div>
@@ -220,9 +220,20 @@ function Checklist({ token, orders, checked, check, onChecked }: { token: string
 /**
  * Localização do motoboy: só com permissão dele, só durante o turno. Nesta página web, o navegador envia a posição
  * enquanto ela estiver aberta e a tela ligada; com o celular bloqueado ou outro app na frente, o envio para.
- * No sistema real, cada leitura vai para o servidor (a cada 15 s ou 50 m) e aparece no mapa da loja.
+ * Cada leitura vai para o servidor (no máximo a cada 15 s, ou antes se andou 50 m) e aparece no mapa da loja.
  */
-function LocationShare({ active }: { active: boolean }) {
+function LocationShare({ active, token }: { active: boolean; token: string }) {
+  const sent = useRef<{ at: number; lat: number; lng: number } | null>(null);
+  const [sendErr, setSendErr] = useState(false);
+  const send = (lat: number, lng: number, acc: number) => {
+    const last = sent.current;
+    const moved = last ? Math.hypot((lat - last.lat) * 111_000, (lng - last.lng) * 96_000) : Infinity;
+    if (last && Date.now() - last.at < 15_000 && moved < 50) return;
+    sent.current = { at: Date.now(), lat, lng };
+    void fetch("/api/motoboy/local", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token, lat, lng, acc }), keepalive: true })
+      .then((r) => setSendErr(!r.ok))
+      .catch(() => setSendErr(true));
+  };
   const [state, setState] = useState<"off" | "asking" | "on" | "denied" | "unsupported">("off");
   const [fix, setFix] = useState<{ lat: number; lng: number; acc: number; at: string } | null>(null);
   const watch = useRef<number | null>(null);
@@ -237,6 +248,7 @@ function LocationShare({ active }: { active: boolean }) {
     watch.current = navigator.geolocation.watchPosition(
       (p) => {
         setState("on");
+        send(p.coords.latitude, p.coords.longitude, Math.round(p.coords.accuracy));
         setFix({ lat: p.coords.latitude, lng: p.coords.longitude, acc: Math.round(p.coords.accuracy), at: new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", second: "2-digit" }) });
       },
       (err) => setState(err.code === err.PERMISSION_DENIED ? "denied" : "off"),
@@ -254,7 +266,8 @@ function LocationShare({ active }: { active: boolean }) {
       {state === "on" ? (
         <>
           <strong>Localização ligada</strong>
-          <span>A loja vê onde você está enquanto esta página estiver aberta. Última posição às {fix?.at}, precisão de {fix?.acc} m.</span>
+          <span>A loja vê onde você está enquanto esta página estiver aberta e a tela ligada. Se abrir o mapa ou bloquear o celular, o envio para até você voltar aqui. Última posição às {fix?.at}, precisão de {fix?.acc} m.</span>
+          {sendErr && <span className="field-error">Sem internet agora: a posição vai de novo assim que voltar.</span>}
           <button type="button" className="link-btn" onClick={stop}>Desligar</button>
         </>
       ) : state === "denied" ? (

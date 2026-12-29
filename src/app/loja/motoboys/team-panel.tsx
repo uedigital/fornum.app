@@ -1,6 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import dynamic from "next/dynamic";
+import type { MapPoint } from "./couriers-map";
 import { IconCopy, IconPlus } from "@/components/icons";
 import { km } from "@/lib/money";
 import type { CourierCheck } from "@/lib/data/courier-checks";
@@ -9,6 +11,7 @@ import { cadastrarMotoboy, removerMotoboy, trocarLink } from "./actions";
 import type { Courier, CourierLocation } from "@/lib/types";
 
 const BASE = "https://fornum.vercel.app/m/";
+const CouriersMap = dynamic(() => import("./couriers-map"), { ssr: false, loading: () => <div className="route-map-box route-map-loading">Carregando o mapa…</div> });
 
 
 const STATUS: Record<CourierLocation["status"], { label: string; cls: string }> = {
@@ -17,8 +20,30 @@ const STATUS: Record<CourierLocation["status"], { label: string; cls: string }> 
   sem_sinal: { label: "Sem sinal", cls: "tag--alert" },
 };
 
-export function TeamPanel({ couriers: initial, locations, storeLocation, canRemove, checks }: { couriers: StoreCourier[]; locations: CourierLocation[]; storeLocation: { lat: number; lng: number }; canRemove: boolean; checks: CourierCheck[] }) {
+export function TeamPanel({ couriers: initial, locations: examples, storeLocation, canRemove, checks, storeSlug }: { couriers: StoreCourier[]; locations: CourierLocation[]; storeLocation: { lat: number; lng: number }; canRemove: boolean; checks: CourierCheck[]; storeSlug: string }) {
   const [couriers, setCouriers] = useState(initial);
+  // posições de verdade, vindas do link de cada motoboy; atualiza a cada 20 s
+  const [live, setLive] = useState<CourierLocation[]>([]);
+  useEffect(() => {
+    let stop = false;
+    const pull = async () => {
+      try {
+        const r = await fetch(`/api/pedidos/motoboys?loja=${encodeURIComponent(storeSlug)}`, { cache: "no-store" });
+        const b = (await r.json()) as { locais?: CourierLocation[] };
+        if (!stop && r.ok && b.locais) setLive(b.locais);
+      } catch { /* sem rede: tenta de novo */ }
+    };
+    void pull();
+    const id = window.setInterval(pull, 20000);
+    return () => { stop = true; window.clearInterval(id); };
+  }, [storeSlug]);
+  const locations = [...live, ...examples.filter((e) => !live.some((l) => l.courierId === e.courierId))];
+  const points: MapPoint[] = locations.flatMap((l) => {
+    const c = couriers.find((x) => x.id === l.courierId);
+    if (!c) return [];
+    const label = l.status === "sem_sinal" ? `sem sinal há ${l.minutesAgo} min` : l.status === "na_loja" ? "na loja" : l.orderCode ? `levando ${l.orderCode}` : "em rota";
+    return [{ id: l.courierId, name: c.name.split(" ")[0], lat: l.lat, lng: l.lng, tone: l.status === "sem_sinal" ? ("velha" as const) : ("ok" as const), label }];
+  });
   const [confirm, setConfirm] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const checkOf = (id: string) => checks.find((c) => c.courierId === id);
@@ -50,13 +75,13 @@ export function TeamPanel({ couriers: initial, locations, storeLocation, canRemo
         <div className="page-head">
           <div>
             <h2 id="loc-title" style={{ fontSize: "var(--t-lg)", fontWeight: 600 }}>Onde estão os motoboys</h2>
-            <p>Posição enviada pelo app do motoboy durante o turno. No sistema, aparece no mapa do Google.</p>
+            <p>Posição enviada pelo link de cada motoboy, quando ele liga a localização. Atualiza a cada 20 segundos. No celular, o envio para quando ele troca de app ou bloqueia a tela.</p>
           </div>
         </div>
         <div className="loc-grid">
-          <figure className="loc-map" aria-label="Mapa ilustrativo com a loja e os motoboys">
-            <MapSketch couriers={couriers} locations={locations} store={storeLocation} />
-            <figcaption>Desenho ilustrativo com posições de exemplo.</figcaption>
+          <figure className="loc-map">
+            <CouriersMap store={storeLocation} points={points} />
+            <figcaption>{points.length ? "Cinza: sem posição nova há 5 min ou mais." : "Nenhum motoboy com a localização ligada agora."}</figcaption>
           </figure>
           <ul className="loc-list">
             {couriers.map((c) => {

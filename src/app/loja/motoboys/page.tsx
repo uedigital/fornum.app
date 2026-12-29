@@ -6,6 +6,7 @@ import { lastChecks } from "@/lib/data/courier-checks";
 import { getRole } from "@/lib/role-header";
 import { ShiftTable } from "./shift-table";
 import { TeamPanel } from "./team-panel";
+import { storeOrigin } from "@/lib/geo";
 
 export const metadata: Metadata = { title: "Motoboys" };
 
@@ -36,7 +37,7 @@ async function Loaded() {
   return (
     <>
       <ShiftTable rule={rule} couriers={couriers} shift={shift} settlements={settlements} canEditRule={role === "admin"} />
-      <TeamPanel couriers={couriers} locations={locations} storeLocation={storeLocation} canRemove={role === "admin"} checks={checks} />
+      <TeamPanel couriers={couriers} locations={locations} storeLocation={(await storeOrigin(store.slug).catch(() => null)) ?? storeLocation} canRemove={role === "admin"} checks={checks} storeSlug={store.slug} />
     </>
   );
 }

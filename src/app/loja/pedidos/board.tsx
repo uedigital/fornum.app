@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from "react";
+import { createContext, useContext, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from "react";
 import { useSearchParams } from "next/navigation";
 import { IconAlert, IconCheck, IconInfo, IconPause, IconPlay, IconPlus, IconSearch } from "@/components/icons";
 import { money, km } from "@/lib/money";
-import { mockRouteDistance, quote } from "@/lib/delivery";
+import { quote } from "@/lib/delivery";
 import type { MenuDoc } from "@/lib/menu-price";
 import { NewOrderDialog } from "./new-order";
 import { announce, playOrderAlert, preloadVoices, startOrderLoop, stopOrderLoop, unlockSound } from "@/lib/chime";
@@ -719,6 +719,7 @@ export function Board({ initial, products, menu, bands, settings, whatsapp, stor
   const cols = s.analiseOpen ? "repeat(4, minmax(0, 1fr)) 44px" : "44px repeat(3, minmax(0, 1fr)) 44px";
 
   return (
+    <StoreSlug.Provider value={store.slug}>
     <main className={`work${waOpen ? "" : " work--wa-closed"}`}>
       <section className="board" aria-labelledby="board-title">
         <div className="board-head">
@@ -991,6 +992,7 @@ export function Board({ initial, products, menu, bands, settings, whatsapp, stor
       <FinalizedDialog open={finalOpen} onClose={() => setFinalOpen(false)} list={s.finalized} base={s.finalizedBase} courierName={courierName} />
       {toast && <div className="toast" role="status">{toast}</div>}
     </main>
+    </StoreSlug.Provider>
   );
 }
 
@@ -1346,9 +1348,39 @@ function ChatView(props: {
   );
 }
 
+// distância de verdade (Google, pelo servidor) para endereço digitado ou lido na conversa; guarda o resultado na tela
+const StoreSlug = createContext("");
+const kmCache = new Map<string, Promise<{ km: number } | { erro: string }>>();
+function routeKm(slug: string, text: string) {
+  const key = `${slug}|${text.trim().toLowerCase()}`;
+  let p = kmCache.get(key);
+  if (!p) {
+    p = fetch("/api/distancia", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ loja: slug, endereco: text }) })
+      .then(async (r) => {
+        const b = (await r.json().catch(() => ({}))) as { km?: number; erro?: string };
+        return typeof b.km === "number" ? { km: b.km } : { erro: b.erro ?? "Não deu para calcular a distância." };
+      })
+      .catch(() => ({ erro: "Sem conexão para calcular a distância." }));
+    p.then((r) => { if ("erro" in r) kmCache.delete(key); });
+    kmCache.set(key, p);
+  }
+  return p;
+}
+function useRouteKm(text: string) {
+  const slug = useContext(StoreSlug);
+  const [r, setR] = useState<{ text: string; km?: number; erro?: string } | null>(null);
+  useEffect(() => {
+    let live = true;
+    void routeKm(slug, text).then((x) => { if (live) setR({ text, ...x }); });
+    return () => { live = false; };
+  }, [slug, text]);
+  return r && r.text === text ? r : null;
+}
+
 function AddressHint({ text, saved, bands, settings, onSave }: { text: string; saved: boolean; bands: DistanceBand[]; settings: DeliverySettings; onSave: (a: SavedAddress) => void }) {
-  const dist = mockRouteDistance(text);
-  const q = quote(bands, settings, dist);
+  const r = useRouteKm(text);
+  const dist = r?.km ?? null;
+  const q = dist !== null ? quote(bands, settings, dist) : null;
   return (
     <div className="addr-hint">
       <span>
@@ -1357,10 +1389,14 @@ function AddressHint({ text, saved, bands, settings, onSave }: { text: string; s
       </span>
       <strong>{text}</strong>
       <span className="addr-hint-q">
-        {km(dist)} pela rota.{" "}
-        {q.ok ? `Taxa ${q.feeCents ? money(q.feeCents) : "grátis"}, repasse ${money(q.payoutCents)}.` : `Fora do raio de ${settings.maxRadiusKm} km, só retirada.`}
+        {!r ? "Calculando a distância pelo Google…" : dist === null || !q ? r.erro : (
+          <>
+            {km(dist)} pela rota.{" "}
+            {q.ok ? `Taxa ${q.feeCents ? money(q.feeCents) : "grátis"}, repasse ${money(q.payoutCents)}.` : `Fora do raio de ${settings.maxRadiusKm} km, só retirada.`}
+          </>
+        )}
       </span>
-      {!saved && (
+      {!saved && dist !== null && (
         <button type="button" className="btn btn--sm" onClick={() => onSave({ text, km: dist, source: "conversa" })}>
           Salvar no cadastro
         </button>
@@ -1467,6 +1503,9 @@ function CustomerView(props: {
   const [name, setName] = useState(base.registered ? base.name : thread.name);
   const [notes, setNotes] = useState(base.notes ?? "");
   const [newAddr, setNewAddr] = useState("");
+  const [addrBusy, setAddrBusy] = useState(false);
+  const [addrErr, setAddrErr] = useState<string | null>(null);
+  const slug = useContext(StoreSlug);
   const [savedMsg, setSavedMsg] = useState(false);
   const addresses = customer?.addresses ?? [];
 
@@ -1523,16 +1562,23 @@ function CustomerView(props: {
           <button
             type="button"
             className="btn"
-            disabled={!newAddr.trim() || !customer}
+            disabled={!newAddr.trim() || !customer || addrBusy}
             title={customer ? undefined : "Salve o cadastro primeiro"}
-            onClick={() => {
-              props.onAddAddress(base.id, { text: newAddr.trim(), km: mockRouteDistance(newAddr), source: "loja" });
+            onClick={async () => {
+              const text = newAddr.trim();
+              setAddrBusy(true);
+              setAddrErr(null);
+              const r = await routeKm(slug, text);
+              setAddrBusy(false);
+              if ("erro" in r) return setAddrErr(r.erro);
+              props.onAddAddress(base.id, { text, km: r.km, source: "loja" });
               setNewAddr("");
             }}
           >
-            Adicionar
+            {addrBusy ? "Calculando…" : "Adicionar"}
           </button>
         </div>
+        {addrErr && <p className="field-error" role="alert">{addrErr}</p>}
       </div>
 
       <label className="field">

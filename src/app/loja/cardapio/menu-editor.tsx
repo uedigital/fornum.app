@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import Link from "next/link";
 import { IconGrip, IconImage, IconPlus } from "@/components/icons";
 import { MoneyField } from "@/components/money-field";
@@ -8,7 +8,7 @@ import { money } from "@/lib/money";
 import type { Category, CategoryWindow, ComboRule, ComplementGroup, Crust, PizzaRules, Product } from "@/lib/types";
 import { categoryShown, WEEKDAY_SHORT, windowText } from "@/lib/hours";
 
-export function MenuEditor(props: { categories: Category[]; products: Product[]; complements: ComplementGroup[]; pizzaRules: PizzaRules; storeSlug: string; canEdit?: boolean }) {
+export function MenuEditor(props: { categories: Category[]; products: Product[]; complements: ComplementGroup[]; pizzaRules: PizzaRules; storeSlug: string; canEdit?: boolean; version: string }) {
   // Gerente: só marca disponível ou em falta. Preços, itens e regras ficam com o Administrador.
   const canEdit = props.canEdit ?? true;
   const [tab, setTab] = useState<"produtos" | "regras" | "adicionais">("produtos");
@@ -27,13 +27,22 @@ export function MenuEditor(props: { categories: Category[]; products: Product[];
   const [error, setError] = useState<string | null>(null);
 
   /** Grava o cardápio inteiro no servidor. Gerente só tem o disponível / em falta gravado. */
+  // versão do cardápio que esta tela abriu; outra tela que salvar depois faz esta parar de gravar
+  const versionRef = useRef(props.version);
+  const [stale, setStale] = useState(false);
   const persist = async (next: { cats?: Category[]; products?: Product[]; rules?: PizzaRules; complements?: ComplementGroup[] }) => {
     setError(null);
     const cardapio = { categories: next.cats ?? cats, products: next.products ?? products, complements: next.complements ?? complements, pizzaRules: next.rules ?? rules };
+    if (stale) return false;
     try {
-      const res = await fetch("/api/cardapio", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ loja: props.storeSlug, cardapio }) });
+      const res = await fetch("/api/cardapio", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ loja: props.storeSlug, cardapio, versao: versionRef.current }) });
       const body = await res.json().catch(() => ({}));
+      if (res.status === 409 && body.conflito) {
+        setStale(true);
+        return false;
+      }
       if (!res.ok) throw new Error(body.erro ?? "Não foi possível salvar.");
+      if (typeof body.versao === "string") versionRef.current = body.versao;
       return true;
     } catch (e) {
       setError(`${e instanceof Error ? e.message : "Não foi possível salvar."} A mudança ainda não chegou ao cardápio do cliente.`);
@@ -190,6 +199,14 @@ export function MenuEditor(props: { categories: Category[]; products: Product[];
         </div>
       </div>
 
+      {stale && (
+        <div className="notice notice--alert" role="alert">
+          <span>
+            <strong>O cardápio foi alterado em outra tela depois que você abriu esta.</strong> Para não apagar essas mudanças, esta tela parou de salvar. Recarregue para ver a versão atual e refaça a última mudança.
+          </span>
+          <button type="button" className="btn btn--primary" onClick={() => window.location.reload()}>Recarregar</button>
+        </div>
+      )}
       {error && <div className="notice notice--alert" role="alert">{error}</div>}
       {savedMsg && !draft && tab === "produtos" && <div className="notice notice--ok" role="status">{savedMsg}</div>}
       {tab === "regras" ? (

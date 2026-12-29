@@ -22,15 +22,30 @@ export async function loadMenu(storeSlug: string): Promise<MenuDoc> {
   return seedPhotos(storeSlug, doc);
 }
 
-export async function saveMenu(storeSlug: string, doc: MenuDoc, email: string | null) {
+const memVersion = new Map<string, number>();
+
+/** Versão do cardápio salvo (muda a cada gravação): o painel manda de volta para não gravar por cima de outra tela. */
+export async function menuVersion(storeSlug: string): Promise<string> {
+  const sql = await ready();
+  if (!sql) return String(memVersion.get(storeSlug) ?? 0);
+  const [row] = await sql<{ v: string }[]>`select (extract(epoch from updated_at) * 1000000)::bigint::text as v from menus where store_slug = ${storeSlug}`;
+  return row?.v ?? "0";
+}
+
+/** Grava o cardápio e devolve a versão nova. */
+export async function saveMenu(storeSlug: string, doc: MenuDoc, email: string | null): Promise<string> {
   const sql = await ready();
   if (!sql) {
     memory.set(storeSlug, structuredClone(doc));
-    return;
+    const v = (memVersion.get(storeSlug) ?? 0) + 1;
+    memVersion.set(storeSlug, v);
+    return String(v);
   }
-  await sql`
+  const [row] = await sql<{ v: string }[]>`
     insert into menus (store_slug, data, updated_by) values (${storeSlug}, ${sql.json(doc as never)}, ${email})
-    on conflict (store_slug) do update set data = excluded.data, updated_by = excluded.updated_by, updated_at = now()`;
+    on conflict (store_slug) do update set data = excluded.data, updated_by = excluded.updated_by, updated_at = clock_timestamp()
+    returning (extract(epoch from updated_at) * 1000000)::bigint::text as v`;
+  return row.v;
 }
 
 // ---------- conferência do que a tela manda ----------

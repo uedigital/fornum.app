@@ -1,7 +1,7 @@
 import { setFlags } from "@/lib/data/flags";
 import type { NextRequest } from "next/server";
 import { getStoreBySlug } from "@/lib/data";
-import { invalidMenu, loadMenu, onlyAvailability, saveMenu } from "@/lib/data/menu";
+import { invalidMenu, loadMenu, menuVersion, onlyAvailability, saveMenu } from "@/lib/data/menu";
 import type { MenuDoc } from "@/lib/menu-price";
 import { can, H_EMAIL, H_ROLE, isRole } from "@/lib/roles";
 import { fail } from "../pagamentos/shared";
@@ -13,7 +13,7 @@ import { MAX_UPLOAD, PhotoError, savePhoto } from "@/lib/data/photos";
  * barra quem não entrou e a Cozinha.
  */
 export async function PUT(req: NextRequest) {
-  const b = (await req.json().catch(() => null)) as { loja?: string; cardapio?: MenuDoc } | null;
+  const b = (await req.json().catch(() => null)) as { loja?: string; cardapio?: MenuDoc; versao?: string } | null;
   const store = await getStoreBySlug(b?.loja ?? "");
   if (!store) return fail(404, "Loja não encontrada.");
   const problem = invalidMenu(b?.cardapio);
@@ -22,9 +22,14 @@ export async function PUT(req: NextRequest) {
   // sem login configurado (só local) vale como Administrador
   const role = isRole(header) ? header : "admin";
   if (!can.toggleAvailability(role)) return fail(403, "Sem permissão para mudar o cardápio.");
-  const next = can.editPrices(role) ? b!.cardapio! : onlyAvailability(await loadMenu(store.slug), b!.cardapio!);
-  await saveMenu(store.slug, next, req.headers.get(H_EMAIL));
-  return Response.json({ ok: true, cardapio: next });
+  const full = can.editPrices(role);
+  // o painel aberto há tempo não grava por cima do que outra tela (ou um ajuste) salvou depois.
+  // O Gerente só mexe em disponibilidade, que já é juntada ao cardápio atual, então não precisa conferir.
+  if (full && typeof b?.versao === "string" && b.versao !== (await menuVersion(store.slug)))
+    return Response.json({ erro: "O cardápio foi alterado em outra tela depois que você abriu esta. Recarregue a página para ver a versão atual e refaça a mudança.", conflito: true }, { status: 409 });
+  const next = full ? b!.cardapio! : onlyAvailability(await loadMenu(store.slug), b!.cardapio!);
+  const versao = await saveMenu(store.slug, next, req.headers.get(H_EMAIL));
+  return Response.json({ ok: true, cardapio: next, versao });
 }
 
 /** Foto de produto: só o Administrador envia. Devolve o endereço para gravar no produto. */
