@@ -18,12 +18,12 @@ export const homeOf = (r: Role) => (r === "cozinha" ? "/cozinha" : "/loja/pedido
 /** Quem abre cada caminho protegido. */
 export function canOpen(role: Role, path: string): boolean {
   if (role === "admin") return true;
-  if (role === "cozinha") return path === "/cozinha" || path.startsWith("/cozinha/") || path.startsWith("/api/pedidos");
+  if (role === "cozinha") return path === "/cozinha" || path.startsWith("/cozinha/") || (path.startsWith("/api/pedidos") && !path.startsWith("/api/pedidos/motoboys"));
   // gerente: a operação e o caixa. Fica de fora: o índice de telas (inclusive as do cliente),
   // o Financeiro (CMV, notas XML), as Configurações e a gestão da equipe.
   // No cardápio a rota aceita, mas só grava o disponível / em falta.
   if (path === "/") return false;
-  return !["/loja/configuracoes", "/loja/financeiro", "/api/equipe"].some((p) => path.startsWith(p));
+  return !["/loja/configuracoes", "/loja/financeiro", "/api/equipe", "/api/financeiro"].some((p) => path.startsWith(p));
 }
 
 /** O que cada nível pode mudar dentro das telas. */

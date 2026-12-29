@@ -27,7 +27,32 @@ export interface StoreFlags {
   coverUrl?: string | null;
   /** logo redondo do cardápio (undefined: o padrão da loja, se houver; null: só a inicial) */
   logoUrl?: string | null;
+  /** custos do mês e metas, para o resultado e o preço sugerido */
+  finance?: FinanceSettings;
 }
+
+export interface FinanceSettings {
+  /** custos fixos por mês, em centavos */
+  rentCents: number;
+  powerCents: number;
+  internetCents: number;
+  proLaboreCents: number;
+  salariesCents: number;
+  otherCents: number;
+  /** pizzas vendidas por mês (para dividir os custos fixos); null = usar o que o Fornum registrou */
+  pizzasPerMonth: number | null;
+  /** taxa média de cartão e Pix sobre a venda, em % */
+  paymentFeePct: number;
+  /** imposto sobre a venda (Simples Nacional, por exemplo), em % */
+  taxPct: number;
+  /** lucro que a loja quer em cada venda, em % */
+  profitPct: number;
+}
+
+export const FINANCE_DEFAULT: FinanceSettings = {
+  rentCents: 0, powerCents: 0, internetCents: 0, proLaboreCents: 0, salariesCents: 0, otherCents: 0,
+  pizzasPerMonth: null, paymentFeePct: 3, taxPct: 0, profitPct: 20,
+};
 
 export interface StoreOverride {
   state: "open" | "closed";

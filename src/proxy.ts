@@ -108,5 +108,5 @@ async function guard(req: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/", "/cardapio", "/cardapio/:path*", "/loja/:path*", "/cozinha", "/cozinha/:path*", "/api/pedidos", "/api/pedidos/:path*", "/api/equipe/:path*", "/api/cardapio"],
+  matcher: ["/", "/cardapio", "/cardapio/:path*", "/loja/:path*", "/cozinha", "/cozinha/:path*", "/api/pedidos", "/api/pedidos/:path*", "/api/equipe/:path*", "/api/cardapio", "/api/financeiro/:path*"],
 };

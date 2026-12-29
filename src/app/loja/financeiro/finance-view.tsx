@@ -1,181 +1,259 @@
 "use client";
 
-import { Fragment, useEffect, useRef, useState } from "react";
-import { IconChevron, IconInfo, IconUpload } from "@/components/icons";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { IconChevron, IconInfo, IconPlus, IconUpload } from "@/components/icons";
 import { MoneyField } from "@/components/money-field";
 import { money } from "@/lib/money";
-import { suggestCategory } from "@/lib/ncm";
-import type { ExpenseCategory, MonthResult, PurchaseInvoice, PurchaseInvoiceItem } from "@/lib/types";
+import { priceFor } from "@/lib/pricing";
+import type { FinanceSettings } from "@/lib/data/flags";
+import type { DraftItem, Ingredient, MonthTotals, RecipeLine } from "@/lib/data/finance";
+import type { ExpenseCategory, PurchaseInvoice, PurchaseInvoiceItem } from "@/lib/types";
+
+type Inv = Omit<PurchaseInvoice, "items"> & { items: (PurchaseInvoiceItem & { id: string })[] };
+type Prod = { id: string; name: string; priceCents: number; promoPriceCents: number | null; isPizza: boolean; categoryId: string };
 
 const SOURCE_LABEL: Record<PurchaseInvoiceItem["categorySource"], string> = {
   aprendida: "Aprendida",
   ncm: "Sugerida pelo código fiscal",
   loja: "Escolhida pela loja",
 };
-
-/** soma por categoria de uma nota: por item no XML, a nota inteira na foto */
-function byCategory(inv: PurchaseInvoice): Record<string, number> {
-  if (inv.source === "foto" || inv.items.length === 0) return inv.categoryId ? { [inv.categoryId]: inv.totalCents } : {};
-  const out: Record<string, number> = {};
-  for (const it of inv.items) out[it.categoryId] = (out[it.categoryId] ?? 0) + it.totalCents;
-  return out;
+const UNIT_LABEL = { g: "g", ml: "ml", un: "un" } as const;
+const pct = (v: number) => `${v < 0 ? "−" : ""}${Math.abs(v).toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%`;
+const fixedTotal = (s: FinanceSettings) => s.rentCents + s.powerCents + s.internetCents + s.proLaboreCents + s.salariesCents + s.otherCents;
+/** custo por grama em centavos → "R$ 32,50/kg" */
+function perBig(costPerBase: number, base: "g" | "ml" | "un") {
+  return base === "un" ? `${money(Math.round(costPerBase))}/un` : `${money(Math.round(costPerBase * 1000))}/${base === "g" ? "kg" : "L"}`;
 }
 
-export function FinanceView({ categories, invoices: initialInvoices, months }: { categories: ExpenseCategory[]; invoices: PurchaseInvoice[]; months: MonthResult[] }) {
-  const [monthId, setMonthId] = useState(months[months.length - 1].month);
-  const [invoices, setInvoices] = useState(initialInvoices);
-  const [added, setAdded] = useState<string[]>([]);
-  const [openRow, setOpenRow] = useState<string | null>("nf0");
-  const [learnedMsg, setLearnedMsg] = useState<string | null>(null);
-  const [open, setOpen] = useState(false);
-  const isCurrent = monthId === months[months.length - 1].month;
-  const m = months.find((x) => x.month === monthId)!;
+async function post(url: string, method: string, body: unknown) {
+  const res = await fetch(url, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.erro ?? "Não deu para salvar.");
+  return data;
+}
 
-  const totals = { ...m.purchasesByCategory };
-  if (isCurrent)
-    for (const inv of invoices.filter((i) => added.includes(i.id)))
-      for (const [k, v] of Object.entries(byCategory(inv))) totals[k] = (totals[k] ?? 0) + v;
-  const purchases = Object.values(totals).reduce((a, b) => a + b, 0);
-  const result = m.salesCents - m.mpFeesCents - purchases - m.fixedCostsCents - m.couriersCents;
-  const max = Math.max(...Object.values(totals), 1);
-  const catName = (id: string) => categories.find((c) => c.id === id)?.name ?? id;
-
-  const setItemCategory = (invId: string, idx: number, categoryId: string) => {
-    const item = invoices.find((i) => i.id === invId)!.items[idx];
-    setInvoices(invoices.map((inv) => (inv.id !== invId ? inv : { ...inv, items: inv.items.map((it, k) => (k === idx ? { ...it, categoryId, categorySource: "loja" } : it)) })));
-    setLearnedMsg(`“${item.description}” agora é ${catName(categoryId)}. As próximas notas com esse produto já vêm assim.`);
+export function FinanceView(props: {
+  tab: string;
+  months: string[];
+  month: string;
+  totals: MonthTotals;
+  prev: MonthTotals | null;
+  categories: ExpenseCategory[];
+  invoices: Inv[];
+  settings: FinanceSettings;
+  sold30: number;
+  ingredients: Ingredient[];
+  recipes: Record<string, RecipeLine[]>;
+  products: Prod[];
+  menuCategories: { id: string; name: string }[];
+}) {
+  const router = useRouter();
+  const [tab, setTab] = useState(["resultado", "notas", "custos", "precos"].includes(props.tab) ? props.tab : "resultado");
+  const go = (q: Record<string, string>) => {
+    const u = new URL(window.location.href);
+    for (const [k, v] of Object.entries(q)) u.searchParams.set(k, v);
+    router.push(u.pathname + u.search);
   };
+  const label = (m: string) => new Date(`${m}-15T12:00:00Z`).toLocaleDateString("pt-BR", { month: "short", timeZone: "UTC" }).replace(".", "");
 
   return (
     <>
       <div className="page-head">
         <div>
           <h1>Financeiro</h1>
-          <p>Compras pelas notas fiscais, separadas por categoria item a item, mais custos fixos, motoboys e o resultado do mês.</p>
+          <p>Notas de compra, custos fixos, resultado do mês e o preço que cada pizza precisa ter para dar {pct(props.settings.profitPct)} de lucro.</p>
         </div>
         <div className="page-actions">
           <div className="seg" role="group" aria-label="Mês">
-            {months.map((x) => (
-              <button key={x.month} type="button" className="btn btn--ghost" aria-pressed={x.month === monthId} onClick={() => setMonthId(x.month)}>
-                {x.label[0].toUpperCase() + x.label.slice(1)}
+            {props.months.map((m) => (
+              <button key={m} type="button" className="btn btn--ghost" aria-pressed={m === props.month} onClick={() => go({ mes: m, aba: tab })}>
+                {label(m)}
               </button>
             ))}
           </div>
-          <button type="button" className="btn btn--primary" onClick={() => setOpen(true)}><IconUpload />Lançar nota fiscal</button>
         </div>
       </div>
+      <div className="seg fin-tabs" role="tablist" aria-label="Partes do financeiro">
+        {[["resultado", "Resultado"], ["notas", "Notas de compra"], ["custos", "Custos fixos"], ["precos", "Preço sugerido"]].map(([id, name]) => (
+          <button key={id} type="button" role="tab" className="btn btn--ghost" aria-selected={tab === id} aria-pressed={tab === id} onClick={() => setTab(id)}>{name}</button>
+        ))}
+      </div>
+      {tab === "resultado" && <Result {...props} />}
+      {tab === "notas" && <Invoices categories={props.categories} invoices={props.invoices} monthLabel={props.totals.label} onChange={() => router.refresh()} />}
+      {tab === "custos" && <Costs settings={props.settings} sold30={props.sold30} onSaved={() => router.refresh()} />}
+      {tab === "precos" && <Prices {...props} onSaved={() => router.refresh()} />}
+    </>
+  );
+}
 
-      <div className="grid-2">
-        <section className="panel" aria-labelledby="res">
-          <h2 id="res" style={{ marginBottom: 8 }}>Resultado de {m.label}</h2>
-          <div className="result-list num">
-            <div><span>Vendas no canal próprio</span><span>{money(m.salesCents)}</span></div>
-            <div><span>Taxas do Mercado Pago</span><span>−{money(m.mpFeesCents)}</span></div>
-            <div><span>Compras (notas fiscais)</span><span>−{money(purchases)}</span></div>
-            <div><span>Custos fixos</span><span>−{money(m.fixedCostsCents)}</span></div>
-            <div><span>Motoboys</span><span>−{money(m.couriersCents)}</span></div>
-            <div><span>Resultado</span><span style={{ color: result < 0 ? "var(--alert-ink)" : "var(--ok)" }}>{result < 0 ? "−" : ""}{money(Math.abs(result))}</span></div>
+// ---------- resultado ----------
+
+function Result({ totals: t, prev, categories, settings }: { totals: MonthTotals; prev: MonthTotals | null; categories: ExpenseCategory[]; settings: FinanceSettings }) {
+  const result = t.salesCents - t.feesCents - t.taxCents - t.purchasesCents - t.fixedCostsCents - t.couriersCents;
+  const resultPct = t.salesCents ? (result / t.salesCents) * 100 : null;
+  const cmvPct = t.salesCents ? (t.purchasesCents / t.salesCents) * 100 : null;
+  const max = Math.max(...Object.values(t.purchasesByCategory), 1);
+  const catName = (id: string) => categories.find((c) => c.id === id)?.name ?? id;
+  const noCosts = fixedTotal(settings) === 0;
+  return (
+    <div className="grid-2">
+      <section className="panel" aria-labelledby="res">
+        <h2 id="res" style={{ marginBottom: 8 }}>Resultado de {t.label}</h2>
+        <div className="result-list num">
+          <div><span>Vendas no Fornum ({t.orders} {t.orders === 1 ? "pedido" : "pedidos"})</span><span>{money(t.salesCents)}</span></div>
+          <div><span>Taxas de cartão e Pix (estimativa de {pct(settings.paymentFeePct)})</span><span>−{money(t.feesCents)}</span></div>
+          {settings.taxPct > 0 && <div><span>Imposto sobre a venda ({pct(settings.taxPct)})</span><span>−{money(t.taxCents)}</span></div>}
+          <div><span>Compras (notas de compra)</span><span>−{money(t.purchasesCents)}</span></div>
+          <div><span>Custos fixos</span><span>−{money(t.fixedCostsCents)}</span></div>
+          <div><span>Motoboys (pagos pelo caixa)</span><span>−{money(t.couriersCents)}</span></div>
+          <div>
+            <span>Lucro {resultPct !== null && <small className="muted">({pct(resultPct)} das vendas, meta {pct(settings.profitPct)})</small>}</span>
+            <span style={{ color: result < 0 ? "var(--alert-ink)" : "var(--ok)" }}>{result < 0 ? "−" : ""}{money(Math.abs(result))}</span>
           </div>
+        </div>
+        {cmvPct !== null && (
+          <p className="muted" style={{ fontSize: "var(--t-sm)", marginTop: 8 }}>
+            Compras são {pct(cmvPct)} das vendas no mês (CMV). {prev && prev.salesCents > 0 ? `No mês anterior: ${pct((prev.purchasesCents / prev.salesCents) * 100)}.` : ""}
+          </p>
+        )}
+        {noCosts && (
           <p className="notice" style={{ marginTop: 12 }}>
             <IconInfo size={18} />
-            <span>Só o canal próprio. Vendas do iFood e da 99Food entram quando as integrações ficarem prontas.</span>
+            <span>Os custos fixos ainda estão zerados. Preencha aluguel, luz, internet, pró-labore e salários na aba Custos fixos para o lucro ficar certo.</span>
           </p>
-        </section>
+        )}
+        <p className="notice" style={{ marginTop: 12 }}>
+          <IconInfo size={18} />
+          <span>Só as vendas feitas pelo Fornum. A taxa de cartão e Pix é estimada pela porcentagem informada em Custos fixos.</span>
+        </p>
+      </section>
 
-        <section className="panel" aria-labelledby="cats" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
-            <h2 id="cats">Compras por categoria</h2>
-            <span className="muted num" style={{ fontSize: "var(--t-sm)" }}>Total {money(purchases)}</span>
-          </div>
+      <section className="panel" aria-labelledby="cats" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 8, flexWrap: "wrap" }}>
+          <h2 id="cats">Compras por categoria</h2>
+          <span className="muted num" style={{ fontSize: "var(--t-sm)" }}>Total {money(t.purchasesCents)}</span>
+        </div>
+        {t.purchasesCents === 0 ? (
+          <p className="empty">Nenhuma nota de compra lançada em {t.label}. Lance pela aba Notas de compra.</p>
+        ) : (
           <div className="bars">
-            {Object.entries(totals)
+            {Object.entries(t.purchasesByCategory)
               .sort((a, b) => b[1] - a[1])
               .map(([id, v]) => (
                 <div className="bar" key={id}>
                   <span>{catName(id)}</span>
                   <span className="bar-track"><span className="bar-fill" style={{ display: "block", transform: `scaleX(${v / max})` }} /></span>
-                  <span className="num">{money(v)} <small className="muted">{Math.round((v / purchases) * 100)}%</small></span>
+                  <span className="num">{money(v)} <small className="muted">{Math.round((v / t.purchasesCents) * 100)}%</small></span>
                 </div>
               ))}
           </div>
-        </section>
-      </div>
+        )}
+      </section>
+    </div>
+  );
+}
 
-      <section style={{ display: "flex", flexDirection: "column", gap: 12 }} aria-labelledby="nfs">
+// ---------- notas de compra ----------
+
+function Invoices({ categories, invoices, monthLabel, onChange }: { categories: ExpenseCategory[]; invoices: Inv[]; monthLabel: string; onChange: () => void }) {
+  const [open, setOpen] = useState(false);
+  const [openRow, setOpenRow] = useState<string | null>(null);
+  const [msg, setMsg] = useState<{ ok?: string; erro?: string }>({});
+  const [del, setDel] = useState<string | null>(null);
+  const byCategory = (inv: Inv) => {
+    if (inv.source === "foto") return inv.categoryId ? [inv.categoryId] : [];
+    return [...new Set(inv.items.map((i) => i.categoryId))];
+  };
+  const catName = (id: string) => categories.find((c) => c.id === id)?.name ?? id;
+  const change = async (body: unknown, ok: string) => {
+    setMsg({});
+    try {
+      await post("/api/financeiro/notas", "POST", body);
+      setMsg({ ok });
+      onChange();
+    } catch (e) {
+      setMsg({ erro: e instanceof Error ? e.message : "Não deu para salvar." });
+    }
+  };
+  return (
+    <section style={{ display: "flex", flexDirection: "column", gap: 12 }} aria-labelledby="nfs">
+      <div className="cat-head">
         <div>
-          <h2 id="nfs" style={{ fontSize: "var(--t-lg)", fontWeight: 600 }}>Últimas notas lançadas</h2>
+          <h2 id="nfs" style={{ fontSize: "var(--t-lg)", fontWeight: 600 }}>Notas de {monthLabel}</h2>
           <p className="muted" style={{ fontSize: "var(--t-sm)" }}>
-            Pelo XML, cada item ganha a sua categoria: uma nota de atacado com queijo, refrigerante e caixa divide o valor entre as três. Abra a nota para conferir ou trocar.
+            Pelo XML, cada item ganha a sua categoria e o preço vai para o custo dos insumos do Preço sugerido. Trocou a categoria de um item uma vez, as próximas notas já vêm assim.
           </p>
         </div>
-        {learnedMsg && <div className="notice notice--ok" role="status">{learnedMsg}</div>}
+        <button type="button" className="btn btn--primary" onClick={() => setOpen(true)}><IconUpload />Lançar nota</button>
+      </div>
+      {msg.ok && <div className="notice notice--ok" role="status">{msg.ok}</div>}
+      {msg.erro && <div className="notice notice--alert" role="alert">{msg.erro}</div>}
+      {invoices.length === 0 ? (
+        <p className="panel empty">Nenhuma nota neste mês.</p>
+      ) : (
         <div className="table-wrap">
-          <table className="table">
+          <table className="table table--fit">
             <thead>
-              <tr><th>Data</th><th>Fornecedor</th><th>Categorias</th><th className="r">Valor</th><th>Origem</th></tr>
+              <tr><th>Data</th><th>Fornecedor</th><th>Categorias</th><th className="r">Valor</th><th><span className="sr-only">Ações</span></th></tr>
             </thead>
             <tbody>
               {invoices.map((n) => {
-                const cats = Object.keys(byCategory(n));
-                const expandable = n.source === "xml";
+                const cats = byCategory(n);
                 const isOpen = openRow === n.id;
                 return (
                   <Fragment key={n.id}>
                     <tr>
                       <td className="num">{n.date}</td>
                       <td>
-                        {expandable ? (
+                        {n.source === "xml" ? (
                           <button type="button" className="row-toggle" aria-expanded={isOpen} onClick={() => setOpenRow(isOpen ? null : n.id)}>
                             <IconChevron size={14} />
                             {n.supplier}
                             <span className="muted">{n.items.length} {n.items.length === 1 ? "item" : "itens"}</span>
                           </button>
                         ) : (
-                          n.supplier
+                          <>{n.supplier} <span className="muted">sem XML</span></>
                         )}
                       </td>
                       <td>
                         {n.source === "foto" ? (
-                          <>
-                            <label className="sr-only" htmlFor={`cat-${n.id}`}>Categoria da nota de {n.supplier}</label>
-                            <select id={`cat-${n.id}`} className="input" style={{ minHeight: 30, maxWidth: 220 }} value={n.categoryId} onChange={(e) => setInvoices(invoices.map((x) => (x.id === n.id ? { ...x, categoryId: e.target.value } : x)))}>
-                              {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-                            </select>
-                          </>
-                        ) : cats.length === 1 ? (
-                          catName(cats[0])
+                          <select aria-label={`Categoria da nota de ${n.supplier}`} className="input input--sm" value={n.categoryId} onChange={(e) => void change({ acao: "categoria", invoiceId: n.id, categoryId: e.target.value }, "Categoria trocada.")}>
+                            {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                          </select>
                         ) : (
                           <span className="cat-chips">{cats.map((c) => <span key={c} className="tag tag--muted">{catName(c)}</span>)}</span>
                         )}
                       </td>
-                      <td className="r">{money(n.totalCents)}</td>
-                      <td>{n.source === "xml" ? "XML" : <span title="Nota por foto não tem os itens: vai inteira numa categoria">Foto, sem itens</span>}</td>
+                      <td className="r num">{money(n.totalCents)}</td>
+                      <td className="r">
+                        {del === n.id ? (
+                          <span className="prod-actions">
+                            <button type="button" className="btn btn--sm btn--danger" onClick={() => { setDel(null); void change({ acao: "apagar", id: n.id }, "Nota apagada."); }}>Confirmar</button>
+                            <button type="button" className="btn btn--sm btn--ghost" onClick={() => setDel(null)}>Não</button>
+                          </span>
+                        ) : (
+                          <button type="button" className="btn btn--sm btn--ghost" onClick={() => setDel(n.id)}>Apagar</button>
+                        )}
+                      </td>
                     </tr>
-                    {expandable && isOpen && (
+                    {n.source === "xml" && isOpen && (
                       <tr className="items-row">
-                        <td />
-                        <td colSpan={4}>
-                          <table className="table table--inner">
-                            <thead>
-                              <tr><th>Item da nota</th><th>Código fiscal (NCM)</th><th>Categoria</th><th className="r">Valor</th></tr>
-                            </thead>
-                            <tbody>
-                              {n.items.map((it, k) => (
-                                <tr key={k}>
-                                  <td>{it.description}</td>
-                                  <td className="num muted">{it.ncm}</td>
-                                  <td>
-                                    <label className="sr-only" htmlFor={`it-${n.id}-${k}`}>Categoria de {it.description}</label>
-                                    <select id={`it-${n.id}-${k}`} className="input" style={{ minHeight: 30, maxWidth: 220 }} value={it.categoryId} onChange={(e) => setItemCategory(n.id, k, e.target.value)}>
-                                      {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-                                    </select>
-                                    <small className="src-note">{SOURCE_LABEL[it.categorySource]}</small>
-                                  </td>
-                                  <td className="r">{money(it.totalCents)}</td>
-                                </tr>
-                              ))}
-                            </tbody>
-                          </table>
+                        <td colSpan={5}>
+                          <ul className="nf-items">
+                            {n.items.map((it) => (
+                              <li key={it.id}>
+                                <span>{it.description}<small className="src-note num">NCM {it.ncm || "não informado"}</small></span>
+                                <span>
+                                  <select aria-label={`Categoria de ${it.description}`} className="input input--sm" value={it.categoryId} onChange={(e) => void change({ acao: "categoria", itemId: it.id, categoryId: e.target.value }, `“${it.description}” agora é ${catName(e.target.value)}. As próximas notas com esse produto já vêm assim.`)}>
+                                    {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                                  </select>
+                                  <small className="src-note">{SOURCE_LABEL[it.categorySource]}</small>
+                                </span>
+                                <span className="num r">{money(it.totalCents)}</span>
+                              </li>
+                            ))}
+                          </ul>
                         </td>
                       </tr>
                     )}
@@ -185,165 +263,142 @@ export function FinanceView({ categories, invoices: initialInvoices, months }: {
             </tbody>
           </table>
         </div>
-      </section>
-
-      <InvoiceDialog
-        open={open}
-        categories={categories}
-        onClose={() => setOpen(false)}
-        onAdd={(inv) => {
-          setInvoices([inv, ...invoices]);
-          setAdded([...added, inv.id]);
-          setOpenRow(inv.source === "xml" ? inv.id : openRow);
-          setMonthId(months[months.length - 1].month);
-          setLearnedMsg(null);
-          setOpen(false);
-        }}
-      />
-    </>
+      )}
+      <InvoiceDialog open={open} categories={categories} onClose={() => setOpen(false)} onSaved={(m) => { setOpen(false); setMsg({ ok: m }); onChange(); }} />
+    </section>
   );
 }
 
-/** Itens de exemplo lidos de um XML de atacado. No sistema real vêm do arquivo da NF-e. */
-const SAMPLE_XML = {
-  supplier: "Atacado Exemplo",
-  cnpj: "00.000.000/0001-00",
-  items: [
-    { description: "Queijo mussarela peça 4kg", ncm: "04069010", totalCents: 31000, learned: "queijos" },
-    { description: "Farinha tipo 00 25kg", ncm: "11010010", totalCents: 18500, learned: null },
-    { description: "Guaraná 2L fardo 6", ncm: "22021000", totalCents: 9600, learned: "bebidas" },
-    { description: "Caixa pizza 35cm pct 50", ncm: "48191000", totalCents: 12000, learned: null },
-    { description: "Orégano 500g", ncm: "09109900", totalCents: 2400, learned: null },
-  ],
-};
-
-function InvoiceDialog({ open, categories, onClose, onAdd }: { open: boolean; categories: ExpenseCategory[]; onClose: () => void; onAdd: (i: PurchaseInvoice) => void }) {
+function InvoiceDialog({ open, categories, onClose, onSaved }: { open: boolean; categories: ExpenseCategory[]; onClose: () => void; onSaved: (msg: string) => void }) {
   const ref = useRef<HTMLDialogElement>(null);
   const [mode, setMode] = useState<"none" | "xml" | "foto">("none");
-  const [file, setFile] = useState<string | null>(null);
-  const [items, setItems] = useState<PurchaseInvoiceItem[]>([]);
+  const [xml, setXml] = useState("");
+  const [head, setHead] = useState<{ supplier: string; cnpj: string; number: string; totalCents: number; issuedAt: string } | null>(null);
+  const [items, setItems] = useState<DraftItem[]>([]);
   const [supplier, setSupplier] = useState("");
-  const [cat, setCat] = useState(categories[0].id);
+  const [cat, setCat] = useState(categories[0]?.id ?? "");
   const [total, setTotal] = useState(0);
-  const seq = useRef(0);
+  const [date, setDate] = useState(() => new Date(Date.now() - 3 * 3600_000).toISOString().slice(0, 10));
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
 
   useEffect(() => {
     const d = ref.current;
     if (!d) return;
     if (open && !d.open) d.showModal();
     if (!open && d.open) d.close();
-    return () => {
-      if (d.open) d.close();
-    };
   }, [open]);
 
-  const reset = () => {
-    setMode("none");
-    setFile(null);
-    setItems([]);
-    setSupplier("");
-    setTotal(0);
-  };
+  const reset = () => { setMode("none"); setXml(""); setHead(null); setItems([]); setSupplier(""); setTotal(0); setErr(null); };
   const missing = items.filter((i) => !i.categoryId).length;
-  const ok = mode === "xml" ? items.length > 0 && missing === 0 : mode === "foto" ? supplier.trim() !== "" && total > 0 : false;
-  const xmlTotal = items.reduce((t, i) => t + i.totalCents, 0);
+  const ok = mode === "xml" ? items.length > 0 && missing === 0 : mode === "foto" ? supplier.trim() !== "" && total > 0 && !!cat : false;
+
+  const readXml = async (f: File) => {
+    setErr(null);
+    setBusy(true);
+    try {
+      const text = await f.text();
+      const r = await post("/api/financeiro/notas", "POST", { acao: "ler", xml: text });
+      setXml(text);
+      setHead(r.nota);
+      setItems(r.itens);
+      setMode("xml");
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "Não consegui ler o XML.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const save = async () => {
+    setBusy(true);
+    setErr(null);
+    try {
+      if (mode === "xml") {
+        await post("/api/financeiro/notas", "POST", { acao: "salvar", xml, escolhas: items.map((i) => ({ line: i.line, categoryId: i.categoryId, contentQty: i.contentQty, baseUnit: i.baseUnit })) });
+        onSaved(`Nota de ${head?.supplier} lançada com ${items.length} itens. Os preços já entram no custo dos insumos.`);
+      } else {
+        await post("/api/financeiro/notas", "POST", { acao: "foto", fornecedor: supplier, totalCents: total, categoryId: cat, data: date });
+        onSaved(`Nota de ${supplier} lançada.`);
+      }
+      reset();
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "Não deu para salvar.");
+    } finally {
+      setBusy(false);
+    }
+  };
 
   return (
     <dialog ref={ref} className="modal modal--wide" onClose={() => { reset(); onClose(); }} aria-labelledby="nf-title">
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (!ok) return;
-          seq.current += 1;
-          const id = `nf-nova-${seq.current}`;
-          onAdd(
-            mode === "xml"
-              ? { id, date: "27/12", supplier: SAMPLE_XML.supplier, supplierCnpj: SAMPLE_XML.cnpj, totalCents: xmlTotal, source: "xml", items }
-              : { id, date: "27/12", supplier: supplier.trim(), totalCents: total, source: "foto", items: [], categoryId: cat },
-          );
-          reset();
-        }}
-      >
+      <form onSubmit={(e) => { e.preventDefault(); if (ok && !busy) void save(); }}>
         <div className="modal-head">
-          <h2 id="nf-title">Lançar nota fiscal</h2>
+          <h2 id="nf-title">Lançar nota de compra</h2>
           <button type="button" className="btn btn--ghost btn--sm" onClick={onClose}>Fechar</button>
         </div>
         <div className="modal-body">
-          <label className="drop">
-            <IconUpload size={20} />
-            {file ? <strong>{file}</strong> : <span><strong>Envie o XML</strong> ou uma foto da nota</span>}
-            <span className="muted" style={{ fontSize: "var(--t-xs)" }}>Com o XML, cada item vem com a categoria sugerida. Com a foto, a nota vai inteira numa categoria.</span>
-            <input
-              type="file"
-              accept=".xml,image/*"
-              className="sr-only"
-              onChange={(e) => {
-                const f = e.target.files?.[0];
-                if (!f) return;
-                setFile(f.name);
-                if (f.name.toLowerCase().endsWith(".xml")) {
-                  setMode("xml");
-                  setItems(
-                    SAMPLE_XML.items.map((i) => {
-                      const sug = i.learned ?? suggestCategory(i.ncm);
-                      return {
-                        description: i.description, ncm: i.ncm, totalCents: i.totalCents,
-                        categoryId: sug ?? "",
-                        categorySource: i.learned ? "aprendida" : "ncm",
-                      };
-                    }),
-                  );
-                } else {
-                  setMode("foto");
-                }
-              }}
-            />
-          </label>
+          {mode === "none" && (
+            <>
+              <label className="drop">
+                <IconUpload size={20} />
+                <span><strong>{busy ? "Lendo a nota…" : "Envie o XML da nota"}</strong></span>
+                <span className="muted" style={{ fontSize: "var(--t-xs)" }}>O fornecedor manda o XML junto com o boleto ou por e-mail. Com ele, cada item vem separado, com categoria e preço.</span>
+                <input type="file" accept=".xml,text/xml,application/xml" className="sr-only" disabled={busy} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void readXml(f); }} />
+              </label>
+              <button type="button" className="btn btn--ghost" onClick={() => setMode("foto")}>Não tenho o XML: lançar só o valor</button>
+            </>
+          )}
+          {err && <p className="field-error" role="alert">{err}</p>}
 
-          {mode === "xml" && (
+          {mode === "xml" && head && (
             <>
               <p style={{ fontSize: "var(--t-sm)" }}>
-                <strong>{SAMPLE_XML.supplier}</strong> <span className="muted num">CNPJ {SAMPLE_XML.cnpj}, {items.length} itens, {money(xmlTotal)}</span>
+                <strong>{head.supplier}</strong>{" "}
+                <span className="muted num">NF {head.number}, {new Date(head.issuedAt).toLocaleDateString("pt-BR")}, {items.length} itens, {money(head.totalCents)}</span>
               </p>
-              <div className="table-wrap">
-                <table className="table">
-                  <thead><tr><th>Item</th><th>Categoria</th><th className="r">Valor</th></tr></thead>
-                  <tbody>
-                    {items.map((it, k) => (
-                      <tr key={k}>
-                        <td>{it.description}<small className="src-note num">NCM {it.ncm}</small></td>
-                        <td>
-                          <label className="sr-only" htmlFor={`new-${k}`}>Categoria de {it.description}</label>
-                          <select
-                            id={`new-${k}`}
-                            className="input"
-                            style={{ minHeight: 30 }}
-                            value={it.categoryId}
-                            aria-invalid={!it.categoryId || undefined}
-                            onChange={(e) => setItems(items.map((x, j) => (j === k ? { ...x, categoryId: e.target.value, categorySource: "loja" } : x)))}
-                          >
-                            <option value="" disabled>Escolha a categoria</option>
-                            {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-                          </select>
-                          <small className="src-note">{it.categoryId ? SOURCE_LABEL[it.categorySource] : "Sem sugestão: escolha uma vez e fica aprendido"}</small>
-                        </td>
-                        <td className="r">{money(it.totalCents)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              <ul className="nf-items nf-items--draft">
+                {items.map((it, k) => (
+                  <li key={it.line}>
+                    <span>
+                      {it.description}
+                      <small className="src-note num">{it.qty.toLocaleString("pt-BR")} {it.unit} × {money(Math.round(it.unitCents))}</small>
+                    </span>
+                    <span>
+                      <select
+                        aria-label={`Categoria de ${it.description}`}
+                        className="input input--sm"
+                        value={it.categoryId}
+                        aria-invalid={!it.categoryId || undefined}
+                        onChange={(e) => setItems(items.map((x, j) => (j === k ? { ...x, categoryId: e.target.value, categorySource: "loja" } : x)))}
+                      >
+                        <option value="" disabled>Escolha a categoria</option>
+                        {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                      </select>
+                      <small className="src-note">{it.categoryId ? SOURCE_LABEL[it.categorySource] : "Sem sugestão: escolha uma vez e fica aprendido"}</small>
+                    </span>
+                    <span className="nf-content">
+                      <label className="sr-only" htmlFor={`c-${it.line}`}>Quanto vem em cada {it.unit}</label>
+                      <span className="muted">1 {it.unit} =</span>
+                      <input id={`c-${it.line}`} className="input input--sm num" inputMode="decimal" value={String(it.contentQty).replace(".", ",")} onChange={(e) => { const v = Number(e.target.value.replace(",", ".")); setItems(items.map((x, j) => (j === k ? { ...x, contentQty: Number.isFinite(v) ? v : x.contentQty } : x))); }} />
+                      <select aria-label="Unidade" className="input input--sm" value={it.baseUnit} onChange={(e) => setItems(items.map((x, j) => (j === k ? { ...x, baseUnit: e.target.value as DraftItem["baseUnit"] } : x)))}>
+                        <option value="g">g</option><option value="ml">ml</option><option value="un">un</option>
+                      </select>
+                    </span>
+                    <span className="num r">{money(it.totalCents)}</span>
+                  </li>
+                ))}
+              </ul>
+              <p className="muted" style={{ fontSize: "var(--t-xs)" }}>
+                “1 {items[0]?.unit ?? "UN"} =” é quanto vem em cada unidade da nota (ex.: a caixa tem 12 latas, o pacote tem 25 kg = 25000 g). Já vem preenchido pela descrição; confira uma vez e fica aprendido.
+              </p>
               {missing > 0 && <p className="field-error">Falta escolher a categoria de {missing} {missing === 1 ? "item" : "itens"}.</p>}
             </>
           )}
 
           {mode === "foto" && (
             <>
-              <div className="notice"><IconInfo size={18} /><span>Nota por foto não traz os itens. Ela entra inteira numa categoria; se for de atacado, prefira o XML.</span></div>
-              <label className="field">
-                <span>Fornecedor</span>
-                <input className="input" value={supplier} onChange={(e) => setSupplier(e.target.value)} />
-              </label>
+              <div className="notice"><IconInfo size={18} /><span>Sem o XML, a nota entra inteira numa categoria e não atualiza o custo dos insumos.</span></div>
+              <label className="field"><span>Fornecedor</span><input className="input" value={supplier} onChange={(e) => setSupplier(e.target.value)} /></label>
               <div className="row-2">
                 <label className="field">
                   <span>Categoria</span>
@@ -351,16 +406,303 @@ function InvoiceDialog({ open, categories, onClose, onAdd }: { open: boolean; ca
                     {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
                   </select>
                 </label>
-                <MoneyField key={file ?? "nf"} label="Valor da nota" cents={total} onChange={setTotal} />
+                <MoneyField label="Valor da nota" cents={total} onChange={setTotal} />
               </div>
+              <label className="field"><span>Data da compra</span><input className="input" type="date" value={date} onChange={(e) => setDate(e.target.value)} /></label>
             </>
           )}
         </div>
         <div className="modal-foot">
-          <button type="button" className="btn" onClick={onClose}>Cancelar</button>
-          <button type="submit" className="btn btn--primary" disabled={!ok}>Lançar nota</button>
+          <button type="button" className="btn" onClick={() => (mode === "none" ? onClose() : reset())}>{mode === "none" ? "Cancelar" : "Voltar"}</button>
+          <button type="submit" className="btn btn--primary" disabled={!ok || busy}>{busy && mode !== "none" ? "Salvando…" : "Lançar nota"}</button>
         </div>
       </form>
     </dialog>
+  );
+}
+
+// ---------- custos fixos ----------
+
+function Costs({ settings, sold30, onSaved }: { settings: FinanceSettings; sold30: number; onSaved: () => void }) {
+  const [s, setS] = useState(settings);
+  const [msg, setMsg] = useState<{ ok?: string; erro?: string }>({});
+  const [busy, setBusy] = useState(false);
+  const set = (k: keyof FinanceSettings) => (v: number) => setS({ ...s, [k]: v });
+  const total = fixedTotal(s);
+  const pizzas = s.pizzasPerMonth ?? sold30;
+  const numField = (k: "paymentFeePct" | "taxPct" | "profitPct", label: string, hint: string) => (
+    <label className="field">
+      <span>{label}</span>
+      <span className="input-money"><input className="input num" inputMode="decimal" value={String(s[k]).replace(".", ",")} onChange={(e) => { const v = Number(e.target.value.replace(",", ".")); if (Number.isFinite(v)) setS({ ...s, [k]: v }); }} /><span>%</span></span>
+      <small className="muted">{hint}</small>
+    </label>
+  );
+  return (
+    <form
+      className="panel fin-costs"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        setBusy(true);
+        setMsg({});
+        try {
+          await post("/api/financeiro/custos", "PUT", s);
+          setMsg({ ok: "Custos salvos. O resultado e os preços sugeridos já usam os valores novos." });
+          onSaved();
+        } catch (err) {
+          setMsg({ erro: err instanceof Error ? err.message : "Não deu para salvar." });
+        } finally {
+          setBusy(false);
+        }
+      }}
+    >
+      <h2>Custos fixos do mês</h2>
+      <p className="muted">O que a loja paga todo mês, vendendo muito ou pouco. Entra no resultado e é dividido entre as pizzas no preço sugerido.</p>
+      <div className="fin-grid">
+        <MoneyField label="Aluguel" cents={s.rentCents} onChange={set("rentCents")} />
+        <MoneyField label="Luz" cents={s.powerCents} onChange={set("powerCents")} />
+        <MoneyField label="Internet e telefone" cents={s.internetCents} onChange={set("internetCents")} />
+        <MoneyField label="Pró-labore (retirada dos sócios)" cents={s.proLaboreCents} onChange={set("proLaboreCents")} />
+        <MoneyField label="Salários e encargos" cents={s.salariesCents} onChange={set("salariesCents")} />
+        <MoneyField label="Outros fixos (contador, sistemas, água)" cents={s.otherCents} onChange={set("otherCents")} />
+      </div>
+      <p className="fin-total num">Total fixo por mês: <strong>{money(total)}</strong></p>
+
+      <h3>Quantas pizzas por mês</h3>
+      <div className="fin-grid">
+        <label className="field">
+          <span>Pizzas vendidas por mês</span>
+          <input className="input num" inputMode="numeric" placeholder={sold30 ? String(sold30) : "Ex.: 900"} value={s.pizzasPerMonth ?? ""} onChange={(e) => { const v = Math.round(Number(e.target.value.replace(/\D/g, ""))); setS({ ...s, pizzasPerMonth: v > 0 ? v : null }); }} />
+          <small className="muted">
+            {sold30 ? `O Fornum registrou ${sold30} pizzas nos últimos 30 dias. Deixe em branco para usar esse número.` : "Conte as vendas de todos os canais (balcão, telefone, iFood). Ainda não há vendas suficientes no Fornum."}
+          </small>
+        </label>
+        <div className="fin-callout">
+          <span className="muted">Custo fixo de cada pizza</span>
+          <strong className="num">{pizzas > 0 ? money(Math.round(total / pizzas)) : "informe as pizzas por mês"}</strong>
+        </div>
+      </div>
+
+      <h3>Porcentagens sobre a venda</h3>
+      <div className="fin-grid fin-grid--3">
+        {numField("paymentFeePct", "Taxa média de cartão e Pix", "Média do que a maquininha e o Mercado Pago cobram.")}
+        {numField("taxPct", "Imposto sobre a venda", "Simples Nacional ou outro regime. Confirme com o contador.")}
+        {numField("profitPct", "Lucro desejado", "A meta do Fornum é 20%.")}
+      </div>
+      {msg.ok && <div className="notice notice--ok" role="status">{msg.ok}</div>}
+      {msg.erro && <div className="notice notice--alert" role="alert">{msg.erro}</div>}
+      <div><button type="submit" className="btn btn--primary" disabled={busy}>{busy ? "Salvando…" : "Salvar custos"}</button></div>
+    </form>
+  );
+}
+
+// ---------- preço sugerido ----------
+
+function Prices({ settings, sold30, ingredients, recipes, products, menuCategories, onSaved }: { settings: FinanceSettings; sold30: number; ingredients: Ingredient[]; recipes: Record<string, RecipeLine[]>; products: Prod[]; menuCategories: { id: string; name: string }[]; onSaved: () => void }) {
+  const [sel, setSel] = useState<string | null>(null);
+  const [showIng, setShowIng] = useState(false);
+  const ing = useMemo(() => new Map(ingredients.map((i) => [i.key, i])), [ingredients]);
+  const pizzas = settings.pizzasPerMonth ?? sold30;
+  const fixedPer = pizzas > 0 ? fixedTotal(settings) / pizzas : 0;
+  const cmvOf = (lines: RecipeLine[] = []) => lines.reduce((t, l) => t + (ing.get(l.key)?.costPerBase ?? 0) * l.qty, 0);
+  const rows = products.map((p) => {
+    const cmv = cmvOf(recipes[p.id]);
+    const r = priceFor({ cmvCents: cmv, fixedPerUnitCents: p.isPizza ? fixedPer : 0, feePct: settings.paymentFeePct, taxPct: settings.taxPct, profitPct: settings.profitPct, priceCents: p.priceCents });
+    return { p, cmv, r };
+  });
+  const groups = menuCategories.map((c) => ({ c, rows: rows.filter((x) => x.p.categoryId === c.id) })).filter((g) => g.rows.length);
+  const done = rows.filter((x) => x.r.status !== "sem_ficha").length;
+  const below = rows.filter((x) => x.r.status === "abaixo").length;
+  const selected = rows.find((x) => x.p.id === sel) ?? null;
+
+  return (
+    <div className="fin-prices">
+      <section className="panel">
+        <h2>Como o preço é calculado</h2>
+        <p className="muted">
+          Preço = (insumos da ficha técnica + custo fixo de cada pizza) ÷ (1 − taxa {pct(settings.paymentFeePct)} − imposto {pct(settings.taxPct)} − lucro {pct(settings.profitPct)}). O custo dos insumos vem da última nota de compra de cada produto.
+          {pizzas > 0 ? ` Custo fixo por pizza hoje: ${money(Math.round(fixedPer))}.` : " Informe os custos fixos e as pizzas por mês na aba Custos fixos."}
+        </p>
+        <p className="fin-summary">
+          <span><strong>{done}</strong> de {rows.length} produtos com ficha técnica</span>
+          {below > 0 && <span className="tag tag--alert">{below} abaixo de {pct(settings.profitPct)} de lucro</span>}
+          <button type="button" className="btn btn--sm btn--ghost" onClick={() => setShowIng(!showIng)}>{showIng ? "Esconder insumos" : `Insumos das notas (${ingredients.length})`}</button>
+        </p>
+        {ingredients.length === 0 && <p className="notice"><IconInfo size={18} /><span>Ainda não há insumos: lance as notas de compra pelo XML para o custo de cada ingrediente aparecer aqui.</span></p>}
+      </section>
+
+      {showIng && <IngredientsPanel ingredients={ingredients} onSaved={onSaved} />}
+
+      <div className="fin-price-layout">
+        <section className="panel fin-price-list" aria-label="Produtos">
+          {groups.map(({ c, rows }) => (
+            <div key={c.id}>
+              <h3>{c.name}</h3>
+              <ul>
+                {rows.map(({ p, r }) => (
+                  <li key={p.id}>
+                    <button type="button" className="fin-row" aria-pressed={sel === p.id} onClick={() => setSel(p.id)}>
+                      <span className="fin-row-name">{p.name}</span>
+                      <span className="num">{money(p.priceCents)}</span>
+                      {r.status === "sem_ficha" ? (
+                        <span className="tag tag--muted">Sem ficha</span>
+                      ) : r.status === "abaixo" ? (
+                        <span className="tag tag--alert">Lucro {pct(r.marginPct ?? 0)}: sugerido {money(r.suggestedCents ?? 0)}</span>
+                      ) : r.status === "impossivel" ? (
+                        <span className="tag tag--alert">Revise as porcentagens</span>
+                      ) : (
+                        <span className="tag tag--ok">Lucro {pct(r.marginPct ?? 0)}</span>
+                      )}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </section>
+        <section className="panel fin-recipe" aria-live="polite">
+          {selected ? (
+            <RecipeEditor key={selected.p.id} product={selected.p} lines={recipes[selected.p.id] ?? []} ingredients={ingredients} ing={ing} fixedPer={selected.p.isPizza ? fixedPer : 0} settings={settings} onSaved={onSaved} />
+          ) : (
+            <p className="empty">Escolha um produto para montar a ficha técnica e ver o preço sugerido.</p>
+          )}
+        </section>
+      </div>
+    </div>
+  );
+}
+
+function RecipeEditor({ product, lines: initial, ingredients, ing, fixedPer, settings, onSaved }: { product: Prod; lines: RecipeLine[]; ingredients: Ingredient[]; ing: Map<string, Ingredient>; fixedPer: number; settings: FinanceSettings; onSaved: () => void }) {
+  const [lines, setLines] = useState(initial);
+  const [add, setAdd] = useState("");
+  const [msg, setMsg] = useState<{ ok?: string; erro?: string }>({});
+  const [busy, setBusy] = useState(false);
+  const cmv = lines.reduce((t, l) => t + (ing.get(l.key)?.costPerBase ?? 0) * l.qty, 0);
+  const r = priceFor({ cmvCents: cmv, fixedPerUnitCents: fixedPer, feePct: settings.paymentFeePct, taxPct: settings.taxPct, profitPct: settings.profitPct, priceCents: product.priceCents });
+  const promo = product.promoPriceCents ? priceFor({ cmvCents: cmv, fixedPerUnitCents: fixedPer, feePct: settings.paymentFeePct, taxPct: settings.taxPct, profitPct: settings.profitPct, priceCents: product.promoPriceCents }) : null;
+  const unused = ingredients.filter((i) => !lines.some((l) => l.key === i.key));
+  return (
+    <>
+      <h2>{product.name}</h2>
+      <p className="muted">Quanto de cada insumo vai numa unidade deste produto. Para pizza meio a meio, cada sabor usa a sua ficha.</p>
+      {lines.length === 0 && <p className="empty">Nenhum insumo ainda.</p>}
+      <ul className="recipe-lines">
+        {lines.map((l, k) => {
+          const i = ing.get(l.key);
+          return (
+            <li key={l.key}>
+              <span>{i?.name ?? "Insumo sem nota"}<small className="src-note">{i ? `${perBig(i.costPerBase, i.baseUnit)}, nota de ${i.lastDate}` : "Esse insumo não aparece mais nas notas"}</small></span>
+              <span className="nf-content">
+                <label className="sr-only" htmlFor={`q-${l.key}`}>Quantidade de {i?.name}</label>
+                <input id={`q-${l.key}`} className="input input--sm num" inputMode="decimal" value={String(l.qty).replace(".", ",")} onChange={(e) => { const v = Number(e.target.value.replace(",", ".")); setLines(lines.map((x, j) => (j === k ? { ...x, qty: Number.isFinite(v) ? v : x.qty } : x))); }} />
+                <span className="muted">{UNIT_LABEL[i?.baseUnit ?? "g"]}</span>
+              </span>
+              <span className="num r">{money(Math.round((i?.costPerBase ?? 0) * l.qty))}</span>
+              <button type="button" className="btn btn--sm btn--ghost" aria-label={`Tirar ${i?.name}`} onClick={() => setLines(lines.filter((_, j) => j !== k))}>Tirar</button>
+            </li>
+          );
+        })}
+      </ul>
+      {unused.length > 0 && (
+        <div className="prod-actions">
+          <select aria-label="Insumo para adicionar" className="input" value={add} onChange={(e) => setAdd(e.target.value)}>
+            <option value="">Adicionar insumo…</option>
+            {unused.map((i) => <option key={i.key} value={i.key}>{i.name} ({perBig(i.costPerBase, i.baseUnit)})</option>)}
+          </select>
+          <button type="button" className="btn" disabled={!add} onClick={() => { setLines([...lines, { key: add, qty: ing.get(add)?.baseUnit === "un" ? 1 : 100 }]); setAdd(""); }}><IconPlus size={14} />Adicionar</button>
+        </div>
+      )}
+      <div className="result-list num fin-calc">
+        <div><span>Insumos (CMV)</span><span>{money(Math.round(cmv))}</span></div>
+        {fixedPer > 0 && <div><span>Custo fixo por pizza</span><span>{money(Math.round(fixedPer))}</span></div>}
+        <div><span>Preço de hoje</span><span>{money(product.priceCents)}{r.marginPct !== null && r.status !== "sem_ficha" ? ` (lucro ${pct(r.marginPct)})` : ""}</span></div>
+        {promo && promo.status !== "sem_ficha" && <div><span>Na promoção ({money(product.promoPriceCents!)})</span><span>lucro {pct(promo.marginPct ?? 0)}</span></div>}
+        <div>
+          <span>Preço sugerido para {pct(settings.profitPct)} de lucro</span>
+          <span style={{ color: r.status === "abaixo" ? "var(--alert-ink)" : "var(--ok)" }}>{r.suggestedCents ? money(r.suggestedCents) : "monte a ficha"}</span>
+        </div>
+      </div>
+      {r.status === "abaixo" && <p className="notice notice--alert"><span>O preço de hoje dá {pct(r.marginPct ?? 0)} de lucro. Para chegar em {pct(settings.profitPct)}, o preço precisa ser pelo menos {money(r.suggestedCents ?? 0)}. Mude em Cardápio quando decidir.</span></p>}
+      {r.status === "ok" && <p className="notice notice--ok"><span>O preço de hoje já dá pelo menos {pct(settings.profitPct)} de lucro.</span></p>}
+      {msg.ok && <div className="notice notice--ok" role="status">{msg.ok}</div>}
+      {msg.erro && <div className="notice notice--alert" role="alert">{msg.erro}</div>}
+      <div>
+        <button
+          type="button"
+          className="btn btn--primary"
+          disabled={busy}
+          onClick={async () => {
+            setBusy(true);
+            setMsg({});
+            try {
+              await post("/api/financeiro/ficha", "PUT", { productId: product.id, lines: lines.filter((l) => l.qty > 0) });
+              setMsg({ ok: "Ficha técnica salva." });
+              onSaved();
+            } catch (e) {
+              setMsg({ erro: e instanceof Error ? e.message : "Não deu para salvar." });
+            } finally {
+              setBusy(false);
+            }
+          }}
+        >
+          {busy ? "Salvando…" : "Salvar ficha técnica"}
+        </button>
+      </div>
+    </>
+  );
+}
+
+function IngredientsPanel({ ingredients, onSaved }: { ingredients: Ingredient[]; onSaved: () => void }) {
+  const [edit, setEdit] = useState<Record<string, { name: string; contentQty: number; baseUnit: Ingredient["baseUnit"] }>>({});
+  const [msg, setMsg] = useState<string | null>(null);
+  return (
+    <section className="panel">
+      <h2>Insumos das notas</h2>
+      <p className="muted">Cada produto comprado, com o preço da última nota. Se o custo por kg ou litro parecer errado, corrija quanto vem em cada embalagem.</p>
+      {msg && <div className="notice notice--ok" role="status">{msg}</div>}
+      <ul className="recipe-lines">
+        {ingredients.map((i) => {
+          const e = edit[i.key];
+          return (
+            <li key={i.key}>
+              <span>{i.name}<small className="src-note">{i.supplier}, {i.lastDate}: {money(Math.round(i.lastUnitCents))} por {i.unit}</small></span>
+              {e ? (
+                <span className="nf-content">
+                  <span className="muted">1 {i.unit} =</span>
+                  <input aria-label={`Quanto vem em cada ${i.unit}`} className="input input--sm num" inputMode="decimal" value={String(e.contentQty).replace(".", ",")} onChange={(ev) => { const v = Number(ev.target.value.replace(",", ".")); if (Number.isFinite(v)) setEdit({ ...edit, [i.key]: { ...e, contentQty: v } }); }} />
+                  <select aria-label="Unidade" className="input input--sm" value={e.baseUnit} onChange={(ev) => setEdit({ ...edit, [i.key]: { ...e, baseUnit: ev.target.value as Ingredient["baseUnit"] } })}>
+                    <option value="g">g</option><option value="ml">ml</option><option value="un">un</option>
+                  </select>
+                </span>
+              ) : (
+                <span className="muted num">1 {i.unit} = {i.contentQty.toLocaleString("pt-BR")} {i.baseUnit}</span>
+              )}
+              <span className="num r">{perBig(i.costPerBase, i.baseUnit)}</span>
+              {e ? (
+                <button
+                  type="button"
+                  className="btn btn--sm"
+                  onClick={async () => {
+                    try {
+                      await post("/api/financeiro/insumos", "PUT", { key: i.key, ...e });
+                      const next = { ...edit };
+                      delete next[i.key];
+                      setEdit(next);
+                      setMsg(`${e.name} atualizado.`);
+                      onSaved();
+                    } catch (err) {
+                      setMsg(err instanceof Error ? err.message : "Não deu para salvar.");
+                    }
+                  }}
+                >
+                  Salvar
+                </button>
+              ) : (
+                <button type="button" className="btn btn--sm btn--ghost" onClick={() => setEdit({ ...edit, [i.key]: { name: i.name, contentQty: i.contentQty, baseUnit: i.baseUnit } })}>Corrigir</button>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </section>
   );
 }

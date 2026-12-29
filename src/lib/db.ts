@@ -204,6 +204,61 @@ export async function ready(): Promise<Sql | null> {
         created_at timestamptz not null default now()
       );
       alter table geo_cache enable row level security;
+      create table if not exists purchase_invoices (
+        id bigint generated always as identity primary key,
+        store_slug text not null,
+        access_key text,
+        number text,
+        issued_at timestamptz,
+        supplier text not null,
+        cnpj text,
+        total_cents integer not null,
+        source text not null,
+        category_id text,
+        created_by text,
+        created_at timestamptz not null default now()
+      );
+      create unique index if not exists purchase_invoices_key on purchase_invoices (store_slug, access_key) where access_key is not null and access_key <> '';
+      create index if not exists purchase_invoices_store on purchase_invoices (store_slug, issued_at desc);
+      alter table purchase_invoices enable row level security;
+      create table if not exists purchase_items (
+        id bigint generated always as identity primary key,
+        invoice_id bigint not null references purchase_invoices (id) on delete cascade,
+        line integer not null,
+        item_key text not null,
+        code text,
+        description text not null,
+        ncm text,
+        qty numeric not null,
+        unit text not null,
+        unit_cents numeric not null,
+        total_cents integer not null,
+        category_id text not null,
+        category_source text not null
+      );
+      create index if not exists purchase_items_invoice on purchase_items (invoice_id);
+      create index if not exists purchase_items_key on purchase_items (item_key);
+      alter table purchase_items enable row level security;
+      create table if not exists finance_items (
+        store_slug text not null,
+        item_key text not null,
+        name text not null,
+        category_id text,
+        content_qty numeric,
+        base_unit text,
+        updated_at timestamptz not null default now(),
+        primary key (store_slug, item_key)
+      );
+      alter table finance_items enable row level security;
+      create table if not exists recipes (
+        store_slug text not null,
+        product_id text not null,
+        lines jsonb not null default '[]'::jsonb,
+        updated_by text,
+        updated_at timestamptz not null default now(),
+        primary key (store_slug, product_id)
+      );
+      alter table recipes enable row level security;
       create table if not exists photos (
         id text primary key,
         store_slug text not null,
