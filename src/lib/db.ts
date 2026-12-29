@@ -276,6 +276,7 @@ export async function ready(): Promise<Sql | null> {
       alter table orders add column if not exists scheduled_for timestamptz;
       alter table orders add column if not exists utm jsonb;
       alter table orders add column if not exists ads jsonb;
+      alter table customers add column if not exists ads_opt_out boolean not null default false;
       create table if not exists store_secrets (name text primary key, value text not null, updated_at timestamptz not null default now());
       alter table store_secrets enable row level security;
       create table if not exists conversion_events (

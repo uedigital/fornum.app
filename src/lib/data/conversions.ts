@@ -39,6 +39,7 @@ interface OrderRow {
   first_name: string | null;
   last_name: string | null;
   phone: string | null;
+  ads_opt_out: boolean | null;
 }
 
 /**
@@ -56,10 +57,12 @@ export async function queuePurchase(storeSlug: string, code: string) {
     if (mk.tiktokPixelId && (await getSecret(storeSlug, TOKEN_KEY.tiktok))) targets.push("tiktok");
     if (!targets.length) return;
     const [o] = await sql<OrderRow[]>`
-      select o.code, o.created_at, o.total_cents, o.items, o.ads, o.origin, o.payment_status, o.status, o.customer_id, c.email, c.first_name, c.last_name, c.phone
+      select o.code, o.created_at, o.total_cents, o.items, o.ads, o.origin, o.payment_status, o.status, o.customer_id, c.email, c.first_name, c.last_name, c.phone, c.ads_opt_out
       from orders o left join customers c on c.id = o.customer_id
       where o.store_slug = ${storeSlug} and o.code = ${code}`;
     if (!o || (o.origin ?? "cardapio") !== "cardapio" || o.status === "cancelado" || !["aprovado", "na_entrega"].includes(o.payment_status)) return;
+    // cliente que se opôs à medição de anúncios (política de privacidade, itens 6 e 7)
+    if (o.ads_opt_out) return;
     const city = flags.address?.city ?? null;
     const state = flags.address?.state ?? null;
     const url = o.ads?.url ?? menuUrl(storeSlug, "https://www.fornum.com.br");
@@ -145,9 +148,16 @@ function soon() {
 interface QueueRow { id: number; store_slug: string; platform: Platform; event_id: string; payload: Record<string, unknown>; attempts: number }
 
 /** Manda o que está pendente. Cada linha é reservada antes (duas chamadas ao mesmo tempo não mandam em dobro). */
+let lastCleanup = 0;
 export async function flushConversions(limit = 25, storeSlug?: string): Promise<{ sent: number; failed: number }> {
   const sql = await ready();
   if (!sql) return { sent: 0, failed: 0 };
+  // prazo da política de privacidade: fila de conversões, IP, navegador e cookies de anúncio do pedido ficam 90 dias
+  if (Date.now() - lastCleanup > 3_600_000) {
+    lastCleanup = Date.now();
+    await sql`delete from conversion_events where created_at < now() - interval '90 days'`.catch(() => undefined);
+    await sql`update orders set ads = null where ads is not null and created_at < now() - interval '90 days'`.catch(() => undefined);
+  }
   const rows = await sql<QueueRow[]>`
     update conversion_events set next_try_at = now() + interval '3 minutes'
     where id in (

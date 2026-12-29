@@ -157,7 +157,7 @@ export async function listSignups(storeSlug: string): Promise<Customer[]> {
   if (!sql) return [...memory.values()].reverse();
   const rows = await sql<{
     id: string; phone: string; first_name: string; last_name: string; email: string; source: string;
-    marketing_opt_in: boolean; opt_in_at: Date | null; opt_in_text: string | null;
+    marketing_opt_in: boolean; opt_in_at: Date | null; opt_in_text: string | null; ads_opt_out: boolean;
     n: number; total: number; last: Date | null;
   }[]>`
     select c.*, count(o.id)::int as n, coalesce(sum(o.total_cents), 0)::int as total, max(o.created_at) as last
@@ -180,6 +180,7 @@ export async function listSignups(storeSlug: string): Promise<Customer[]> {
     registered: true,
     source: r.source as Customer["source"],
     marketingOptIn: r.marketing_opt_in,
+    adsOptOut: r.ads_opt_out,
     optInAt: r.opt_in_at?.toISOString(),
     optInText: r.opt_in_text ?? undefined,
   }));
