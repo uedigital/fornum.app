@@ -19,6 +19,18 @@ export interface StoreFlags {
   origin: { lat: number; lng: number; formatted: string } | null;
   /** endereço completo da loja, cadastrado em Configurações */
   address: StoreAddress | null;
+  /** abrir ou pausar pelo quadro de pedidos, fora do horário salvo; vale até a próxima virada do horário */
+  override: StoreOverride | null;
+}
+
+export interface StoreOverride {
+  state: "open" | "closed";
+  /** motivo da pausa, mostrado no cardápio */
+  reason: string;
+  /** quando o horário salvo volta a mandar (null: até alguém mudar) */
+  until: number | null;
+  at: number;
+  by: string;
 }
 
 export interface StoreAddress {
@@ -41,6 +53,7 @@ const DEFAULT: StoreFlags = { demo: true, hours: null, scheduling: { enabled: fa
   delivery: { bands: mock.distanceBands, settings: mock.deliverySettings },
   origin: null,
   // Hugo's (endereço passado pelo Rodrigo em 28/12), até o Administrador salvar outro
+  override: null,
   address: { street: "Rua Alberto Lindner", number: "224", complement: "", district: "Vila Nova", city: "Novo Hamburgo", state: "RS", cep: "93525-040" },
 };
 

@@ -20,6 +20,8 @@ export interface StoreClock {
   /** intervalos da próxima abertura, só com agendamento ligado e a loja fechada */
   slots: Slot[];
   hours: StoreHours | null;
+  /** aberta ou pausada pelo quadro de pedidos, fora do horário salvo */
+  manual: { state: "open" | "closed"; reason: string; until: number | null } | null;
 }
 
 async function taken(storeSlug: string, from: number, to: number, exceptCode?: string): Promise<Map<number, number>> {
@@ -37,11 +39,20 @@ async function taken(storeSlug: string, from: number, to: number, exceptCode?: s
 }
 
 export async function storeClock(storeSlug: string, at?: number, exceptCode?: string, staff = false): Promise<StoreClock> {
-  const { hours, scheduling } = await getFlags(storeSlug);
+  const { hours, scheduling, override } = await getFlags(storeSlug);
   const now = at ?? Date.now();
+  const ov = override && (override.until === null || now < override.until) ? override : null;
+  const manual = ov ? { state: ov.state, reason: ov.reason, until: ov.until } : null;
   const cur = currentPeriod(hours, now);
-  if (cur === "sempre") return { configured: false, open: true, next: null, scheduling, slots: [], hours };
-  if (cur) return { configured: true, open: true, next: null, scheduling, slots: [], hours };
+  const configured = cur !== "sempre";
+  if (ov?.state === "open") return { configured, open: true, next: null, scheduling, slots: [], hours, manual };
+  if (ov?.state === "closed") {
+    // pausa: o cardápio não aceita pedido nem agendamento; a equipe ainda lança balcão e telefone na hora
+    if (staff) return { configured, open: true, next: null, scheduling, slots: [], hours, manual };
+    return { configured, open: false, next: nextOpening(hours, ov.until ?? now), scheduling: { ...scheduling, enabled: false }, slots: [], hours, manual };
+  }
+  if (cur === "sempre") return { configured: false, open: true, next: null, scheduling, slots: [], hours, manual };
+  if (cur) return { configured: true, open: true, next: null, scheduling, slots: [], hours, manual };
   const next = nextOpening(hours, now);
   let slots: Slot[] = [];
   // a loja (telefone e balcão) sempre pode pôr na fila da próxima abertura, com ou sem agendamento ligado
@@ -49,7 +60,7 @@ export async function storeClock(storeSlug: string, at?: number, exceptCode?: st
     const used = await taken(storeSlug, next.start, next.end, exceptCode);
     slots = slotsOf(next).map((at) => ({ at, left: Math.max(0, scheduling.perSlot - (used.get(at) ?? 0)) }));
   }
-  return { configured: true, open: false, next, scheduling, slots, hours };
+  return { configured: true, open: false, next, scheduling, slots, hours, manual };
 }
 
 /**
@@ -60,6 +71,7 @@ export async function storeClock(storeSlug: string, at?: number, exceptCode?: st
 export async function checkWhen(storeSlug: string, when: unknown, code: string, staff = false): Promise<{ scheduledFor: Date | null } | string> {
   const c = await storeClock(storeSlug, undefined, code, staff);
   if (c.open) return { scheduledFor: null };
+  if (c.manual?.state === "closed") return `A loja pausou os pedidos agora${c.manual.reason ? `: ${c.manual.reason}` : ""}. Tente de novo daqui a pouco.`;
   if (!c.next) return "A loja está fechada e ainda não tem horário de abertura.";
   if (!c.scheduling.enabled && !staff) return "A loja está fechada agora. Volte no horário de funcionamento.";
   const at = when === "abertura" ? c.next.start : typeof when === "number" ? when : NaN;

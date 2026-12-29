@@ -87,8 +87,15 @@ export function playRing(seconds = 1.8, volume = 0.45, start?: number) {
     o.connect(gg).connect(bell);
     return o;
   });
-  for (const n of [lfo, offset, ...oscs]) { n.start(t); n.stop(t + seconds + 0.05); }
+  for (const n of [lfo, offset, ...oscs]) { n.start(t); n.stop(t + seconds + 0.05); track(n); }
   return true;
+}
+
+// tudo o que está agendado para tocar, para dar para cortar no meio quando alguém aceita o pedido
+const live = new Set<AudioScheduledSourceNode>();
+function track(n: AudioScheduledSourceNode) {
+  live.add(n);
+  n.addEventListener("ended", () => live.delete(n));
 }
 
 /** Recados de voz gravados para a loja. */
@@ -118,24 +125,84 @@ export function preloadVoices() {
   for (const v of ["pedido-chegou", "loja-aberta", "loja-fechada"] as Voice[]) void loadVoice(v);
 }
 
-export async function playVoice(v: Voice, delaySeconds = 0, volume = 1) {
-  const c = context();
-  if (!c || c.state !== "running") return false;
-  const startAt = c.currentTime + delaySeconds;
-  const buf = await loadVoice(v);
-  if (!buf) return false;
+function voiceAt(c: AudioContext, buf: AudioBuffer, startAt: number, volume: number) {
   const src = c.createBufferSource();
   src.buffer = buf;
   const g = c.createGain();
   g.gain.value = volume;
   src.connect(g).connect(c.destination);
   src.start(Math.max(startAt, c.currentTime + 0.02));
+  track(src);
+}
+
+export async function playVoice(v: Voice, delaySeconds = 0, volume = 1) {
+  const c = context();
+  if (!c || c.state !== "running") return false;
+  const startAt = c.currentTime + delaySeconds;
+  const buf = await loadVoice(v);
+  if (!buf) return false;
+  voiceAt(c, buf, startAt, volume);
   return true;
 }
 
-/** Pedido novo: telefone tocando e, 2 s depois do início, o recado "Um pedido chegou agora". */
-export function playOrderAlert() {
-  if (!playRing(1.8)) return false;
-  void playVoice("pedido-chegou", 2);
-  return true;
+const RING_S = 1.8;
+const GAP_S = 0.2;
+
+/**
+ * Agenda uma sequência de campainha e recado "Um pedido chegou agora", um depois do outro.
+ * O recado entra 2 s depois do início da campainha. Devolve quantos segundos a sequência dura.
+ */
+async function sequence(steps: Array<"alarme" | "recado">): Promise<number | null> {
+  const c = context();
+  if (!c || c.state !== "running") return null;
+  const voice = await loadVoice("pedido-chegou");
+  const t0 = c.currentTime + 0.05;
+  let t = t0;
+  for (const step of steps) {
+    if (step === "alarme") {
+      playRing(RING_S, 0.45, t);
+      t += RING_S + GAP_S;
+    } else if (voice) {
+      voiceAt(c, voice, t, 1);
+      t += voice.duration + GAP_S;
+    }
+  }
+  return t - t0;
 }
+
+/** Corta o que estiver tocando ou agendado. */
+export function stopAlerts() {
+  for (const n of live) { try { n.stop(); } catch { /* já parou */ } }
+  live.clear();
+}
+
+/** Pedido novo com aceite automático: um aviso só (alarme, recado, alarme). */
+export function playOrderAlert() {
+  return sequence(["alarme", "recado", "alarme"]);
+}
+
+let loopTimer: number | null = null;
+let looping = false;
+
+/** Pedido esperando aceite: alarme, recado, alarme, recado, alarme, recado, alarme; 5 s de pausa; repete até parar. */
+export function startOrderLoop() {
+  if (looping) return;
+  looping = true;
+  const round = async () => {
+    if (!looping) return;
+    const dur = await sequence(["alarme", "recado", "alarme", "recado", "alarme", "recado", "alarme"]);
+    if (!looping) return;
+    // som ainda bloqueado: tenta de novo daqui a pouco
+    loopTimer = window.setTimeout(round, ((dur ?? 0) + 5) * 1000);
+  };
+  void round();
+}
+
+export function stopOrderLoop() {
+  looping = false;
+  if (loopTimer !== null) window.clearTimeout(loopTimer);
+  loopTimer = null;
+  stopAlerts();
+}
+
+export const orderLoopOn = () => looping;

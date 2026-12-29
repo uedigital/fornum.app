@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { IconAlert, IconBag, IconImage, IconPlus } from "@/components/icons";
 import { km, money } from "@/lib/money";
@@ -17,7 +17,8 @@ export function Menu({ categories, products, complements, pizzaRules, clock }: {
   const cart = useCart();
   // fechada sem agendamento: dá para ver o cardápio, mas não pedir
   const closed = !clock.open;
-  const blocked = closed && !(clock.scheduling.enabled && clock.next);
+  const paused = closed && clock.manual?.state === "closed";
+  const blocked = closed && (paused || !(clock.scheduling.enabled && clock.next));
   const [product, setProduct] = useState<Product | null>(null);
   const [bagOpen, setBagOpen] = useState(false);
   const [addrOpen, setAddrOpen] = useState(false);
@@ -39,13 +40,15 @@ export function Menu({ categories, products, complements, pizzaRules, clock }: {
           </div>
         </div>
         <div className="cx-facts">
-          {closed ? <span className="cx-pill cx-pill--off">{clock.next ? `Fechado agora, abre ${whenLabel(clock.next.start)}` : "Fechado agora"}</span> : <span className="cx-pill">Aberto agora</span>}
+          {paused ? <span className="cx-pill cx-pill--off">Pedidos pausados agora</span> : closed ? <span className="cx-pill cx-pill--off">{clock.next ? `Fechado agora, abre ${whenLabel(clock.next.start)}` : "Fechado agora"}</span> : <span className="cx-pill">Aberto agora</span>}
           <span>Entrega de {cart.bands[0].etaMin} a {cart.bands[cart.bands.length - 1].etaMin} min</span>
           <span>Mínimo para entrega {money(cart.settings.minOrderCents)}</span>
         </div>
         {closed && (
           <p className="cx-closed" role="status">
-            {blocked
+            {paused
+              ? `A loja pausou os pedidos agora${clock.manual?.reason ? `: ${clock.manual.reason}` : ""}. Volte daqui a pouco.`
+              : blocked
               ? `A loja está fechada${clock.next ? ` e abre ${whenLabel(clock.next.start)}` : ""}. Os pedidos voltam no horário de funcionamento.`
               : `A loja está fechada agora. Você pode montar o pedido e, no pagamento, escolher se quer receber na abertura (${whenLabel(clock.next!.start)}) ou num horário agendado.`}
           </p>
@@ -67,6 +70,7 @@ export function Menu({ categories, products, complements, pizzaRules, clock }: {
           </div>
         )}
       </header>
+      {paused && <PausePopup reason={clock.manual?.reason ?? ""} />}
 
       <nav className="cx-tabs" aria-label="Categorias">
         {visibleCats.map((c) => (
@@ -496,5 +500,26 @@ function AddressSheet({ open, onClose }: { open: boolean; onClose: () => void })
         </button>
       </form>
     </Sheet>
+  );
+}
+
+/** Loja pausada pelo quadro: aviso piscando por 15 s, com o motivo que o lojista escreveu. */
+function PausePopup({ reason }: { reason: string }) {
+  const [open, setOpen] = useState(true);
+  useEffect(() => {
+    const id = window.setTimeout(() => setOpen(false), 15000);
+    return () => window.clearTimeout(id);
+  }, []);
+  if (!open) return null;
+  return (
+    <div className="cx-pause" role="alertdialog" aria-labelledby="pause-title" aria-describedby="pause-text">
+      <div className="cx-pause-card">
+        <p id="pause-title" className="cx-pause-title">Pedidos pausados</p>
+        <p id="pause-text">{reason || "A loja pausou os pedidos por alguns minutos."}</p>
+        <p className="cx-pause-small">Você pode olhar o cardápio. Os pedidos voltam logo.</p>
+        <button type="button" className="cx-cta" onClick={() => setOpen(false)}><span>Entendi</span></button>
+        <span className="cx-pause-bar" aria-hidden="true" />
+      </div>
+    </div>
   );
 }

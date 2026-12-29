@@ -7,8 +7,9 @@ import { money, km } from "@/lib/money";
 import { mockRouteDistance, quote } from "@/lib/delivery";
 import type { MenuDoc } from "@/lib/menu-price";
 import { NewOrderDialog } from "./new-order";
-import { playOrderAlert, playVoice, preloadVoices, unlockSound } from "@/lib/chime";
-import { currentPeriod, type StoreHours } from "@/lib/hours";
+import { playOrderAlert, playVoice, preloadVoices, startOrderLoop, stopOrderLoop, unlockSound } from "@/lib/chime";
+import { hhmm } from "@/lib/hours";
+import type { StoreClock } from "@/lib/data/schedule";
 import { detectAddress } from "@/lib/address-detect";
 import { courierMessage, deliveryCode, routeUrl, waLink } from "@/lib/courier-message";
 import { DeliveryCodeForm } from "@/components/delivery-code-form";
@@ -388,11 +389,11 @@ export interface BoardProps {
   whatsapp: string;
   store: Store;
   dining: DiningSettings;
-  /** horário de funcionamento salvo em Configurações (null: sem horário, conta como aberta) */
-  hours?: StoreHours | null;
+  /** a loja como o cliente vê agora (horário salvo, aberta ou pausada pelo quadro) */
+  clock: StoreClock;
 }
 
-export function Board({ initial, products, menu, bands, settings, whatsapp, store, dining, hours = null }: BoardProps) {
+export function Board({ initial, products, menu, bands, settings, whatsapp, store, dining, clock: initialClock }: BoardProps) {
   const [newOpen, setNewOpen] = useState(false);
   const [diningNow] = useDiningSettings(dining);
   const params = useSearchParams();
@@ -434,7 +435,8 @@ export function Board({ initial, products, menu, bands, settings, whatsapp, stor
   useEffect(() => {
     soundOnRef.current = soundOn;
   }, [soundOn]);
-  const ring = () => { if (soundOnRef.current) playOrderAlert(); };
+  // pedido novo: com aceite automático, um aviso só; sem ele, o alarme em repetição fica por conta da fila Em análise
+  const ring = () => { if (soundOnRef.current && stateRef.current.auto) void playOrderAlert(); };
   const say = (v: "loja-aberta" | "loja-fechada") => { if (soundOnRef.current) void playVoice(v); };
   const [finalOpen, setFinalOpen] = useState(false);
   const [sent, setSent] = useState<{ orderId: string; courierId: string } | null>(null);
@@ -465,7 +467,7 @@ export function Board({ initial, products, menu, bands, settings, whatsapp, stor
     if (!sim) return;
     const id = window.setInterval(() => {
       const st = stateRef.current;
-      if (!st.paused && Math.random() < 0.45) {
+      if (storeRef.current.open && Math.random() < 0.45) {
         const { order, thread } = makeOrder(st, products, bands, settings);
         dispatch({ t: "arrive", order, thread });
         ring();
@@ -595,34 +597,59 @@ export function Board({ initial, products, menu, bands, settings, whatsapp, stor
   const visible = s.orders.filter((o) => s.filter === "todos" || o.type === s.filter);
   const by = (st: OrderStatus) => visible.filter((o) => o.status === st);
   const analise = by("analise");
-  // horário de funcionamento: avisa por voz quando a loja abre e quando fecha (não toca ao abrir a tela)
-  const openRef = useRef<boolean | null>(null);
+  // loja aberta ou fechada como o cliente vê: segue o horário salvo e o botão do quadro, em qualquer aparelho
+  const [store_, setStore_] = useState<StoreClock>(initialClock);
+  const storeRef = useRef(initialClock);
+  const [closeOpen, setCloseOpen] = useState(false);
+  const applyClock = (c: StoreClock) => {
+    const was = storeRef.current.open;
+    storeRef.current = c;
+    setStore_(c);
+    if (was !== c.open) {
+      say(c.open ? "loja-aberta" : "loja-fechada");
+      setToast(c.open ? "A loja abriu: o cardápio já aceita pedidos." : c.manual?.state === "closed" ? "Loja pausada: o cardápio não aceita pedidos novos." : "A loja fechou.");
+    }
+  };
   useEffect(() => {
-    const check = () => {
-      const p = currentPeriod(hours);
-      if (p === "sempre") return;
-      const open = p !== null;
-      if (openRef.current !== null && openRef.current !== open) {
-        say(open ? "loja-aberta" : "loja-fechada");
-        setToast(open ? "A loja abriu: o cardápio já aceita pedidos." : "A loja fechou: o cardápio passa a aceitar só pedidos agendados.");
-      }
-      openRef.current = open;
+    let stop = false;
+    const pull = async () => {
+      try {
+        const res = await fetch(`/api/pedidos/loja?loja=${store.slug}`, { cache: "no-store" });
+        if (res.ok && !stop) applyClock((await res.json()) as StoreClock);
+      } catch { /* sem rede: tenta de novo */ }
     };
-    check();
-    const id = window.setInterval(check, 15000);
-    return () => window.clearInterval(id);
+    const id = window.setInterval(pull, 15000);
+    return () => { stop = true; window.clearInterval(id); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [hours]);
+  }, [store.slug]);
+  const [storeBusy, setStoreBusy] = useState(false);
+  const setStoreState = async (acao: "abrir" | "fechar", motivo = "") => {
+    setStoreBusy(true);
+    try {
+      const res = await fetch("/api/pedidos/loja", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ loja: store.slug, acao, motivo }) });
+      const data = await res.json();
+      if (!res.ok) return setToast(data.erro ?? "Não deu para mudar a loja agora.");
+      applyClock(data as StoreClock);
+      setCloseOpen(false);
+    } catch {
+      setToast("Sem conexão. Tente de novo.");
+    } finally {
+      setStoreBusy(false);
+    }
+  };
 
-  // pedido parado em Em análise: toca de novo a cada 30 s até alguém aceitar; a aba mostra quantos esperam
-  const waiting = s.orders.filter((o) => o.status === "analise").length;
+  // pedido parado em Em análise: alarme e recado em repetição até alguém aceitar; a aba mostra quantos esperam
+  const waiting = s.orders.filter((o) => o.status === "analise" && !ownCodes.current.has(o.code)).length;
   useEffect(() => {
     const base = "Pedidos · Fornum";
     document.title = waiting ? `(${waiting}) Pedido novo · Fornum` : base;
-    if (!waiting) return;
-    const id = window.setInterval(() => { if (soundOnRef.current) playOrderAlert(); }, 30000);
-    return () => { window.clearInterval(id); document.title = base; };
+    return () => { document.title = base; };
   }, [waiting]);
+  useEffect(() => {
+    if (soundOn && soundOk && !s.auto && waiting > 0) startOrderLoop();
+    else stopOrderLoop();
+  }, [soundOn, soundOk, s.auto, waiting]);
+  useEffect(() => () => stopOrderLoop(), []);
   const finalizedCount = s.finalizedBase + s.finalized.length;
   const thread = s.threads.find((t) => t.id === s.selThread) ?? null;
   const courierName = (id: string | null) => initial.couriers.find((c) => c.id === id)?.name ?? "";
@@ -710,9 +737,9 @@ export function Board({ initial, products, menu, bands, settings, whatsapp, stor
             onClick={() => {
               const next = !soundOn;
               setSoundOn(next);
-              if (next) void unlockSound().then((ok) => { setSoundOk(ok); if (ok) playOrderAlert(); });
+              if (next) void unlockSound().then(setSoundOk);
             }}
-            title="Toca quando chega pedido e repete a cada 30 s enquanto houver pedido em Em análise"
+            title="Pedido novo: alarme e recado em repetição até aceitar. Com aceite automático, um aviso só. Também avisa quando a loja abre e fecha"
           >
             <span className="switch-track"><span className="switch-knob" /></span>
             Som de pedido
@@ -739,9 +766,9 @@ export function Board({ initial, products, menu, bands, settings, whatsapp, stor
             ))}
           </div>
           <div className="board-actions">
-            <span className={`status-pill${s.paused ? " status-pill--off" : ""}`}>{s.paused ? "Loja pausada" : "Loja aberta"}</span>
-            <button type="button" className="btn btn--ghost" onClick={() => { say(s.paused ? "loja-aberta" : "loja-fechada"); dispatch({ t: "pause" }); }}>
-              {s.paused ? "Reabrir loja" : "Pausar loja"}
+            <span className={`status-pill${store_.open ? "" : " status-pill--off"}`}>{storeLabel(store_)}</span>
+            <button type="button" className="btn btn--ghost" disabled={storeBusy} onClick={() => (store_.open ? setCloseOpen(true) : void setStoreState("abrir"))}>
+              {store_.open ? "Fechar loja" : "Abrir loja"}
             </button>
             <button type="button" className="btn btn--primary" onClick={() => setNewOpen(true)}>
               <IconPlus />
@@ -760,10 +787,19 @@ export function Board({ initial, products, menu, bands, settings, whatsapp, stor
           </div>
         )}
 
-        {s.paused && (
+        {store_.manual?.state === "closed" && !store_.open && (
           <div className="notice notice--alert" role="status">
             <IconAlert size={18} />
-            <span><strong>Loja pausada.</strong> O cardápio mostra a loja fechada e não recebe pedidos novos. Os pedidos em andamento seguem normalmente.</span>
+            <span>
+              <strong>Loja pausada{store_.manual.until ? ` até ${hhmm(store_.manual.until)}` : ""}.</strong>{" "}
+              {store_.manual.reason ? `O cardápio mostra o aviso: “${store_.manual.reason}”. ` : ""}Não entram pedidos novos pelo cardápio. Balcão e telefone seguem liberados.
+            </span>
+          </div>
+        )}
+        {store_.manual?.state === "open" && (
+          <div className="notice" role="status">
+            <IconInfo size={18} />
+            <span><strong>Loja aberta fora do horário{store_.manual.until ? `, até ${hhmm(store_.manual.until)}` : ""}.</strong> Depois disso, volta a valer o horário de Configurações. Feche antes pelo botão, se quiser.</span>
           </div>
         )}
 
@@ -939,6 +975,7 @@ export function Board({ initial, products, menu, bands, settings, whatsapp, stor
           }}
         />
       )}
+      {closeOpen && <CloseStoreDialog busy={storeBusy} onCancel={() => setCloseOpen(false)} onConfirm={(m) => void setStoreState("fechar", m)} until={store_.configured} />}
       <FinalizedDialog open={finalOpen} onClose={() => setFinalOpen(false)} list={s.finalized} base={s.finalizedBase} courierName={courierName} />
       {toast && <div className="toast" role="status">{toast}</div>}
     </main>
@@ -1602,6 +1639,52 @@ function WebPanel(props: {
         )}
       </div>
     </aside>
+  );
+}
+
+function storeLabel(c: StoreClock) {
+  if (c.manual?.state === "closed" && !c.open) return "Loja pausada";
+  if (c.manual?.state === "open") return "Aberta fora do horário";
+  return c.open ? "Loja aberta" : "Loja fechada";
+}
+
+const PAUSE_REASONS = ["Muito movimento, voltamos em instantes", "Falta de ingrediente", "Problema técnico", "Fechamos mais cedo hoje"];
+
+/** Fechar (pausar) a loja, com o motivo que aparece no cardápio. */
+function CloseStoreDialog({ busy, until, onCancel, onConfirm }: { busy: boolean; until: boolean; onCancel: () => void; onConfirm: (motivo: string) => void }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const [motivo, setMotivo] = useState("");
+  useEffect(() => {
+    const d = ref.current;
+    if (d && !d.open) d.showModal();
+    return () => {
+      if (d?.open) d.close();
+    };
+  }, []);
+  return (
+    <dialog ref={ref} className="modal" onClose={onCancel} aria-labelledby="close-title">
+      <div className="modal-head">
+        <h2 id="close-title">Fechar a loja agora?</h2>
+      </div>
+      <div className="modal-body">
+        <p className="muted">
+          O cardápio para de aceitar pedidos {until ? "até o fim do expediente de hoje (ou até você abrir de novo)" : "até você abrir de novo"}. Pedidos em andamento seguem normais.
+        </p>
+        <label className="field">
+          <span>Motivo para o cliente (opcional)</span>
+          <input className="input" value={motivo} maxLength={140} onChange={(e) => setMotivo(e.target.value)} placeholder="Aparece no cardápio por 15 segundos" />
+        </label>
+        <div className="chips" role="group" aria-label="Motivos prontos">
+          {PAUSE_REASONS.map((r) => (
+            <button key={r} type="button" className="btn btn--ghost" aria-pressed={motivo === r} onClick={() => setMotivo(r)}>{r}</button>
+          ))}
+        </div>
+      </div>
+      <div className="modal-foot">
+        <button type="button" className="btn" onClick={onCancel}>Cancelar</button>
+        <button type="button" className="btn btn--primary" disabled={busy} onClick={() => onConfirm(motivo)}>Fechar loja</button>
+      </div>
+    </dialog>
   );
 }
 

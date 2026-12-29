@@ -189,3 +189,14 @@ dialog.sheet::backdrop { background: var(--scrim); }
 .cx-legal a { color: var(--cx-muted, #6b5e57); }
 .cx-terms { margin: 0; font-size: 13px; color: var(--cx-muted, #6b5e57); line-height: 1.45; }
 .cx-terms a { color: inherit; text-decoration: underline; }
+
+/* loja pausada: pop-up piscando por 15 s */
+.cx-pause { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: var(--s-md); background: var(--scrim); }
+.cx-pause-card { position: relative; overflow: hidden; width: min(100%, 380px); padding: var(--s-lg); border: 3px solid var(--alert); border-radius: 14px; background: var(--surface); text-align: center; display: grid; gap: var(--s-sm); animation: cx-blink 1s steps(2, jump-none) infinite; }
+.cx-pause-title { font-family: var(--font-display); font-size: var(--t-xl); font-weight: 700; color: var(--alert-ink); }
+.cx-pause-card p { overflow-wrap: break-word; min-width: 0; }
+.cx-pause-small { font-size: var(--t-sm); color: var(--muted); }
+.cx-pause-bar { position: absolute; left: 0; bottom: 0; height: 4px; width: 100%; background: var(--alert); transform-origin: left; animation: cx-countdown 15s linear forwards; }
+@keyframes cx-blink { 0% { border-color: var(--alert); background: var(--surface); } 100% { border-color: var(--alert-soft); background: var(--alert-soft); } }
+@keyframes cx-countdown { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+@media (prefers-reduced-motion: reduce) { .cx-pause-card { animation: none; } .cx-pause-bar { animation: none; } }

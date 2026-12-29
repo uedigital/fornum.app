@@ -105,3 +105,11 @@ export const whenLabel = (t: number, now = Date.now()) => `${dayWord(t, now)} à
 
 /** Texto do agendamento: aceita ISO (pedidos reais) ou "HH:MM" (exemplo). */
 export const scheduleText = (v: string) => (Number.isNaN(Date.parse(v)) ? `hoje às ${v}` : whenLabel(Date.parse(v)));
+
+/** Próxima virada do horário salvo: o fechamento do expediente atual ou a próxima abertura (null sem horário). */
+export function nextBoundary(h: StoreHours | null | undefined, now = Date.now()): number | null {
+  const cur = currentPeriod(h, now);
+  if (cur === "sempre") return null;
+  if (cur) return cur.end;
+  return nextOpening(h, now)?.start ?? null;
+}
