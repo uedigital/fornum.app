@@ -1,12 +1,16 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import dynamic from "next/dynamic";
+import type { RouteData } from "./route-map";
 import { salvarEntrega } from "./actions";
 import { IconAlert, IconInfo, IconPlus } from "@/components/icons";
 import { km, money, signedMoney } from "@/lib/money";
 import { MoneyField } from "@/components/money-field";
 import { quote } from "@/lib/delivery";
 import type { DeliverySettings, DistanceBand } from "@/lib/types";
+
+const RouteMap = dynamic(() => import("./route-map"), { ssr: false, loading: () => <div className="route-map-box route-map-loading">Carregando o mapa…</div> });
 
 export function DeliveryEditor({ initialBands, initialSettings, storeSlug }: { initialBands: DistanceBand[]; initialSettings: DeliverySettings; storeSlug: string }) {
   const [bands, setBands] = useState(initialBands);
@@ -15,7 +19,7 @@ export function DeliveryEditor({ initialBands, initialSettings, storeSlug }: { i
   const [checked, setChecked] = useState({ address: "Rua Exemplo, 1200, Canudos (exemplo)", km: 6.4 });
   const [testErr, setTestErr] = useState<string | null>(null);
   // mapa do Google com a rota do último endereço calculado; sem ele, fica o desenho
-  const [mapSrc, setMapSrc] = useState<string | null>(null);
+  const [route, setRoute] = useState<RouteData | null>(null);
   const [mapErr, setMapErr] = useState<string | null>(null);
   const [saved, setSaved] = useState(true);
   const [msg, setMsg] = useState<{ ok?: string; erro?: string }>({});
@@ -58,7 +62,13 @@ export function DeliveryEditor({ initialBands, initialSettings, storeSlug }: { i
                   if (!r.ok || typeof b.km !== "number") return setTestErr(b.erro ?? "Não foi possível calcular.");
                   setChecked({ address: b.endereco ?? address, km: b.km });
                   setMapErr(null);
-                  setMapSrc(`/api/pedidos/mapa?loja=${encodeURIComponent(storeSlug)}&endereco=${encodeURIComponent(address)}`);
+                  void fetch(`/api/pedidos/rota?loja=${encodeURIComponent(storeSlug)}&endereco=${encodeURIComponent(address)}`)
+                    .then(async (r) => {
+                      const d = (await r.json().catch(() => ({}))) as RouteData & { erro?: string };
+                      if (!r.ok || !d.polyline) return setMapErr(d.erro ?? "O mapa não carregou.");
+                      setRoute(d);
+                    })
+                    .catch(() => setMapErr("Sem conexão para carregar o mapa."));
                 })
                 .catch(() => setTestErr("Sem conexão."));
             }}
@@ -93,23 +103,15 @@ export function DeliveryEditor({ initialBands, initialSettings, storeSlug }: { i
           )}
         </div>
         <figure className="map" style={{ margin: 0 }}>
-          {mapSrc && !mapErr ? (
+          {route && !mapErr ? (
             <>
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={mapSrc}
-                alt={`Mapa com a rota da loja até ${checked.address}`}
-                className="map-img"
-                onError={() => {
-                  void fetch(mapSrc).then((r) => r.json()).then((b: { erro?: string }) => setMapErr(b.erro ?? "O mapa não carregou.")).catch(() => setMapErr("O mapa não carregou."));
-                }}
-              />
-              <figcaption>Rota de carro pelo Google Maps: L é a loja, C é o cliente.</figcaption>
+              <RouteMap route={route} label={`Mapa com a rota da loja até ${checked.address}. Arraste para mover; use + e − para aproximar.`} />
+              <figcaption>Rota de carro pelo Google: L é a loja, C é o cliente. Arraste o mapa e use + e − para o zoom.</figcaption>
             </>
           ) : (
             <>
               <RouteSketch distance={checked.km} max={settings.maxRadiusKm} />
-              <figcaption>{mapErr ? `Desenho ilustrativo. ${mapErr}` : "Desenho ilustrativo. Calcule um endereço para ver o mapa do Google com a rota."}</figcaption>
+              <figcaption>{mapErr ? `Desenho ilustrativo. ${mapErr}` : "Desenho ilustrativo. Calcule um endereço para ver o mapa com a rota."}</figcaption>
             </>
           )}
         </figure>

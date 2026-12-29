@@ -87,23 +87,6 @@ export async function routeLine(from: Point, to: Point): Promise<{ km: number; p
   return { km: Math.round(r.distanceMeters / 100) / 10, polyline: r.polyline.encodedPolyline };
 }
 
-/** Imagem do mapa com a rota (Maps Static API). Devolve a imagem ou o motivo do erro. */
-export async function staticRouteMap(from: Point, to: Point, polyline: string): Promise<{ png: ArrayBuffer } | { erro: string }> {
-  const q = new URLSearchParams({ size: "640x400", scale: "2", language: "pt-BR", region: "br", key: KEY() });
-  q.append("path", `color:0x9C3D1EFF|weight:5|enc:${polyline}`);
-  q.append("markers", `color:0x221C19|label:L|${from.lat},${from.lng}`);
-  q.append("markers", `color:0x9C3D1E|label:C|${to.lat},${to.lng}`);
-  const res = await fetch(`${GEO_BASE()}/maps/api/staticmap?${q}`, { signal: AbortSignal.timeout(8000) });
-  const type = res.headers.get("content-type") ?? "";
-  if (!res.ok || !type.startsWith("image/")) {
-    const txt = (await res.text().catch(() => "")).slice(0, 300);
-    console.error("[staticmap]", res.status, txt);
-    if (res.status === 403) return { erro: "O mapa precisa da Maps Static API ligada na chave do Google." };
-    return { erro: "O Google não devolveu o mapa agora." };
-  }
-  return { png: await res.arrayBuffer() };
-}
-
 const g = globalThis as typeof globalThis & { __fornumGeo?: Map<string, { km: number; formatted: string }> };
 const mem = (g.__fornumGeo ??= new Map());
 

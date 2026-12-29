@@ -1,9 +1,9 @@
 import { connection, type NextRequest } from "next/server";
 import { getStoreBySlug } from "@/lib/data";
 import { getFlags } from "@/lib/data/flags";
-import { geocode, GeoError, mapsOn, routeLine, staticRouteMap, storeOrigin, tooManyLookups } from "@/lib/geo";
+import { geocode, GeoError, mapsOn, routeLine, storeOrigin, tooManyLookups } from "@/lib/geo";
 
-/** Mapa do Google com a rota da loja até um endereço, para a tela Entrega (só equipe). */
+/** Rota de carro da loja até um endereço (pontos e desenho), para o mapa da tela Entrega. Só equipe. */
 export async function GET(req: NextRequest) {
   await connection();
   const store = await getStoreBySlug(req.nextUrl.searchParams.get("loja") ?? "");
@@ -19,10 +19,11 @@ export async function GET(req: NextRequest) {
     const { address: a } = await getFlags(store.slug);
     const to = await geocode(address, a ? `${a.city}, ${a.state}` : store.city);
     const route = await routeLine(origin, to);
-    const img = await staticRouteMap(origin, to, route.polyline);
-    if ("erro" in img) return Response.json({ erro: img.erro }, { status: 502 });
-    return new Response(img.png, { headers: { "Content-Type": "image/png", "Cache-Control": "private, max-age=86400" } });
+    return Response.json(
+      { from: { lat: origin.lat, lng: origin.lng }, to: { lat: to.lat, lng: to.lng, endereco: to.formatted }, km: route.km, polyline: route.polyline },
+      { headers: { "Cache-Control": "private, max-age=3600" } },
+    );
   } catch (e) {
-    return Response.json({ erro: e instanceof GeoError ? e.message : "Não conseguimos montar o mapa agora." }, { status: 502 });
+    return Response.json({ erro: e instanceof GeoError ? e.message : "Não conseguimos traçar a rota agora." }, { status: 502 });
   }
 }
