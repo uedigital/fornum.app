@@ -1,16 +1,65 @@
 "use client";
 
 import Script from "next/script";
-import { useEffect } from "react";
-import { captureUtm } from "@/lib/track";
+import Link from "next/link";
+import { useEffect, useSyncExternalStore } from "react";
+import { captureUtm, getConsent, onConsent, setConsent } from "@/lib/track";
 
 /**
  * Pixels e Tag Manager da loja, só nas páginas do cliente (cardápio, pagamento, pedido, bio).
  * Os códigos vêm de Configurações, Integrações; vazio = o script nem é carregado.
  * Também guarda de onde o cliente veio (UTM), para o pedido sair com a origem.
  */
-export function MarketingTags({ slug, metaPixelId, tiktokPixelId, gtmId }: { slug: string; metaPixelId: string; tiktokPixelId: string; gtmId: string }) {
-  useEffect(() => captureUtm(slug), [slug]);
+export function MarketingTags({ slug, storeName, metaPixelId, tiktokPixelId, gtmId }: { slug: string; storeName: string; metaPixelId: string; tiktokPixelId: string; gtmId: string }) {
+  // "pendente" no servidor e até ler o navegador: nada de pixel antes da escolha do cliente
+  const consent = useSyncExternalStore(onConsent, () => getConsent(slug) ?? "pendente", () => "carregando");
+  const ok = consent === "aceito";
+  useEffect(() => captureUtm(slug), [slug, consent]);
+  return (
+    <>
+      {consent === "pendente" && <CookieBanner slug={slug} storeName={storeName} />}
+      {ok && <Tags metaPixelId={metaPixelId} tiktokPixelId={tiktokPixelId} gtmId={gtmId} />}
+    </>
+  );
+}
+
+/** Aviso de cookies no início do cardápio: o cliente aceita ou rejeita antes de seguir. */
+function CookieBanner({ slug, storeName }: { slug: string; storeName: string }) {
+  return (
+    <div className="cx-cookies" role="dialog" aria-modal="true" aria-labelledby="cx-cookies-t" aria-describedby="cx-cookies-d">
+      <div className="cx-cookies-box">
+        <h2 id="cx-cookies-t">Cookies</h2>
+        <p id="cx-cookies-d">
+          A {storeName} usa cookies para lembrar de você, mostrar ofertas que combinam com o que você gosta e saber quais anúncios funcionam. Você pode mudar a escolha
+          depois em Cookies, no fim do cardápio. <Link href="/privacidade" target="_blank">Política de privacidade</Link>.
+        </p>
+        <div className="cx-cookies-actions">
+          <button type="button" className="cx-cta" onClick={() => setConsent(slug, "aceito")}>Aceitar cookies</button>
+          <button type="button" className="cx-cookies-reject" onClick={() => reject(slug)}>Rejeitar e reduzir a experiência</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function reject(slug: string) {
+  const w = window as typeof window & { fbq?: unknown; ttq?: unknown; dataLayer?: unknown };
+  const loaded = !!(w.fbq || w.ttq || w.dataLayer);
+  setConsent(slug, "rejeitado");
+  // se os pixels já estavam carregados (aceitou antes e mudou de ideia), recarrega para tirá-los da página
+  if (loaded) window.location.reload();
+}
+
+/** Reabre o aviso de cookies (link no rodapé do cardápio). */
+export function CookieSettingsLink({ slug }: { slug: string }) {
+  return (
+    <button type="button" className="cx-legal-btn" onClick={() => setConsent(slug, null)}>
+      Cookies
+    </button>
+  );
+}
+
+function Tags({ metaPixelId, tiktokPixelId, gtmId }: { metaPixelId: string; tiktokPixelId: string; gtmId: string }) {
   return (
     <>
       {gtmId && (

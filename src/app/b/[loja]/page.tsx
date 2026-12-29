@@ -55,7 +55,7 @@ async function Bio({ params, searchParams }: { params: Promise<{ loja: string }>
   ];
   return (
     <div className="cx cx-bio" style={{ ["--store-accent" as string]: store.accent }}>
-      <MarketingTags slug={store.slug} metaPixelId={mk.metaPixelId} tiktokPixelId={mk.tiktokPixelId} gtmId={mk.gtmId} />
+      <MarketingTags slug={store.slug} storeName={store.name} metaPixelId={mk.metaPixelId} tiktokPixelId={mk.tiktokPixelId} gtmId={mk.gtmId} />
       {/* eslint-disable-next-line @next/next/no-img-element */}
       {cover ? <img className="cx-cover cx-cover--img" src={cover} alt="" width={1600} height={800} /> : <div className="cx-cover" aria-hidden="true" />}
       <main className="cx-bio-main">
@@ -71,7 +71,7 @@ async function Bio({ params, searchParams }: { params: Promise<{ loja: string }>
           ))}
         </ul>
       </main>
-      <MadeWith />
+      <MadeWith slug={store.slug} />
     </div>
   );
 }

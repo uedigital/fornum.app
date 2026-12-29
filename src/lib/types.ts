@@ -218,8 +218,6 @@ export interface Customer {
   source?: "cardapio" | "whatsapp" | "loja";
   /** aceitou receber promoções da loja (LGPD: só com aceite explícito) */
   marketingOptIn: boolean;
-  /** pediu para os pedidos não irem ao Meta e ao TikTok (oposição à medição de anúncios) */
-  adsOptOut?: boolean;
   /** quando aceitou e o texto que leu, para comprovar o consentimento */
   optInAt?: string;
   optInText?: string;

@@ -24,7 +24,7 @@ async function Loaded({ children, params }: { children: React.ReactNode; params:
   const mk = marketingOf(flags);
   return (
     <div className="cx" style={{ ["--store-accent" as string]: store.accent }}>
-      <MarketingTags slug={store.slug} metaPixelId={mk.metaPixelId} tiktokPixelId={mk.tiktokPixelId} gtmId={mk.gtmId} />
+      <MarketingTags slug={store.slug} storeName={store.name} metaPixelId={mk.metaPixelId} tiktokPixelId={mk.tiktokPixelId} gtmId={mk.gtmId} />
       <CartProvider store={store} bands={bands} settings={settings}>
         <CustomerProvider storeSlug={store.slug} storeName={store.name}>{children}</CustomerProvider>
       </CartProvider>

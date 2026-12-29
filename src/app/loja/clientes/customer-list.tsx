@@ -92,7 +92,6 @@ export function CustomerList({ customers }: { customers: Customer[] }) {
                     ) : (
                       <span className="muted">Não</span>
                     )}
-                    {/^[0-9a-f-]{36}$/.test(c.id) && <AdsOptOut id={c.id} initial={!!c.adsOptOut} name={c.name} />}
                   </td>
                   <td><span className={`tag ${SEG[c.segment].cls}`}>{SEG[c.segment].label}</span></td>
                   <td><Link href="/loja/pedidos" aria-label={`Abrir conversa com ${c.name}`}>Conversa</Link></td>
@@ -106,38 +105,9 @@ export function CustomerList({ customers }: { customers: Customer[] }) {
       <section className="notes">
         <p className="notice"><span><strong>Sumido</strong> é quem pediu antes e está há mais de 90 dias sem pedir. É a lista para chamar de volta, uma pessoa por vez, pela conversa do WhatsApp.</span></p>
         <p className="notice"><span><strong>Aceitam promoções</strong> são os clientes que marcaram a caixa no cadastro. Só eles podem receber ofertas por WhatsApp ou e-mail; os outros recebem apenas os avisos do pedido. Passe o mouse em Aceita para ver quando e com que texto aceitaram.</span></p>
-        <p className="notice"><span><strong>Anúncios: não enviar</strong> é para o cliente que pediu para os pedidos dele não irem ao Meta e ao TikTok. Clique em “Anúncios: medir” embaixo do nome da coluna Promoções para marcar. Só o Administrador muda.</span></p>
         <p className="notice"><span><strong>Novo contato</strong> é quem escreveu no WhatsApp e ainda não pediu. Aparece igual na lista de conversas do gestor de pedidos.</span></p>
       </section>
     </>
   );
 }
 
-/** Cliente pediu para não ter os pedidos enviados ao Meta e ao TikTok (política de privacidade, itens 6 e 7). */
-function AdsOptOut({ id, initial, name }: { id: string; initial: boolean; name: string }) {
-  const [off, setOff] = useState(initial);
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState<string | null>(null);
-  const toggle = async () => {
-    setBusy(true);
-    setErr(null);
-    try {
-      const res = await fetch("/api/configuracoes/clientes", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, naoEnviar: !off }) });
-      const b = (await res.json().catch(() => ({}))) as { erro?: string };
-      if (!res.ok) throw new Error(b.erro ?? "Não deu para salvar.");
-      setOff(!off);
-    } catch (e) {
-      setErr(e instanceof Error ? e.message : "Não deu para salvar.");
-    } finally {
-      setBusy(false);
-    }
-  };
-  return (
-    <small className="cell-sub">
-      <button type="button" className="link-btn" disabled={busy} onClick={toggle} aria-label={off ? `Voltar a medir os anúncios nos pedidos de ${name}` : `Não enviar os pedidos de ${name} ao Meta e ao TikTok`}>
-        {off ? "Anúncios: não enviar" : "Anúncios: medir"}
-      </button>
-      {err && <span className="field-error"> {err}</span>}
-    </small>
-  );
-}

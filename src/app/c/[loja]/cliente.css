@@ -220,3 +220,12 @@ dialog.sheet::backdrop { background: var(--scrim); }
 .cx-bio-link { display: flex; align-items: center; justify-content: center; min-height: 52px; padding: 0 18px; border-radius: 12px; border: 1px solid var(--rule); background: var(--surface); color: inherit; font: 600 var(--t-md)/1.2 var(--font-body); text-decoration: none; overflow-wrap: anywhere; }
 .cx-bio-link:hover { border-color: var(--store-accent); }
 .cx-bio-link:focus-visible, .cx-bio .cx-cta:focus-visible { outline: 2px solid var(--store-accent); outline-offset: 2px; }
+.cx-cookies { position: fixed; inset: 0; z-index: 80; display: flex; align-items: flex-end; justify-content: center; background: rgb(0 0 0 / .45); }
+.cx-cookies-box { width: 100%; max-width: 480px; max-height: 90vh; overflow-y: auto; display: grid; gap: 12px; padding: 20px 16px calc(16px + env(safe-area-inset-bottom)); border-radius: 18px 18px 0 0; background: var(--surface); box-shadow: 0 -8px 24px rgb(0 0 0 / .2); }
+.cx-cookies-box h2 { margin: 0; font-size: var(--t-lg, 1.25rem); }
+.cx-cookies-box p { margin: 0; color: var(--cx-muted, #6b5e57); line-height: 1.5; overflow-wrap: anywhere; }
+.cx-cookies-box p a { color: inherit; text-decoration: underline; }
+.cx-cookies-actions { display: grid; gap: 8px; }
+.cx-cookies-reject { min-height: 52px; padding: 0 18px; border-radius: 12px; border: 1px solid var(--rule); background: var(--surface); color: inherit; font: 600 var(--t-md)/1.2 var(--font-body); cursor: pointer; }
+.cx-cookies-reject:focus-visible, .cx-cookies .cx-cta:focus-visible { outline: 2px solid var(--store-accent); outline-offset: 2px; }
+.cx-legal-btn { padding: 0; border: 0; background: none; color: var(--cx-muted, #6b5e57); font: inherit; text-decoration: underline; cursor: pointer; }

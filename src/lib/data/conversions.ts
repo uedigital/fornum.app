@@ -30,7 +30,7 @@ interface OrderRow {
   created_at: Date;
   total_cents: number;
   items: { name: string; qty: number; unitCents: number; pick?: { productId?: string } }[];
-  ads: { fbp?: string; fbc?: string; ttp?: string; ttclid?: string; url?: string; ip?: string; ua?: string } | null;
+  ads: { fbp?: string; fbc?: string; ttp?: string; ttclid?: string; url?: string; ip?: string; ua?: string; consent?: boolean } | null;
   origin: string | null;
   payment_status: string;
   status: string;
@@ -39,7 +39,6 @@ interface OrderRow {
   first_name: string | null;
   last_name: string | null;
   phone: string | null;
-  ads_opt_out: boolean | null;
 }
 
 /**
@@ -57,12 +56,12 @@ export async function queuePurchase(storeSlug: string, code: string) {
     if (mk.tiktokPixelId && (await getSecret(storeSlug, TOKEN_KEY.tiktok))) targets.push("tiktok");
     if (!targets.length) return;
     const [o] = await sql<OrderRow[]>`
-      select o.code, o.created_at, o.total_cents, o.items, o.ads, o.origin, o.payment_status, o.status, o.customer_id, c.email, c.first_name, c.last_name, c.phone, c.ads_opt_out
+      select o.code, o.created_at, o.total_cents, o.items, o.ads, o.origin, o.payment_status, o.status, o.customer_id, c.email, c.first_name, c.last_name, c.phone
       from orders o left join customers c on c.id = o.customer_id
       where o.store_slug = ${storeSlug} and o.code = ${code}`;
     if (!o || (o.origin ?? "cardapio") !== "cardapio" || o.status === "cancelado" || !["aprovado", "na_entrega"].includes(o.payment_status)) return;
-    // cliente que se opôs à medição de anúncios (política de privacidade, itens 6 e 7)
-    if (o.ads_opt_out) return;
+    // só quem aceitou os cookies no cardápio vai para o Meta e o TikTok
+    if (o.ads?.consent !== true) return;
     const city = flags.address?.city ?? null;
     const state = flags.address?.state ?? null;
     const url = o.ads?.url ?? menuUrl(storeSlug, "https://www.fornum.com.br");

@@ -15,6 +15,42 @@ export interface Utm {
 }
 
 const KEY = (slug: string) => `fornum:utm:${slug}`;
+
+// ---------- aceite de cookies (aviso no início do cardápio) ----------
+
+export type Consent = "aceito" | "rejeitado" | null;
+const CKEY = (slug: string) => `fornum:cookies:${slug}`;
+const EVT = "fornum:cookies";
+
+export function getConsent(slug: string): Consent {
+  try {
+    const v = JSON.parse(localStorage.getItem(CKEY(slug)) ?? "null") as { v: Consent; at: number } | null;
+    // a escolha vale por 6 meses; depois o aviso aparece de novo
+    return v && Date.now() - v.at < 180 * 24 * 3600 * 1000 ? v.v : null;
+  } catch {
+    return null;
+  }
+}
+
+export function setConsent(slug: string, v: "aceito" | "rejeitado" | null) {
+  try {
+    if (v === null) localStorage.removeItem(CKEY(slug));
+    else localStorage.setItem(CKEY(slug), JSON.stringify({ v, at: Date.now() }));
+    if (v === "rejeitado") localStorage.removeItem(`fornum:clid:${slug}`);
+  } catch {
+    /* sem armazenamento: vale só nesta visita */
+  }
+  window.dispatchEvent(new Event(EVT));
+}
+
+export function onConsent(cb: () => void) {
+  window.addEventListener(EVT, cb);
+  window.addEventListener("storage", cb);
+  return () => {
+    window.removeEventListener(EVT, cb);
+    window.removeEventListener("storage", cb);
+  };
+}
 const DAYS_30 = 30 * 24 * 3600 * 1000;
 const clip = (v: string | null) => (v ? v.trim().slice(0, 80) : undefined);
 
@@ -42,7 +78,7 @@ export function captureUtm(slug: string) {
     const ids = { ...readClicks(slug) };
     if (q.get("fbclid")) ids.fbclid = { v: q.get("fbclid")!.slice(0, 500), at: Date.now() };
     if (q.get("ttclid")) ids.ttclid = { v: q.get("ttclid")!.slice(0, 500), at: Date.now() };
-    if (q.get("fbclid") || q.get("ttclid")) localStorage.setItem(`fornum:clid:${slug}`, JSON.stringify(ids));
+    if ((q.get("fbclid") || q.get("ttclid")) && getConsent(slug) === "aceito") localStorage.setItem(`fornum:clid:${slug}`, JSON.stringify(ids));
   } catch {
     /* navegador sem armazenamento: segue sem origem */
   }
@@ -73,10 +109,11 @@ const cookie = (n: string) => {
   return m ? decodeURIComponent(m[1]).slice(0, 500) : undefined;
 };
 
-export interface AdIds { fbp?: string; fbc?: string; ttp?: string; ttclid?: string; url?: string }
+export interface AdIds { fbp?: string; fbc?: string; ttp?: string; ttclid?: string; url?: string; consent?: boolean }
 
 /** Cookies e cliques dos anúncios (Meta e TikTok) para o pedido levar ao servidor. */
 export function readAdIds(slug: string): AdIds {
+  if (getConsent(slug) !== "aceito") return { consent: false, url: typeof window === "undefined" ? undefined : window.location.href.slice(0, 500) };
   try {
     const c = readClicks(slug);
     return {
@@ -85,6 +122,7 @@ export function readAdIds(slug: string): AdIds {
       ttp: cookie("_ttp"),
       ttclid: c.ttclid?.v,
       url: window.location.href.slice(0, 500),
+      consent: true,
     };
   } catch {
     return {};

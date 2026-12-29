@@ -128,7 +128,7 @@ export function Menu({ categories, products, complements, pizzaRules, clock, cov
           </section>
         ))}
         {info}
-        <MadeWith />
+        <MadeWith slug={cart.store.slug} />
       </main>
 
       {cart.count > 0 && (

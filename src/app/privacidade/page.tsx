@@ -28,12 +28,9 @@ export default function Privacidade() {
         <li>Endereço de entrega e a distância até a loja, calculada pelo Google Maps.</li>
         <li>Itens, valores, forma de pagamento, horário e andamento de cada pedido.</li>
         <li>Se você aceitou receber promoções da loja, com a data e o texto que você aceitou.</li>
-        <li>
-          De onde você chegou ao cardápio (por exemplo, um link do WhatsApp, o Instagram ou um anúncio), gravado junto com o pedido.
-        </li>
-        <li>
-          No pedido feito pelo cardápio: endereço IP e navegador do celular e, quando existirem, os identificadores de clique e os cookies de anúncios do Meta e do TikTok.
-        </li>
+        <li>De onde você chegou ao cardápio (por exemplo, um link do WhatsApp, o Instagram ou um anúncio), gravado junto com o pedido.</li>
+        <li>No pedido feito pelo cardápio: endereço IP e navegador do celular e a sua escolha no aviso de cookies.</li>
+        <li>Se você aceitar os cookies: os identificadores de clique e os cookies de anúncios do Meta e do TikTok, gravados junto com o pedido.</li>
       </ul>
       <p>
         Os dados do cartão são digitados direto no formulário seguro do Mercado Pago. O Fornum não recebe nem guarda o número do cartão nem o código de segurança.
@@ -68,10 +65,11 @@ export default function Privacidade() {
           resumo por canal.
         </li>
         <li>
-          <strong>Medir os anúncios da loja</strong> (legítimo interesse da loja): só quando a loja liga essa opção. O cardápio avisa o Meta (Facebook e Instagram), o TikTok
+          <strong>Medir os anúncios da loja</strong> (consentimento): só se você aceitar os cookies no aviso que aparece no início do cardápio, e só nas lojas que ligam
+          essa opção. O cardápio avisa o Meta (Facebook e Instagram), o TikTok
           e o Google de cada passo da compra (produto visto, sacola, pagamento e pedido concluído, com o valor, os itens e o código do pedido), para a loja saber qual
           anúncio trouxe a venda. Na compra concluída, o Meta e o TikTok também recebem do servidor o seu e-mail, telefone, nome e cidade em forma criptografada (hash,
-          sem o dado aberto), o IP, o navegador e os identificadores de clique. Você pode se opor a essa medição a qualquer momento (veja o item 7).
+          sem o dado aberto), o IP, o navegador e os identificadores de clique. Se você rejeitar os cookies, nada disso é enviado. Você pode mudar a escolha quando quiser (veja o item 7).
         </li>
       </ul>
       <p>Não vendemos dados pessoais. Os dados de medição não são usados pelo Fornum para nenhum outro fim.</p>
@@ -83,7 +81,8 @@ export default function Privacidade() {
         <li><strong>Google</strong> (Maps e login com Google), para calcular a distância até o endereço e permitir a entrada no painel com a conta Google.</li>
         <li><strong>WhatsApp</strong>, quando a loja ou o motoboy fala com você por lá, ou quando você toca em um botão de WhatsApp do cardápio.</li>
         <li>
-          <strong>Meta, TikTok e Google</strong> (Tag Manager, Google Ads e Analytics), só nas lojas que ligam a medição de anúncios, como explicado no item 3. Ao receber
+          <strong>Meta, TikTok e Google</strong> (Tag Manager, Google Ads e Analytics), só se você aceitar os cookies e só nas lojas que ligam a medição de anúncios, como
+          explicado no item 3. Ao receber
           esses dados, cada empresa também os trata conforme a própria política de privacidade: <a href="https://www.facebook.com/privacy/policy" target="_blank" rel="noreferrer">Meta</a>,{" "}
           <a href="https://www.tiktok.com/legal/page/row/privacy-policy/pt-BR" target="_blank" rel="noreferrer">TikTok</a> e{" "}
           <a href="https://policies.google.com/privacy?hl=pt-BR" target="_blank" rel="noreferrer">Google</a>.
@@ -109,22 +108,26 @@ export default function Privacidade() {
       <h2>6. Seus direitos</h2>
       <p>
         Pela LGPD, você pode confirmar se tratamos seus dados, acessar, corrigir, pedir a anonimização ou a exclusão, pedir a portabilidade, saber com quem compartilhamos,
-        revogar o consentimento das promoções e se opor ao tratamento feito por legítimo interesse, como a medição de anúncios. Para isso, fale com a loja em que você pediu
+        revogar o consentimento das promoções e dos cookies e se opor ao tratamento feito por legítimo interesse. Para isso, fale com a loja em que você pediu
         ou escreva para <a href={`mailto:${LEGAL_CONTACT}`}>{LEGAL_CONTACT}</a>. Respondemos em até 15 dias. Você também pode reclamar à Autoridade Nacional de Proteção de
         Dados (ANPD).
       </p>
 
       <h2>7. Cookies e dados no seu navegador</h2>
-      <p>O Fornum guarda no seu navegador só o necessário para funcionar:</p>
+      <p>
+        No início do cardápio aparece um aviso de cookies, e você escolhe entre aceitar ou rejeitar. A escolha vale por 6 meses naquele navegador, e você pode mudar quando
+        quiser pelo link Cookies, no fim do cardápio.
+      </p>
+      <p>Mesmo se você rejeitar, o Fornum guarda no seu navegador o necessário para funcionar:</p>
       <ul>
         <li>o login do painel, para a equipe da loja;</li>
-        <li>no cardápio, a sacola, o seu cadastro e o último pedido, para você não digitar tudo de novo;</li>
-        <li>de onde você chegou ao cardápio e o identificador do clique no anúncio, por até 30 dias, para o pedido sair com a origem certa.</li>
+        <li>no cardápio, a sacola, o seu cadastro, o último pedido e a sua escolha no aviso de cookies, para você não digitar tudo de novo;</li>
+        <li>de onde você chegou ao cardápio, por até 30 dias, para a loja saber qual divulgação funcionou. Essa informação fica com a loja e não vai para outras empresas.</li>
       </ul>
       <p>
-        Nas lojas que ligam a medição de anúncios, o cardápio também carrega os cookies do Meta, do TikTok e do Google, que essas empresas usam para medir e mostrar
-        anúncios. Para não participar, você pode bloquear ou apagar esses cookies no navegador, usar as opções de anúncios da sua conta no Meta, no TikTok e no Google, ou
-        pedir à loja ou a nós que seus pedidos não sejam enviados a essas empresas.
+        Se você aceitar, o cardápio também carrega os cookies do Meta, do TikTok e do Google, que essas empresas usam para medir e mostrar anúncios, e guarda o identificador
+        do clique no anúncio por até 30 dias. Se você rejeitar, esses cookies não são carregados e a compra não é enviada a essas empresas; o cardápio continua funcionando,
+        mas as ofertas e os anúncios da loja ficam menos adequados a você. Você também pode bloquear ou apagar cookies no navegador.
       </p>
 
       <h2>8. Segurança</h2>

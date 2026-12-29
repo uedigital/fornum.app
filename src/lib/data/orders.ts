@@ -26,15 +26,17 @@ export interface OrderDraft {
   ads?: OrderAds | null;
 }
 
-export interface OrderAds { fbp?: string; fbc?: string; ttp?: string; ttclid?: string; url?: string; ip?: string; ua?: string }
+export interface OrderAds { fbp?: string; fbc?: string; ttp?: string; ttclid?: string; url?: string; ip?: string; ua?: string; consent?: boolean }
 
 export function cleanAds(raw: unknown): OrderAds | null {
   const a = raw as Record<string, unknown> | null;
   if (!a || typeof a !== "object") return null;
   const s = (v: unknown, max = 500) => (typeof v === "string" && v.trim() ? v.trim().slice(0, max) : undefined);
-  const out: OrderAds = { fbp: s(a.fbp), fbc: s(a.fbc), ttp: s(a.ttp), ttclid: s(a.ttclid), url: s(a.url) };
+  const consent = a.consent === true;
+  // sem o aceite dos cookies, nada de identificador de anúncio vai junto com o pedido
+  const out: OrderAds = consent ? { fbp: s(a.fbp), fbc: s(a.fbc), ttp: s(a.ttp), ttclid: s(a.ttclid), url: s(a.url), consent } : { url: s(a.url), consent };
   if (out.url && !/^https?:\/\//.test(out.url)) delete out.url;
-  return Object.values(out).some(Boolean) ? out : null;
+  return out;
 }
 
 export interface OrderUtm { source: string; medium: string; campaign?: string; content?: string; term?: string; click?: string }
@@ -157,7 +159,7 @@ export async function listSignups(storeSlug: string): Promise<Customer[]> {
   if (!sql) return [...memory.values()].reverse();
   const rows = await sql<{
     id: string; phone: string; first_name: string; last_name: string; email: string; source: string;
-    marketing_opt_in: boolean; opt_in_at: Date | null; opt_in_text: string | null; ads_opt_out: boolean;
+    marketing_opt_in: boolean; opt_in_at: Date | null; opt_in_text: string | null;
     n: number; total: number; last: Date | null;
   }[]>`
     select c.*, count(o.id)::int as n, coalesce(sum(o.total_cents), 0)::int as total, max(o.created_at) as last
@@ -180,7 +182,6 @@ export async function listSignups(storeSlug: string): Promise<Customer[]> {
     registered: true,
     source: r.source as Customer["source"],
     marketingOptIn: r.marketing_opt_in,
-    adsOptOut: r.ads_opt_out,
     optInAt: r.opt_in_at?.toISOString(),
     optInText: r.opt_in_text ?? undefined,
   }));

@@ -115,7 +115,7 @@ export function IntegrationsForm({ initial, menuUrl, bioUrl, feedUrl, sources, s
 
       <form className="int-block" onSubmit={save}>
         <h3>Pixels e Tag Manager</h3>
-        <p className="muted">Com o código preenchido, o cardápio avisa as plataformas de cada passo do cliente: viu o produto, colocou na sacola, foi para o pagamento e concluiu o pedido (com o valor). É isso que mostra quais anúncios venderam.</p>
+        <p className="muted">Com o código preenchido, o cardápio avisa as plataformas de cada passo do cliente: viu o produto, colocou na sacola, foi para o pagamento e concluiu o pedido (com o valor). É isso que mostra quais anúncios venderam. Os pixels só carregam para quem aceita os cookies no aviso que aparece no início do cardápio.</p>
         <div className="fin-grid fin-grid--3">
           <label className="field">
             <span>Pixel do Meta (Facebook e Instagram)</span>
