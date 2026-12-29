@@ -96,7 +96,8 @@ export function Menu({ categories, products, complements, pizzaRules, clock }: {
                       </span>
                     </span>
                     <span className="cx-thumb" aria-hidden="true">
-                      <IconImage size={16} />
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      {p.imageUrl ? <img src={p.imageUrl} alt="" loading="lazy" decoding="async" /> : <IconImage size={16} />}
                       <span className="cx-add"><IconPlus size={16} /></span>
                     </span>
                   </button>
@@ -330,7 +331,12 @@ function ProductSheet({ product, pizzas, complements, rules, doc, onClose }: { p
         </div>
       }
     >
-      <div className="cx-photo" aria-hidden="true"><IconImage size={22} /><span>Foto da pizza</span></div>
+      {product.imageUrl ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img className="cx-photo cx-photo--img" src={product.imageUrl} alt={product.name} />
+      ) : (
+        <div className="cx-photo" aria-hidden="true"><IconImage size={22} /><span>Sem foto</span></div>
+      )}
       <p className="cx-desc">{product.description}</p>
       {product.isPizza && (
         <>

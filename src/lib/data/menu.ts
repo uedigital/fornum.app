@@ -40,7 +40,15 @@ export function invalidMenu(raw: unknown): string | null {
   const d = raw as Partial<MenuDoc> | null;
   if (!d || !Array.isArray(d.categories) || !Array.isArray(d.products) || !Array.isArray(d.complements) || !d.pizzaRules) return "Cardápio incompleto.";
   if (d.products.length > 500 || d.categories.length > 50) return "Cardápio grande demais.";
-  for (const c of d.categories) if (!id(c?.id) || !str(c.name, 60) || !str(c.short, 30) || !Number.isInteger(c.position)) return "Categoria inválida.";
+  const hm = (v: unknown) => typeof v === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(v);
+  for (const c of d.categories) {
+    if (!id(c?.id) || !str(c.name, 60) || !c.name.trim() || !str(c.short, 30) || !Number.isInteger(c.position)) return "Categoria inválida: toda categoria precisa de nome.";
+    if (c.visible !== undefined && typeof c.visible !== "boolean") return `Visibilidade inválida em ${c.name}.`;
+    const w = c.window;
+    if (w != null && (!Array.isArray(w.days) || !w.days.length || w.days.some((x) => !Number.isInteger(x) || x < 0 || x > 6) || !hm(w.from) || !hm(w.to) || w.from === w.to))
+      return `Período inválido em ${c.name}: escolha os dias e um horário de início e fim.`;
+  }
+  if (new Set(d.categories.map((c) => c.id)).size !== d.categories.length) return "Categoria repetida.";
   const cats = new Set(d.categories.map((c) => c.id));
   const groups = new Set(d.complements.map((x) => x?.id));
   const seen = new Set<string>();
@@ -53,6 +61,7 @@ export function invalidMenu(raw: unknown): string | null {
     if (!cents(p.priceCents) || (p.promoPriceCents !== null && !cents(p.promoPriceCents))) return `Preço inválido em ${p.name}.`;
     if (typeof p.available !== "boolean" || typeof p.isPizza !== "boolean") return `Dados inválidos em ${p.name}.`;
     if (!Array.isArray(p.complementGroupIds) || p.complementGroupIds.some((x) => !groups.has(x))) return `Adicionais inválidos em ${p.name}.`;
+    if (p.imageUrl != null && (typeof p.imageUrl !== "string" || !/^\/api\/foto\/[a-z0-9-]{8,64}$/.test(p.imageUrl))) return `Foto inválida em ${p.name}.`;
     if (p.combo) {
       const c = p.combo;
       if (!Number.isInteger(c.pizzas) || c.pizzas < 0 || c.pizzas > 6 || !Number.isInteger(c.drinks) || c.drinks < 0 || c.drinks > 6) return `Regras do combo ${p.name} inválidas.`;

@@ -8,12 +8,15 @@ import { MoneyField } from "@/components/money-field";
 import { quote } from "@/lib/delivery";
 import type { DeliverySettings, DistanceBand } from "@/lib/types";
 
-export function DeliveryEditor({ initialBands, initialSettings }: { initialBands: DistanceBand[]; initialSettings: DeliverySettings }) {
+export function DeliveryEditor({ initialBands, initialSettings, storeSlug }: { initialBands: DistanceBand[]; initialSettings: DeliverySettings; storeSlug: string }) {
   const [bands, setBands] = useState(initialBands);
   const [settings, setSettings] = useState(initialSettings);
   const [address, setAddress] = useState("Rua Exemplo, 1200, Canudos");
   const [checked, setChecked] = useState({ address: "Rua Exemplo, 1200, Canudos (exemplo)", km: 6.4 });
   const [testErr, setTestErr] = useState<string | null>(null);
+  // mapa do Google com a rota do último endereço calculado; sem ele, fica o desenho
+  const [mapSrc, setMapSrc] = useState<string | null>(null);
+  const [mapErr, setMapErr] = useState<string | null>(null);
   const [saved, setSaved] = useState(true);
   const [msg, setMsg] = useState<{ ok?: string; erro?: string }>({});
   const [pending, start] = useTransition();
@@ -49,11 +52,13 @@ export function DeliveryEditor({ initialBands, initialSettings }: { initialBands
             onSubmit={(e) => {
               e.preventDefault();
               setTestErr(null);
-              void fetch("/api/distancia", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ loja: "hugos-pizza", endereco: address }) })
+              void fetch("/api/distancia", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ loja: storeSlug, endereco: address }) })
                 .then(async (r) => {
                   const b = (await r.json().catch(() => ({}))) as { km?: number; endereco?: string; erro?: string };
                   if (!r.ok || typeof b.km !== "number") return setTestErr(b.erro ?? "Não foi possível calcular.");
                   setChecked({ address: b.endereco ?? address, km: b.km });
+                  setMapErr(null);
+                  setMapSrc(`/api/pedidos/mapa?loja=${encodeURIComponent(storeSlug)}&endereco=${encodeURIComponent(address)}`);
                 })
                 .catch(() => setTestErr("Sem conexão."));
             }}
@@ -88,8 +93,25 @@ export function DeliveryEditor({ initialBands, initialSettings }: { initialBands
           )}
         </div>
         <figure className="map" style={{ margin: 0 }}>
-          <RouteSketch distance={checked.km} max={settings.maxRadiusKm} />
-          <figcaption>Desenho ilustrativo. No sistema, aparece o mapa do Google com a rota.</figcaption>
+          {mapSrc && !mapErr ? (
+            <>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={mapSrc}
+                alt={`Mapa com a rota da loja até ${checked.address}`}
+                className="map-img"
+                onError={() => {
+                  void fetch(mapSrc).then((r) => r.json()).then((b: { erro?: string }) => setMapErr(b.erro ?? "O mapa não carregou.")).catch(() => setMapErr("O mapa não carregou."));
+                }}
+              />
+              <figcaption>Rota de carro pelo Google Maps: L é a loja, C é o cliente.</figcaption>
+            </>
+          ) : (
+            <>
+              <RouteSketch distance={checked.km} max={settings.maxRadiusKm} />
+              <figcaption>{mapErr ? `Desenho ilustrativo. ${mapErr}` : "Desenho ilustrativo. Calcule um endereço para ver o mapa do Google com a rota."}</figcaption>
+            </>
+          )}
         </figure>
       </section>
 

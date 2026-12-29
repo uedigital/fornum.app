@@ -113,3 +113,29 @@ export function nextBoundary(h: StoreHours | null | undefined, now = Date.now())
   if (cur) return cur.end;
   return nextOpening(h, now)?.start ?? null;
 }
+
+/** A categoria aparece agora no cardápio? Escondida, nunca; com período, só dentro dele (horário de Brasília). */
+export function categoryShown(c: { visible?: boolean; window?: { days: number[]; from: string; to: string } | null }, now = Date.now()): boolean {
+  if (c.visible === false) return false;
+  const w = c.window;
+  if (!w) return true;
+  for (const t of [now, now - DAY]) {
+    const { ymd, dow } = spDay(t);
+    if (!w.days.includes(dow)) continue;
+    const start = at(ymd, w.from);
+    let end = at(ymd, w.to);
+    if (end <= start) end += DAY;
+    if (now >= start && now < end) return true;
+  }
+  return false;
+}
+
+export const WEEKDAY_SHORT = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
+
+/** "Seg a Sex, 11:00 às 14:30" */
+export function windowText(w: { days: number[]; from: string; to: string }) {
+  const d = [...w.days].sort();
+  const run = d.length > 2 && d.every((x, i) => i === 0 || x === d[i - 1] + 1);
+  const days = d.length === 7 ? "Todos os dias" : run ? `${WEEKDAY_SHORT[d[0]]} a ${WEEKDAY_SHORT[d[d.length - 1]]}` : d.map((x) => WEEKDAY_SHORT[x]).join(", ");
+  return `${days}, ${w.from} às ${w.to}`;
+}

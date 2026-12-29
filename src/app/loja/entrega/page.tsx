@@ -32,7 +32,7 @@ async function Editor() {
     return (
       <>
         {originForm}
-        <DeliveryEditor initialBands={bands} initialSettings={settings} />
+        <DeliveryEditor initialBands={bands} initialSettings={settings} storeSlug={store.slug} />
       </>
     );
   return (
@@ -40,7 +40,7 @@ async function Editor() {
       {originForm}
       <p className="notice"><span>Taxas e repasses são preços: só o Administrador muda. Aqui você consulta a tabela.</span></p>
       <fieldset className="plain-fieldset" disabled>
-        <DeliveryEditor initialBands={bands} initialSettings={settings} />
+        <DeliveryEditor initialBands={bands} initialSettings={settings} storeSlug={store.slug} />
       </fieldset>
     </>
   );

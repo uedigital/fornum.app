@@ -124,6 +124,8 @@
 .map { position: relative; min-height: 220px; border-radius: var(--r-card); background: var(--paper-2); overflow: hidden; }
 .map svg { width: 100%; height: 100%; position: absolute; inset: 0; }
 .map figcaption { position: absolute; left: 10px; bottom: 8px; font-size: var(--t-xs); color: var(--muted); }
+.map-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.map:has(.map-img) figcaption { background: var(--surface); padding: 2px 6px; border-radius: 4px; color: var(--ink); }
 .result { display: flex; flex-direction: column; gap: var(--s-sm); }
 .settings-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s-md); }
 .bands .input-money { width: 120px; margin-left: auto; }
@@ -154,6 +156,12 @@
 .editor-form { display: flex; flex-direction: column; gap: var(--s-md); }
 .photo { display: flex; align-items: center; justify-content: center; gap: var(--s-xs); aspect-ratio: 16 / 9; border: 1px dashed var(--rule-strong); border-radius: var(--r-card); background: var(--paper-2); color: var(--muted); font-size: var(--t-sm); cursor: pointer; }
 .photo:hover { border-color: var(--muted); }
+.photo { position: relative; overflow: hidden; }
+.photo--has { border-style: solid; padding: 0; }
+.photo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.photo:focus-within { outline: 2px solid var(--focus); outline-offset: 2px; }
+.photo-field { display: grid; gap: var(--s-xs); }
+.photo-actions { display: flex; align-items: center; justify-content: space-between; gap: var(--s-sm); flex-wrap: wrap; font-size: var(--t-sm); }
 .row-2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--s-sm); }
 .check { display: flex; gap: var(--s-xs); align-items: flex-start; font-size: var(--t-sm); }
 .check input { width: 18px; height: 18px; margin: 2px 0 0; accent-color: var(--accent); }
@@ -487,3 +495,14 @@ dialog.new-order { width: min(1080px, calc(100vw - 24px)); }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: var(--s-sm); }
 .chips .btn { white-space: normal; text-align: left; }
 .chips .btn[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+/* cardápio: categoria, produto e adicionais */
+.cat-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cat .tag { flex: none; font-size: 10px; padding: 1px 6px; }
+.cat-head { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--s-sm); flex-wrap: wrap; }
+.cat-panel, .cat-window { display: grid; gap: var(--s-sm); }
+.cat-del { display: grid; gap: var(--s-sm); }
+.prod-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-xs); }
+.group-card { display: grid; gap: var(--s-sm); padding: var(--s-md); border: 1px solid var(--rule); border-radius: var(--r-card); }
+.opt-list { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.opt-list li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 140px) auto; gap: 6px; align-items: center; }
+@media (max-width: 560px) { .opt-list li { grid-template-columns: minmax(0, 1fr) minmax(0, 110px); } .opt-list li .btn { grid-column: 1 / -1; justify-self: start; } }

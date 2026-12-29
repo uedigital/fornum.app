@@ -1,3 +1,4 @@
+import { categoryShown } from "@/lib/hours";
 import { getStoreBySlug } from "@/lib/data";
 import { getFlags } from "@/lib/data/flags";
 import { distanceTo, GeoError, storeOrigin } from "@/lib/geo";
@@ -46,6 +47,15 @@ export async function checkIncoming(store: Store, pedido: unknown, staff = false
   const when = await checkWhen(store.slug, (pedido as { when?: unknown } | null)?.when, order.code, staff);
   if (typeof when === "string") return fail(409, when);
   order.scheduledFor = when.scheduledFor;
+  // categoria escondida ou fora do período (ex.: almoço) não vende pelo cardápio; a equipe pode lançar
+  if (!staff) {
+    const at = order.scheduledFor?.getTime() ?? Date.now();
+    const shown = new Set(menu.categories.filter((c) => categoryShown(c, at)).map((c) => c.id));
+    for (const l of (pedido as { lines?: { pick?: { productId?: string } }[] }).lines ?? []) {
+      const p = menu.products.find((x) => x.id === l.pick?.productId);
+      if (p && !shown.has(p.categoryId)) return fail(409, `${p.name} não está disponível neste horário. Tire da sacola para continuar.`);
+    }
+  }
   return order;
 }
 

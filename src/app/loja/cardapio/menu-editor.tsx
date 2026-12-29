@@ -5,26 +5,31 @@ import Link from "next/link";
 import { IconGrip, IconImage, IconPlus } from "@/components/icons";
 import { MoneyField } from "@/components/money-field";
 import { money } from "@/lib/money";
-import type { Category, ComboRule, ComplementGroup, Crust, PizzaRules, Product } from "@/lib/types";
+import type { Category, CategoryWindow, ComboRule, ComplementGroup, Crust, PizzaRules, Product } from "@/lib/types";
+import { categoryShown, WEEKDAY_SHORT, windowText } from "@/lib/hours";
 
 export function MenuEditor(props: { categories: Category[]; products: Product[]; complements: ComplementGroup[]; pizzaRules: PizzaRules; storeSlug: string; canEdit?: boolean }) {
   // Gerente: só marca disponível ou em falta. Preços, itens e regras ficam com o Administrador.
   const canEdit = props.canEdit ?? true;
-  const [tab, setTab] = useState<"produtos" | "regras">("produtos");
+  const [tab, setTab] = useState<"produtos" | "regras" | "adicionais">("produtos");
   const [rules, setRules] = useState(props.pizzaRules);
   const [cats, setCats] = useState(props.categories);
   const [products, setProducts] = useState(props.products);
+  const [complements, setComplements] = useState(props.complements);
+  const [catEdit, setCatEdit] = useState(false);
   const [catId, setCatId] = useState(props.categories[0].id);
-  const [prodId, setProdId] = useState<string | null>("marguerita");
-  const [draft, setDraft] = useState<Product | null>(props.products.find((p) => p.id === "marguerita") ?? null);
+  const first = props.products.find((p) => p.categoryId === props.categories[0]?.id) ?? null;
+  const [prodId, setProdId] = useState<string | null>(first?.id ?? null);
+  const [draft, setDraft] = useState<Product | null>(first ? { ...first } : null);
+  const [confirmDel, setConfirmDel] = useState(false);
   const [dragging, setDragging] = useState<string | null>(null);
   const [savedMsg, setSavedMsg] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   /** Grava o cardápio inteiro no servidor. Gerente só tem o disponível / em falta gravado. */
-  const persist = async (next: { cats?: Category[]; products?: Product[]; rules?: PizzaRules }) => {
+  const persist = async (next: { cats?: Category[]; products?: Product[]; rules?: PizzaRules; complements?: ComplementGroup[] }) => {
     setError(null);
-    const cardapio = { categories: next.cats ?? cats, products: next.products ?? products, complements: props.complements, pizzaRules: next.rules ?? rules };
+    const cardapio = { categories: next.cats ?? cats, products: next.products ?? products, complements: next.complements ?? complements, pizzaRules: next.rules ?? rules };
     try {
       const res = await fetch("/api/cardapio", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ loja: props.storeSlug, cardapio }) });
       const body = await res.json().catch(() => ({}));
@@ -37,12 +42,64 @@ export function MenuEditor(props: { categories: Category[]; products: Product[];
   };
 
   const inCat = products.filter((p) => p.categoryId === catId);
-  const cat = cats.find((c) => c.id === catId)!;
+  const cat = cats.find((c) => c.id === catId) ?? cats[0];
 
   const pick = (p: Product) => {
     setProdId(p.id);
     setDraft({ ...p });
     setSavedMsg(null);
+    setConfirmDel(false);
+  };
+  /** Cópia do produto (com foto, preço e adicionais), pronta para renomear e salvar. */
+  const duplicate = () => {
+    if (!draft) return;
+    const copy: Product = { ...structuredClone(draft), id: `p-${Date.now().toString(36)}`, name: `${draft.name} (cópia)` };
+    setProdId(copy.id);
+    setDraft(copy);
+    setConfirmDel(false);
+    setSavedMsg("Cópia criada. Troque o nome e o que mais precisar, e salve.");
+  };
+  const removeProduct = async () => {
+    if (!draft) return;
+    const next = products.filter((p) => p.id !== draft.id);
+    const name = draft.name;
+    const existed = next.length !== products.length;
+    setProducts(next);
+    setDraft(null);
+    setProdId(null);
+    setConfirmDel(false);
+    if (!existed || (await persist({ products: next }))) setSavedMsg(`${name || "Produto"} apagado do cardápio.`);
+  };
+  // categorias: criar, editar (nome, visível, período) e apagar
+  const newCategory = () => {
+    const c: Category = { id: `cat-${Date.now().toString(36)}`, name: "Nova categoria", short: "Nova", position: cats.length + 1, visible: true, window: null };
+    const next = [...cats, c];
+    setCats(next);
+    setCatId(c.id);
+    setCatEdit(true);
+    setDraft(null);
+    setProdId(null);
+    void persist({ cats: next });
+  };
+  const saveCategory = async (c: Category) => {
+    const next = cats.map((x) => (x.id === c.id ? c : x));
+    setCats(next);
+    if (await persist({ cats: next })) {
+      setCatEdit(false);
+      setSavedMsg(`Categoria ${c.name} salva.`);
+    }
+  };
+  const deleteCategory = async (id: string, moveTo: string | null) => {
+    const left = cats.filter((c) => c.id !== id).map((c, i) => ({ ...c, position: i + 1 }));
+    const nextProducts = moveTo ? products.map((p) => (p.categoryId === id ? { ...p, categoryId: moveTo } : p)) : products.filter((p) => p.categoryId !== id);
+    const gone = cats.find((c) => c.id === id)?.name ?? "Categoria";
+    setCats(left);
+    setProducts(nextProducts);
+    setCatId(moveTo ?? left[0]?.id ?? "");
+    setCatEdit(false);
+    setDraft(null);
+    setProdId(null);
+    if (await persist({ cats: left, products: nextProducts })) setSavedMsg(`${gone} apagada.${moveTo ? " Os produtos foram para a outra categoria." : ""}`);
   };
   const newProduct = () => {
     const p: Product = { id: `novo-${Date.now()}`, categoryId: catId, name: "", description: "", priceCents: 0, promoPriceCents: null, available: true, isPizza: !["bebidas", "combos"].includes(catId),
@@ -57,7 +114,40 @@ export function MenuEditor(props: { categories: Category[]; products: Product[];
     const next = products.some((p) => p.id === draft.id) ? products.map((p) => (p.id === draft.id ? draft : p)) : [...products, draft];
     setProducts(next);
     setSavedMsg(null);
-    if (await persist({ products: next })) setSavedMsg(`${draft.name} salvo. Já aparece assim no cardápio do cliente.`);
+    if (await persist({ products: next })) {
+      setCatId(draft.categoryId);
+      setSavedMsg(`${draft.name} salvo. Já aparece assim no cardápio do cliente.`);
+    }
+  };
+  // foto: reduz no navegador (a Vercel aceita até 4,5 MB por envio), envia e já grava no produto salvo
+  const [photoBusy, setPhotoBusy] = useState(false);
+  const [photoErr, setPhotoErr] = useState<string | null>(null);
+  const setPhoto = async (file: File | null) => {
+    if (!draft) return;
+    setPhotoErr(null);
+    let url: string | null = null;
+    if (file) {
+      setPhotoBusy(true);
+      try {
+        const body = new FormData();
+        body.set("loja", props.storeSlug);
+        body.set("foto", await shrink(file));
+        const res = await fetch("/api/cardapio", { method: "POST", body });
+        const b = (await res.json().catch(() => ({}))) as { url?: string; erro?: string };
+        if (!res.ok || !b.url) throw new Error(b.erro ?? "Não deu para enviar a foto.");
+        url = b.url;
+      } catch (e) {
+        setPhotoBusy(false);
+        return setPhotoErr(e instanceof Error ? e.message : "Não deu para enviar a foto.");
+      }
+      setPhotoBusy(false);
+    }
+    setDraft({ ...draft, imageUrl: url });
+    if (products.some((p) => p.id === draft.id)) {
+      const next = products.map((p) => (p.id === draft.id ? { ...p, imageUrl: url } : p));
+      setProducts(next);
+      if (await persist({ products: next })) setSavedMsg(url ? `Foto de ${draft.name} salva. Já aparece no cardápio.` : `Foto de ${draft.name} removida.`);
+    } else setSavedMsg("Foto pronta. Salve o produto para ela entrar no cardápio.");
   };
   const toggle = (id: string) => {
     const next = products.map((p) => (p.id === id ? { ...p, available: !p.available } : p));
@@ -93,6 +183,7 @@ export function MenuEditor(props: { categories: Category[]; products: Product[];
           <div className="seg" role="group" aria-label="O que editar">
             <button type="button" className="btn btn--ghost" aria-pressed={tab === "produtos"} onClick={() => setTab("produtos")}>Produtos</button>
             {canEdit && <button type="button" className="btn btn--ghost" aria-pressed={tab === "regras"} onClick={() => setTab("regras")}>Sabores e bordas</button>}
+            {canEdit && <button type="button" className="btn btn--ghost" aria-pressed={tab === "adicionais"} onClick={() => setTab("adicionais")}>Adicionais</button>}
           </div>
           {canEdit && <Link className="btn" href={`/c/${props.storeSlug}`}>Ver como o cliente vê</Link>}
           {tab === "produtos" && canEdit && <button type="button" className="btn btn--primary" onClick={newProduct}><IconPlus />Novo produto</button>}
@@ -100,14 +191,36 @@ export function MenuEditor(props: { categories: Category[]; products: Product[];
       </div>
 
       {error && <div className="notice notice--alert" role="alert">{error}</div>}
+      {savedMsg && !draft && tab === "produtos" && <div className="notice notice--ok" role="status">{savedMsg}</div>}
       {tab === "regras" ? (
         <PizzaRulesPanel rules={rules} onChange={setRules} onSave={(r) => persist({ rules: r })} />
+      ) : tab === "adicionais" ? (
+        <ComplementsPanel
+          groups={complements}
+          products={products}
+          onSave={async (g) => {
+            // grupo apagado sai também dos produtos que usavam
+            const ids = new Set(g.map((x) => x.id));
+            const nextProducts = products.map((p) => ({ ...p, complementGroupIds: p.complementGroupIds.filter((x) => ids.has(x)) }));
+            const ok = await persist({ complements: g, products: nextProducts });
+            if (ok) {
+              setComplements(g);
+              setProducts(nextProducts);
+              if (draft) setDraft({ ...draft, complementGroupIds: draft.complementGroupIds.filter((x) => ids.has(x)) });
+            }
+            return ok;
+          }}
+        />
+      ) : !cat ? (
+        <div className="panel empty">
+          Nenhuma categoria ainda. {canEdit && <button type="button" className="btn btn--primary" onClick={newCategory}><IconPlus size={14} />Criar categoria</button>}
+        </div>
       ) : (
       <div className="editor">
         <nav className="panel cats" aria-label="Categorias">
           <div className="cats-head">
             <h2>Categorias</h2>
-            {canEdit && <button type="button" className="btn btn--ghost btn--sm"><IconPlus size={14} />Nova</button>}
+            {canEdit && <button type="button" className="btn btn--ghost btn--sm" onClick={newCategory}><IconPlus size={14} />Nova</button>}
           </div>
           {cats.map((c) => (
             <button
@@ -120,10 +233,11 @@ export function MenuEditor(props: { categories: Category[]; products: Product[];
               onDragEnd={() => setDragging(null)}
               onDragOver={(e) => e.preventDefault()}
               onDrop={() => dragging && move(dragging, c.id)}
-              onClick={() => setCatId(c.id)}
+              onClick={() => { setCatId(c.id); setCatEdit(false); }}
             >
               <IconGrip size={14} />
-              {c.name}
+              <span className="cat-name">{c.name}</span>
+              {c.visible === false ? <span className="tag tag--muted">Oculta</span> : c.window ? <span className="tag tag--muted" title={windowText(c.window)}>Período</span> : null}
               <span className="n num">{products.filter((p) => p.categoryId === c.id).length}</span>
             </button>
           ))}
@@ -131,10 +245,26 @@ export function MenuEditor(props: { categories: Category[]; products: Product[];
         </nav>
 
         <section aria-labelledby="cat-title" style={{ display: "flex", flexDirection: "column", gap: 12, minWidth: 0 }}>
-          <div>
-            <h2 id="cat-title" style={{ fontSize: "var(--t-lg)", fontWeight: 600 }}>{cat.name}</h2>
-            <p className="muted" style={{ fontSize: "var(--t-sm)" }}>{inCat.length} produtos</p>
+          <div className="cat-head">
+            <div>
+              <h2 id="cat-title" style={{ fontSize: "var(--t-lg)", fontWeight: 600 }}>{cat.name}</h2>
+              <p className="muted" style={{ fontSize: "var(--t-sm)" }}>
+                {inCat.length} produtos. {cat.visible === false ? "Oculta no cardápio." : cat.window ? `Aparece ${windowText(cat.window)}${categoryShown(cat) ? " (aparecendo agora)" : " (fora do período agora)"}.` : "Aparece o tempo todo."}
+              </p>
+            </div>
+            {canEdit && !catEdit && <button type="button" className="btn btn--sm" onClick={() => setCatEdit(true)}>Editar categoria</button>}
           </div>
+          {canEdit && catEdit && (
+            <CategoryPanel
+              key={cat.id}
+              cat={cat}
+              others={cats.filter((c) => c.id !== cat.id)}
+              count={inCat.length}
+              onCancel={() => setCatEdit(false)}
+              onSave={(c) => void saveCategory(c)}
+              onDelete={(moveTo) => void deleteCategory(cat.id, moveTo)}
+            />
+          )}
           {inCat.length === 0 ? (
             <div className="panel empty">Categoria vazia. Ela não aparece no cardápio até ter um produto.</div>
           ) : (
@@ -209,10 +339,42 @@ export function MenuEditor(props: { categories: Category[]; products: Product[];
               </>
             )}
             <fieldset className="plain-fieldset" disabled={!canEdit}>
-            <label className="photo">
-              <IconImage size={18} />
-              Foto do produto
-              <input type="file" accept="image/*" className="sr-only" />
+            <div className="photo-field">
+              <label className={`photo${draft.imageUrl ? " photo--has" : ""}`} aria-busy={photoBusy || undefined}>
+                {draft.imageUrl ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={draft.imageUrl} alt={`Foto de ${draft.name || "produto"}`} />
+                ) : (
+                  <>
+                    <IconImage size={18} />
+                    {photoBusy ? "Enviando a foto…" : "Foto do produto: clique para escolher"}
+                  </>
+                )}
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp,image/heic,image/heif"
+                  className="sr-only"
+                  disabled={photoBusy}
+                  onChange={(e) => {
+                    const f = e.target.files?.[0] ?? null;
+                    e.target.value = "";
+                    if (f) void setPhoto(f);
+                  }}
+                />
+              </label>
+              {draft.imageUrl && (
+                <div className="photo-actions">
+                  <span className="muted">{photoBusy ? "Enviando…" : "Clique na foto para trocar."}</span>
+                  <button type="button" className="btn btn--ghost" disabled={photoBusy} onClick={() => void setPhoto(null)}>Remover foto</button>
+                </div>
+              )}
+              {photoErr && <p className="field-error" role="alert">{photoErr}</p>}
+            </div>
+            <label className="field">
+              <span>Categoria</span>
+              <select className="input" value={draft.categoryId} onChange={(e) => setDraft({ ...draft, categoryId: e.target.value })}>
+                {cats.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+              </select>
             </label>
             <label className="field">
               <span>Nome</span>
@@ -248,7 +410,8 @@ export function MenuEditor(props: { categories: Category[]; products: Product[];
             {draft.categoryId !== "bebidas" && (
               <fieldset className="rules-radio">
                 <legend>Adicionais neste produto</legend>
-                {props.complements.map((g) => (
+                {complements.length === 0 && <p className="muted">Nenhum grupo de adicionais. Crie na aba Adicionais.</p>}
+                {complements.map((g) => (
                   <label key={g.id} className="check">
                     <input
                       type="checkbox"
@@ -269,9 +432,20 @@ export function MenuEditor(props: { categories: Category[]; products: Product[];
             </fieldset>
             {savedMsg && <div className="notice notice--ok" role="status">{savedMsg}</div>}
             {canEdit && (
-              <button type="submit" className="btn btn--primary" disabled={nameMissing}>
-                Salvar {draft.name || "produto"}
-              </button>
+              <div className="prod-actions">
+                <button type="submit" className="btn btn--primary" disabled={nameMissing}>
+                  Salvar {draft.name || "produto"}
+                </button>
+                <button type="button" className="btn" onClick={duplicate} disabled={nameMissing}>Duplicar</button>
+                {confirmDel ? (
+                  <>
+                    <button type="button" className="btn btn--danger" onClick={() => void removeProduct()}>Confirmar: apagar</button>
+                    <button type="button" className="btn btn--ghost" onClick={() => setConfirmDel(false)}>Não apagar</button>
+                  </>
+                ) : (
+                  <button type="button" className="btn btn--ghost" onClick={() => setConfirmDel(true)}>Apagar</button>
+                )}
+              </div>
             )}
           </form>
         ) : (
@@ -457,6 +631,175 @@ function ComboFields({ draft, setDraft, products }: { draft: Product; setDraft: 
         </div>
       )}
       <p className="muted" style={{ fontSize: "var(--t-xs)" }}>O acréscimo soma ao preço do combo quando o cliente escolhe aquele sabor.</p>
+    </div>
+  );
+}
+
+/** Reduz a foto no navegador para no máximo 1600 px (JPEG). Se o navegador não abrir o formato (HEIC no Chrome), envia o original. */
+async function shrink(file: File): Promise<File> {
+  try {
+    const bmp = await createImageBitmap(file);
+    const scale = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+    const w = Math.round(bmp.width * scale);
+    const h = Math.round(bmp.height * scale);
+    const canvas = document.createElement("canvas");
+    canvas.width = w;
+    canvas.height = h;
+    canvas.getContext("2d")!.drawImage(bmp, 0, 0, w, h);
+    bmp.close();
+    const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, "image/jpeg", 0.85));
+    if (!blob) return file;
+    return new File([blob], "foto.jpg", { type: "image/jpeg" });
+  } catch {
+    if (file.size > 4 * 1024 * 1024) throw new Error("Este navegador não abre esse formato e o arquivo passa de 4 MB. Envie em JPG ou PNG.");
+    return file;
+  }
+}
+
+/** Nome, nome curto (aba do cardápio), visível ou oculta e período em que aparece. */
+function CategoryPanel({ cat, others, count, onCancel, onSave, onDelete }: { cat: Category; others: Category[]; count: number; onCancel: () => void; onSave: (c: Category) => void; onDelete: (moveTo: string | null) => void }) {
+  const [c, setC] = useState<Category>({ visible: true, window: null, ...cat });
+  const [del, setDel] = useState(false);
+  const [moveTo, setMoveTo] = useState<string>(others[0]?.id ?? "");
+  const w: CategoryWindow = c.window ?? { days: [1, 2, 3, 4, 5], from: "11:00", to: "14:30" };
+  const setW = (patch: Partial<CategoryWindow>) => setC({ ...c, window: { ...w, ...patch } });
+  const badWindow = !!c.window && (c.window.days.length === 0 || c.window.from === c.window.to);
+  return (
+    <section className="panel cat-panel" aria-label={`Editar a categoria ${cat.name}`}>
+      <div className="row-2">
+        <label className="field">
+          <span>Nome da categoria</span>
+          <input className="input" value={c.name} maxLength={60} aria-invalid={!c.name.trim() || undefined} onChange={(e) => setC({ ...c, name: e.target.value })} />
+        </label>
+        <label className="field">
+          <span>Nome curto (aba do cardápio)</span>
+          <input className="input" value={c.short} maxLength={30} onChange={(e) => setC({ ...c, short: e.target.value })} />
+        </label>
+      </div>
+      <button type="button" role="switch" aria-checked={c.visible !== false} className="switch" onClick={() => setC({ ...c, visible: c.visible === false })}>
+        <span className="switch-track"><span className="switch-knob" /></span>
+        {c.visible === false ? "Oculta no cardápio" : "Visível no cardápio"}
+      </button>
+      {c.visible !== false && (
+        <>
+          <button type="button" role="switch" aria-checked={!!c.window} className="switch" onClick={() => setC({ ...c, window: c.window ? null : w })}>
+            <span className="switch-track"><span className="switch-knob" /></span>
+            Visível só em alguns dias e horários
+          </button>
+          {c.window && (
+            <div className="cat-window">
+              <div className="chips" role="group" aria-label="Dias em que aparece">
+                {WEEKDAY_SHORT.map((d, i) => (
+                  <button key={d} type="button" className="btn btn--ghost" aria-pressed={w.days.includes(i)} onClick={() => setW({ days: w.days.includes(i) ? w.days.filter((x) => x !== i) : [...w.days, i].sort() })}>{d}</button>
+                ))}
+              </div>
+              <div className="row-2">
+                <label className="field"><span>Das</span><input className="input" type="time" value={w.from} onChange={(e) => setW({ from: e.target.value })} /></label>
+                <label className="field"><span>Até</span><input className="input" type="time" value={w.to} onChange={(e) => setW({ to: e.target.value })} /></label>
+              </div>
+              {badWindow ? <span className="field-error">Escolha pelo menos um dia e horários diferentes de início e fim.</span> : <span className="muted">Aparece {windowText(w)}. Fora disso, some do cardápio e não dá para pedir.</span>}
+            </div>
+          )}
+        </>
+      )}
+      <div className="prod-actions">
+        <button type="button" className="btn btn--primary" disabled={!c.name.trim() || badWindow} onClick={() => onSave({ ...c, name: c.name.trim(), short: c.short.trim() || c.name.trim().slice(0, 30) })}>Salvar categoria</button>
+        <button type="button" className="btn btn--ghost" onClick={onCancel}>Cancelar</button>
+        {!del && <button type="button" className="btn btn--ghost" onClick={() => setDel(true)}>Apagar categoria</button>}
+      </div>
+      {del && (
+        <div className="notice notice--alert cat-del" role="group" aria-label="Apagar categoria">
+          {count === 0 ? (
+            <span>A categoria está vazia.</span>
+          ) : others.length ? (
+            <label className="field">
+              <span>Ela tem {count} {count === 1 ? "produto" : "produtos"}. Mover para</span>
+              <select className="input" value={moveTo} onChange={(e) => setMoveTo(e.target.value)}>
+                {others.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
+                <option value="">Apagar os produtos junto</option>
+              </select>
+            </label>
+          ) : (
+            <span>É a única categoria: os {count} produtos serão apagados junto.</span>
+          )}
+          <div className="prod-actions">
+            <button type="button" className="btn btn--danger" onClick={() => onDelete(count && moveTo ? moveTo : null)}>Confirmar: apagar categoria</button>
+            <button type="button" className="btn btn--ghost" onClick={() => setDel(false)}>Não apagar</button>
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** Grupos de adicionais (refri, molho, topping…): criar, editar opções e preços, apagar. */
+function ComplementsPanel({ groups, products, onSave }: { groups: ComplementGroup[]; products: Product[]; onSave: (g: ComplementGroup[]) => Promise<boolean> }) {
+  const [list, setList] = useState(groups);
+  const [saved, setSaved] = useState(true);
+  const [confirm, setConfirm] = useState<string | null>(null);
+  const set = (next: ComplementGroup[]) => { setList(next); setSaved(false); };
+  const setGroup = (id: string, patch: Partial<ComplementGroup>) => set(list.map((g) => (g.id === id ? { ...g, ...patch } : g)));
+  const uid = (p: string) => `${p}-${Date.now().toString(36)}${Math.floor(Math.random() * 1e4)}`;
+  const problem = list.find((g) => !g.name.trim()) ? "Dê um nome para cada grupo." : list.find((g) => g.options.some((o) => !o.name.trim())) ? "Dê um nome para cada opção." : list.find((g) => g.options.length === 0) ? "Cada grupo precisa de pelo menos uma opção." : null;
+  return (
+    <div className="rules">
+      <section className="panel rules-block" aria-labelledby="adic">
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+          <h2 id="adic">Grupos de adicionais</h2>
+          <button type="button" className="btn btn--sm" onClick={() => set([...list, { id: uid("grupo"), name: "", max: 1, options: [{ id: uid("op"), name: "", priceCents: 0 }] }])}>
+            <IconPlus size={14} />Novo grupo
+          </button>
+        </div>
+        <p className="muted">Cada grupo aparece nos produtos que você marcar (na aba Produtos). O cliente escolhe até o máximo de opções do grupo.</p>
+        {list.length === 0 && <p className="empty">Nenhum grupo de adicionais.</p>}
+        {list.map((g) => {
+          const used = products.filter((p) => p.complementGroupIds.includes(g.id)).length;
+          return (
+            <div key={g.id} className="group-card">
+              <div className="row-2">
+                <label className="field">
+                  <span>Nome do grupo</span>
+                  <input className="input" value={g.name} placeholder="Ex.: Molhos" aria-invalid={!g.name.trim() || undefined} onChange={(e) => setGroup(g.id, { name: e.target.value })} />
+                </label>
+                <label className="field">
+                  <span>O cliente escolhe até</span>
+                  <select className="input" value={g.max} onChange={(e) => setGroup(g.id, { max: Number(e.target.value) })}>
+                    {[1, 2, 3, 4, 5, 6, 8, 10].map((n) => <option key={n} value={n}>{n} {n === 1 ? "opção" : "opções"}</option>)}
+                  </select>
+                </label>
+              </div>
+              <ul className="opt-list">
+                {g.options.map((o) => (
+                  <li key={o.id}>
+                    <label className="sr-only" htmlFor={`o-${o.id}`}>Nome da opção</label>
+                    <input id={`o-${o.id}`} className="input" value={o.name} placeholder="Ex.: Maionese verde" aria-invalid={!o.name.trim() || undefined} onChange={(e) => setGroup(g.id, { options: g.options.map((x) => (x.id === o.id ? { ...x, name: e.target.value } : x)) })} />
+                    <MoneyField key={o.id} label={`Preço de ${o.name || "opção"}`} hideLabel cents={o.priceCents} onChange={(c) => setGroup(g.id, { options: g.options.map((x) => (x.id === o.id ? { ...x, priceCents: c } : x)) })} />
+                    <button type="button" className="btn btn--sm btn--ghost" aria-label={`Remover ${o.name || "opção"}`} onClick={() => setGroup(g.id, { options: g.options.filter((x) => x.id !== o.id) })}>Remover</button>
+                  </li>
+                ))}
+              </ul>
+              <div className="prod-actions">
+                <button type="button" className="btn btn--sm" onClick={() => setGroup(g.id, { options: [...g.options, { id: uid("op"), name: "", priceCents: 0 }] })}><IconPlus size={14} />Nova opção</button>
+                {confirm === g.id ? (
+                  <>
+                    <button type="button" className="btn btn--sm btn--danger" onClick={() => { set(list.filter((x) => x.id !== g.id)); setConfirm(null); }}>Confirmar: apagar grupo</button>
+                    <button type="button" className="btn btn--sm btn--ghost" onClick={() => setConfirm(null)}>Não apagar</button>
+                  </>
+                ) : (
+                  <button type="button" className="btn btn--sm btn--ghost" onClick={() => setConfirm(g.id)}>Apagar grupo</button>
+                )}
+                <span className="muted">{used ? `Em ${used} ${used === 1 ? "produto" : "produtos"}.` : "Em nenhum produto ainda."}</span>
+              </div>
+            </div>
+          );
+        })}
+      </section>
+      <div className="rules-save">
+        <button type="button" className="btn btn--primary" disabled={saved || !!problem} onClick={async () => setSaved(await onSave(list))}>
+          {saved ? "Adicionais salvos" : "Salvar adicionais"}
+        </button>
+        {problem && <span className="field-error">{problem}</span>}
+      </div>
     </div>
   );
 }

@@ -199,6 +199,14 @@ export async function ready(): Promise<Sql | null> {
         created_at timestamptz not null default now()
       );
       alter table geo_cache enable row level security;
+      create table if not exists photos (
+        id text primary key,
+        store_slug text not null,
+        mime text not null,
+        data bytea not null,
+        created_at timestamptz not null default now()
+      );
+      alter table photos enable row level security;
       create table if not exists geo_hits (ip text not null, at timestamptz not null default now());
       create index if not exists geo_hits_ip on geo_hits (ip, at);
       alter table geo_hits enable row level security;

@@ -44,6 +44,19 @@ export interface Category {
   name: string;
   short: string;
   position: number;
+  /** escondida do cardápio do cliente (padrão: aparece) */
+  visible?: boolean;
+  /** só aparece nestes dias e horários (ex.: almoço de segunda a sexta); null = o tempo todo */
+  window?: CategoryWindow | null;
+}
+
+export interface CategoryWindow {
+  /** 0 = domingo … 6 = sábado */
+  days: number[];
+  /** "HH:MM" */
+  from: string;
+  /** "HH:MM"; menor que `from` passa da meia-noite */
+  to: string;
 }
 
 /** Borda recheada: cada loja liga, desliga, cria ou remove as suas. */
@@ -95,6 +108,8 @@ export interface Product {
   combo?: ComboRule;
   /** grupos de adicionais que aparecem neste produto (refri, topping, molho…) */
   complementGroupIds: string[];
+  /** foto do produto (enviada no painel, servida em /api/foto/...) */
+  imageUrl?: string | null;
 }
 
 export interface ComplementGroup {

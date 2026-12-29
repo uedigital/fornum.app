@@ -4,6 +4,7 @@ import { invalidMenu, loadMenu, onlyAvailability, saveMenu } from "@/lib/data/me
 import type { MenuDoc } from "@/lib/menu-price";
 import { can, H_EMAIL, H_ROLE, isRole } from "@/lib/roles";
 import { fail } from "../pagamentos/shared";
+import { MAX_UPLOAD, PhotoError, savePhoto } from "@/lib/data/photos";
 
 /**
  * O painel grava o cardápio inteiro. Administrador muda tudo; Gerente só
@@ -23,4 +24,23 @@ export async function PUT(req: NextRequest) {
   const next = can.editPrices(role) ? b!.cardapio! : onlyAvailability(await loadMenu(store.slug), b!.cardapio!);
   await saveMenu(store.slug, next, req.headers.get(H_EMAIL));
   return Response.json({ ok: true, cardapio: next });
+}
+
+/** Foto de produto: só o Administrador envia. Devolve o endereço para gravar no produto. */
+export async function POST(req: NextRequest) {
+  const header = req.headers.get(H_ROLE);
+  const role = isRole(header) ? header : "admin";
+  if (!can.editPrices(role)) return fail(403, "Só o Administrador troca as fotos.");
+  const form = await req.formData().catch(() => null);
+  const store = await getStoreBySlug(String(form?.get("loja") ?? ""));
+  if (!store) return fail(404, "Loja não encontrada.");
+  const file = form?.get("foto");
+  if (!(file instanceof File) || file.size === 0) return fail(400, "Escolha uma foto.");
+  if (file.size > MAX_UPLOAD) return fail(413, "Foto grande demais. Envie até 4 MB.");
+  try {
+    const url = await savePhoto(store.slug, Buffer.from(await file.arrayBuffer()));
+    return Response.json({ url });
+  } catch (e) {
+    return fail(400, e instanceof PhotoError ? e.message : "Não deu para salvar a foto.");
+  }
 }
