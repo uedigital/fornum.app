@@ -34,7 +34,8 @@ const HUGOS: Record<string, string> = {
   "g-hermosa": "hermosa",
   "q-calabrias": "das-calabrias", "c-calabrias": "das-calabrias",
   "pop-frangoalho": "frango", "t20-tomateseco": "frango",
-  "combo-individual": "combo-individual", "combo-duo-classico": "combo-duo-classico", "combo-duo-gourmet": "combo-duo-gourmet", "combo-gaucho": "combo-gaucho",
+  "combo-individual": "combo-individual", "combo-super-individual": "combo-super-individual",
+  "t20-palmito": "baconzitos", "g-palmito": "baconzitos", "combo-duo-classico": "combo-duo-classico", "combo-duo-gourmet": "combo-duo-gourmet", "combo-gaucho": "combo-gaucho",
   "d-chocolate": "chocolate", "d-branco": "chocolate-branco", "d-brigadeiro": "brigadeiro",
 };
 
