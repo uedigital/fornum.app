@@ -1,6 +1,7 @@
 // Cardápio de cada loja, guardado no banco como um documento só. Só no servidor.
 // Sem banco (local sem POSTGRES_URL), fica na memória; sem nada salvo ainda, vale o cardápio inicial.
 
+import { seedPhotos } from "./menu-seed-photos";
 import { ready } from "@/lib/db";
 import type { MenuDoc } from "@/lib/menu-price";
 import * as mock from "./mock";
@@ -13,9 +14,9 @@ const initial = (): MenuDoc =>
 
 export async function loadMenu(storeSlug: string): Promise<MenuDoc> {
   const sql = await ready();
-  if (!sql) return structuredClone(memory.get(storeSlug) ?? initial());
+  if (!sql) return seedPhotos(storeSlug, structuredClone(memory.get(storeSlug) ?? initial()));
   const [row] = await sql<{ data: MenuDoc }[]>`select data from menus where store_slug = ${storeSlug}`;
-  return row ? row.data : initial();
+  return seedPhotos(storeSlug, row ? row.data : initial());
 }
 
 export async function saveMenu(storeSlug: string, doc: MenuDoc, email: string | null) {
@@ -61,7 +62,7 @@ export function invalidMenu(raw: unknown): string | null {
     if (!cents(p.priceCents) || (p.promoPriceCents !== null && !cents(p.promoPriceCents))) return `Preço inválido em ${p.name}.`;
     if (typeof p.available !== "boolean" || typeof p.isPizza !== "boolean") return `Dados inválidos em ${p.name}.`;
     if (!Array.isArray(p.complementGroupIds) || p.complementGroupIds.some((x) => !groups.has(x))) return `Adicionais inválidos em ${p.name}.`;
-    if (p.imageUrl != null && (typeof p.imageUrl !== "string" || !/^\/api\/foto\/[a-z0-9-]{8,64}$/.test(p.imageUrl))) return `Foto inválida em ${p.name}.`;
+    if (p.imageUrl != null && (typeof p.imageUrl !== "string" || !/^(\/api\/foto\/[a-z0-9-]{8,64}|\/fotos\/[a-z0-9-]{2,40}\/[a-z0-9-]{2,60}\.webp)$/.test(p.imageUrl))) return `Foto inválida em ${p.name}.`;
     if (p.combo) {
       const c = p.combo;
       if (!Number.isInteger(c.pizzas) || c.pizzas < 0 || c.pizzas > 6 || !Number.isInteger(c.drinks) || c.drinks < 0 || c.drinks > 6) return `Regras do combo ${p.name} inválidas.`;
