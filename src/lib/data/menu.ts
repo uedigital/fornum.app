@@ -1,7 +1,7 @@
 // Cardápio de cada loja, guardado no banco como um documento só. Só no servidor.
 // Sem banco (local sem POSTGRES_URL), fica na memória; sem nada salvo ainda, vale o cardápio inicial.
 
-import { seedPhotos, SEED_PRODUCTS } from "./menu-seed-photos";
+import { seedPhotos, SEED_FIXES } from "./menu-seed-photos";
 import { getFlags, setFlags } from "./flags";
 import { ready } from "@/lib/db";
 import type { MenuDoc } from "@/lib/menu-price";
@@ -89,18 +89,13 @@ export function onlyAvailability(current: MenuDoc, sent: MenuDoc): MenuDoc {
   return { ...current, products: current.products.map((p) => (on.has(p.id) ? { ...p, available: !!on.get(p.id) } : p)) };
 }
 
-/** Produtos novos pedidos pelo dono: entram uma vez no cardápio salvo. Se ele apagar depois, não voltam. */
+/** Ajustes pedidos pelo dono: rodam uma vez no cardápio salvo e ficam gravados. */
 async function addOnce(storeSlug: string, doc: MenuDoc) {
-  const todo = SEED_PRODUCTS.filter((s) => s.store === storeSlug);
-  if (!todo.length) return;
   const flags = await getFlags(storeSlug);
   const done = new Set(flags.seeds ?? []);
-  const pending = todo.filter((s) => !done.has(s.key));
+  const pending = SEED_FIXES.filter((s) => s.store === storeSlug && !done.has(s.key));
   if (!pending.length) return;
-  for (const s of pending) {
-    if (!doc.categories.some((c) => c.id === s.product.categoryId)) continue;
-    if (!doc.products.some((p) => p.id === s.product.id)) doc.products.push(structuredClone(s.product));
-  }
+  for (const s of pending) s.run(doc);
   await saveMenu(storeSlug, doc, "fornum");
   await setFlags(storeSlug, { seeds: [...done, ...pending.map((s) => s.key)] });
 }

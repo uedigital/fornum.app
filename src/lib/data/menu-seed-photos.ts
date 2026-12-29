@@ -35,7 +35,6 @@ const HUGOS: Record<string, string> = {
   "q-calabrias": "das-calabrias", "c-calabrias": "das-calabrias",
   "pop-frangoalho": "frango", "t20-tomateseco": "frango",
   "combo-duo-classico": "combo-duo-classico", "combo-duo-gourmet": "combo-duo-gourmet", "combo-gaucho": "combo-gaucho",
-  "b-pepsi": "pepsi", "b-pepsiblack": "pepsi-zero",
   "d-chocolate": "chocolate", "d-branco": "chocolate-branco", "d-brigadeiro": "brigadeiro",
 };
 
@@ -51,12 +50,24 @@ export function seedPhotos<T extends { products: { id: string; imageUrl?: string
   return doc;
 }
 
-const drink = (id: string, name: string, description: string, priceCents: number): Product => ({
-  id, categoryId: "bebidas", name, description, priceCents, promoPriceCents: null, available: true, isPizza: false, complementGroupIds: [],
-});
-
-/** Produtos que o dono pediu para incluir (entram uma vez, ver addOnce). */
-export const SEED_PRODUCTS: { store: string; key: string; product: Product }[] = [
-  { store: "hugos-pizza", key: "pepsi-1l-2026-12", product: drink("b-pepsi", "Pepsi 1 L", "Garrafa pet 1 litro", 1499) },
-  { store: "hugos-pizza", key: "pepsi-black-1l-2026-12", product: drink("b-pepsiblack", "Pepsi Black 1 L", "Garrafa pet 1 litro, sem açúcar", 1499) },
+/**
+ * Ajustes pedidos pelo dono, feitos uma vez no cardápio salvo (ver addOnce em menu.ts).
+ * Se ele mudar de novo pelo painel, vale o que ele fizer.
+ */
+export const SEED_FIXES: { store: string; key: string; run: (doc: { products: Product[] }) => void }[] = [
+  {
+    // o dono já tinha criado as Pepsi pelo painel: tira as duplicadas e põe as fotos nas dele
+    store: "hugos-pizza",
+    key: "pepsi-fotos-2026-12",
+    run: (doc) => {
+      doc.products = doc.products.filter((p) => p.id !== "b-pepsi" && p.id !== "b-pepsiblack");
+      for (const p of doc.products) {
+        if (/^pepsi\s*original/i.test(p.name) && !p.imageUrl) p.imageUrl = "/fotos/hugos-pizza/pepsi.webp";
+        if (/^pepsi\s*(zero|black)/i.test(p.name)) {
+          if (!p.imageUrl) p.imageUrl = "/fotos/hugos-pizza/pepsi-zero.webp";
+          p.name = "Pepsi Black 1 Litro";
+        }
+      }
+    },
+  },
 ];
