@@ -5,6 +5,8 @@ import { useSearchParams } from "next/navigation";
 import { IconAlert, IconCheck, IconInfo, IconPause, IconPlay, IconPlus, IconSearch } from "@/components/icons";
 import { money, km } from "@/lib/money";
 import { mockRouteDistance, quote } from "@/lib/delivery";
+import type { MenuDoc } from "@/lib/menu-price";
+import { NewOrderDialog } from "./new-order";
 import { detectAddress } from "@/lib/address-detect";
 import { courierMessage, deliveryCode, routeUrl, waLink } from "@/lib/courier-message";
 import { DeliveryCodeForm } from "@/components/delivery-code-form";
@@ -377,6 +379,8 @@ export interface BoardProps {
     demo: boolean;
   };
   products: Product[];
+  /** cardápio salvo inteiro, para o pedido por telefone ou balcão */
+  menu: MenuDoc;
   bands: DistanceBand[];
   settings: DeliverySettings;
   whatsapp: string;
@@ -384,7 +388,8 @@ export interface BoardProps {
   dining: DiningSettings;
 }
 
-export function Board({ initial, products, bands, settings, whatsapp, store, dining }: BoardProps) {
+export function Board({ initial, products, menu, bands, settings, whatsapp, store, dining }: BoardProps) {
+  const [newOpen, setNewOpen] = useState(false);
   const [diningNow] = useDiningSettings(dining);
   const params = useSearchParams();
   const estado = params.get("estado");
@@ -671,7 +676,7 @@ export function Board({ initial, products, bands, settings, whatsapp, store, din
             <button type="button" className="btn btn--ghost" onClick={() => dispatch({ t: "pause" })}>
               {s.paused ? "Reabrir loja" : "Pausar loja"}
             </button>
-            <button type="button" className="btn btn--primary" onClick={() => setToast("Pedido de balcão: chega na próxima versão, com busca do cliente pelo telefone.")}>
+            <button type="button" className="btn btn--primary" onClick={() => setNewOpen(true)}>
               <IconPlus />
               Novo pedido
             </button>
@@ -841,6 +846,19 @@ export function Board({ initial, products, bands, settings, whatsapp, store, din
           courier={initial.couriers.find((c) => c.id === sent.courierId)!}
           store={store}
           onClose={() => setSent(null)}
+        />
+      )}
+      {newOpen && (
+        <NewOrderDialog
+          storeSlug={store.slug}
+          menu={menu}
+          bands={bands}
+          settings={settings}
+          onClose={() => setNewOpen(false)}
+          onCreated={(code) => {
+            setNewOpen(false);
+            setToast(`Pedido ${code} lançado. Ele aparece em Em análise em instantes.`);
+          }}
         />
       )}
       <FinalizedDialog open={finalOpen} onClose={() => setFinalOpen(false)} list={s.finalized} base={s.finalizedBase} courierName={courierName} />

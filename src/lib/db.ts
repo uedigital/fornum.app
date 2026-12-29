@@ -176,6 +176,7 @@ export async function ready(): Promise<Sql | null> {
       alter table orders add column if not exists delivery_proof text;
       create index if not exists orders_courier on orders (store_slug, courier_id, status);
       alter table orders add column if not exists settlement_id bigint;
+      alter table orders add column if not exists origin text not null default 'cardapio';
       create table if not exists courier_settlements (
         id bigint generated always as identity primary key,
         store_slug text not null,

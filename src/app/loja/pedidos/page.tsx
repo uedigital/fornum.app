@@ -11,6 +11,7 @@ async function Loaded() {
     <Board
       initial={board}
       products={menu.products}
+      menu={menu}
       bands={delivery.bands}
       settings={delivery.settings}
       whatsapp={store.whatsapp}

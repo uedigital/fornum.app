@@ -22,6 +22,33 @@ export function readCustomer(raw: unknown): (Payer & { firstName: string; lastNa
   return { email: c.email.trim().toLowerCase(), firstName, lastName, phone, marketingOptIn: c.marketingOptIn === true };
 }
 
+/**
+ * Confere o rascunho do pedido, venha do cardápio ou do balcão: preço de cada item pelo
+ * cardápio salvo, distância pelo Google Maps (a da tela é ignorada), taxa, total e horário.
+ */
+export async function checkIncoming(store: Store, pedido: unknown): Promise<CheckedOrder | Response> {
+  const [menu, { delivery, address }] = await Promise.all([loadMenu(store.slug), getFlags(store.slug)]);
+  // entrega: a distância é calculada aqui, pelo Google Maps; a que veio do celular é ignorada
+  const draft = pedido as { type?: string; address?: unknown; distanceKm?: unknown } | null;
+  if (draft && draft.type === "delivery") {
+    if (typeof draft.address !== "string" || !draft.address.trim()) return fail(400, "Informe o endereço de entrega.");
+    try {
+      const origin = await storeOrigin(store.slug);
+      if (!origin) return fail(409, "A entrega ainda não está disponível nesta loja. Escolha retirar na loja.");
+      draft.distanceKm = (await distanceTo(store.slug, origin, draft.address, address ? `${address.city}, ${address.state}` : store.city)).km;
+    } catch (e) {
+      return fail(409, e instanceof GeoError ? e.message : "Não conseguimos calcular a distância agora. Tente de novo.");
+    }
+  }
+  const order = checkDraft(pedido, menu, delivery);
+  if (typeof order === "string") return fail(400, order);
+  // loja fechada: só com agendamento, na abertura ou num horário com vaga
+  const when = await checkWhen(store.slug, (pedido as { when?: unknown } | null)?.when, order.code);
+  if (typeof when === "string") return fail(409, when);
+  order.scheduledFor = when.scheduledFor;
+  return order;
+}
+
 export interface ReadOrder {
   store: Store;
   order: CheckedOrder;
@@ -39,25 +66,8 @@ export async function readOrder(req: Request): Promise<ReadOrder | Response> {
   if (!body || typeof body.loja !== "string") return fail(400, "Pedido incompleto.");
   const store = await getStoreBySlug(body.loja);
   if (!store) return fail(404, "Loja não encontrada.");
-  const [menu, { delivery, address }] = await Promise.all([loadMenu(store.slug), getFlags(store.slug)]);
-  // entrega: a distância é calculada aqui, pelo Google Maps; a que veio do celular é ignorada
-  const draft = body.pedido as { type?: string; address?: unknown; distanceKm?: unknown } | null;
-  if (draft && draft.type === "delivery") {
-    if (typeof draft.address !== "string" || !draft.address.trim()) return fail(400, "Informe o endereço de entrega.");
-    try {
-      const origin = await storeOrigin(store.slug);
-      if (!origin) return fail(409, "A entrega ainda não está disponível nesta loja. Escolha retirar na loja.");
-      draft.distanceKm = (await distanceTo(store.slug, origin, draft.address, address ? `${address.city}, ${address.state}` : store.city)).km;
-    } catch (e) {
-      return fail(409, e instanceof GeoError ? e.message : "Não conseguimos calcular a distância agora. Tente de novo.");
-    }
-  }
-  const order = checkDraft(body.pedido, menu, delivery);
-  if (typeof order === "string") return fail(400, order);
-  // loja fechada: só com agendamento, na abertura ou num horário com vaga
-  const when = await checkWhen(store.slug, (body.pedido as { when?: unknown } | null)?.when, order.code);
-  if (typeof when === "string") return fail(409, when);
-  order.scheduledFor = when.scheduledFor;
+  const order = await checkIncoming(store, body.pedido);
+  if (order instanceof Response) return order;
   const customer = readCustomer(body.cliente);
   if (!customer) return fail(400, "Faltam seus dados (nome, WhatsApp e e-mail).");
   const customerId = await saveCustomer(store.slug, customer, optInText(store.name));

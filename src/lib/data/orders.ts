@@ -167,6 +167,10 @@ export interface SaveOrder {
   method: PaymentMethod;
   paymentStatus: "aguardando" | "aprovado" | "na_entrega";
   mpOrderId?: string;
+  /** de onde veio: cardápio do cliente, telefone ou balcão (lançado pela loja) */
+  origin?: "cardapio" | "telefone" | "balcao";
+  /** quem lançou, quando foi a loja */
+  createdBy?: string | null;
 }
 
 /** Grava o pedido. Um novo Pix para o mesmo pedido só troca o pagamento. Devolve false sem banco. */
@@ -176,10 +180,10 @@ export async function saveOrder(o: SaveOrder): Promise<boolean> {
   const d = o.order;
   await sql`
     insert into orders (store_slug, code, customer_id, customer_name, customer_phone, type, address, distance_km,
-      delivery_fee_cents, items, total_cents, payment_method, payment_status, change_for_cents, mp_order_id, promised_min, scheduled_for)
+      delivery_fee_cents, items, total_cents, payment_method, payment_status, change_for_cents, mp_order_id, promised_min, scheduled_for, origin)
     values (${o.storeSlug}, ${d.code}, ${o.customerId}, ${o.customerName}, ${digits(o.customerPhone)}, ${d.type}, ${d.address},
       ${d.distanceKm}, ${d.feeCents}, ${sql.json(d.lines)}, ${d.totalCents}, ${o.method}, ${o.paymentStatus},
-      ${d.changeForCents ?? null}, ${o.mpOrderId ?? null}, ${d.etaMin}, ${d.scheduledFor ?? null})
+      ${d.changeForCents ?? null}, ${o.mpOrderId ?? null}, ${d.etaMin}, ${d.scheduledFor ?? null}, ${o.origin ?? "cardapio"})
     on conflict (store_slug, code) do update set
       scheduled_for = excluded.scheduled_for,
       payment_method = excluded.payment_method,
@@ -297,4 +301,44 @@ export async function getTracking(storeSlug: string, code: string): Promise<Trac
     where store_slug = ${storeSlug} and code = ${code} and created_at > now() - interval '2 days'`;
   if (!r) return null;
   return { status: r.status, type: r.type, payment: r.payment_status, createdAt: r.created_at.toISOString(), steps: r.status_log, scheduledFor: r.scheduled_for?.toISOString() ?? null };
+}
+
+// ---------- pedido lançado pela loja (telefone ou balcão) ----------
+
+/** Cliente que ligou ou veio ao balcão: cria pelo telefone sem mexer no cadastro de quem já existe. */
+export async function staffCustomer(storeSlug: string, firstName: string, lastName: string, phone: string): Promise<string> {
+  const sql = await ready();
+  const p = digits(phone);
+  if (!sql) return `mem_${p}`;
+  const [row] = await sql<{ id: string }[]>`
+    insert into customers (store_slug, phone, first_name, last_name, email, source)
+    values (${storeSlug}, ${p}, ${firstName}, ${lastName}, '', 'loja')
+    on conflict (store_slug, phone) do update set updated_at = now()
+    returning id`;
+  return row.id;
+}
+
+/** Busca pelo telefone: nome e os últimos endereços usados. */
+export async function findByPhone(storeSlug: string, phone: string) {
+  const sql = await ready();
+  const p = digits(phone);
+  if (!sql || p.length < 10) return null;
+  const [c] = await sql<{ first_name: string; last_name: string }[]>`select first_name, last_name from customers where store_slug = ${storeSlug} and phone = ${p}`;
+  const addrs = await sql<{ address: string }[]>`
+    select address from orders where store_slug = ${storeSlug} and customer_phone = ${p} and address is not null
+    group by address order by max(created_at) desc limit 3`;
+  if (!c && addrs.length === 0) return null;
+  return { name: c ? `${c.first_name} ${c.last_name}`.trim() : "", addresses: addrs.map((a) => a.address) };
+}
+
+/** Código curto e único para o pedido da loja (T de telefone, B de balcão). */
+export async function newStaffCode(storeSlug: string, prefix: "T" | "B"): Promise<string> {
+  const sql = await ready();
+  for (let i = 0; i < 20; i++) {
+    const code = `${prefix}-${Math.floor(1000 + Math.random() * 9000)}`;
+    if (!sql) return code;
+    const [hit] = await sql`select 1 from orders where store_slug = ${storeSlug} and code = ${code} and created_at > now() - interval '30 days'`;
+    if (!hit) return code;
+  }
+  return `${prefix}-${Date.now() % 100000}`;
 }
