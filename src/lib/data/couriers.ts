@@ -109,7 +109,7 @@ const toOrder = (r: ORow, delivery: { bands: DistanceBand[]; settings: DeliveryS
     id: `db_${r.id}`, code: r.code, channel: "proprio", status: r.status, type: "delivery", customerId: `db_${r.customer_id}`, customerName: r.customer_name,
     address: r.address, distanceKm: km, deliveryFeeCents: r.delivery_fee_cents,
     courierPayoutCents: r.courier_payout_cents ?? (band && band.ok ? band.payoutCents : 0), courierId: null, totalCents: r.total_cents,
-    items: r.items.map((l) => ({ qty: l.qty, name: l.detail ? `${l.name} (${l.detail})` : l.name, unitCents: l.unitCents, drink: /600 ?ml|lata|refri|coca|guaran/i.test(l.name) })),
+    items: r.items.map((l) => ({ qty: l.qty, name: l.detail ? `${l.name} (${l.detail})` : l.name, unitCents: l.unitCents, drink: /600 ?ml|1 ?l\b|lata|refri|coca|guaran|pepsi/i.test(l.name) })),
     payment: { method: r.payment_method, channel: r.payment_status === "aprovado" ? "online" : "na_entrega", status: r.payment_status, changeForCents: r.change_for_cents ?? undefined },
     createdAt: 0, promisedMin: r.promised_min,
   };

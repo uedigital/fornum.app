@@ -1,7 +1,8 @@
 // Cardápio de cada loja, guardado no banco como um documento só. Só no servidor.
 // Sem banco (local sem POSTGRES_URL), fica na memória; sem nada salvo ainda, vale o cardápio inicial.
 
-import { seedPhotos } from "./menu-seed-photos";
+import { seedPhotos, SEED_PRODUCTS } from "./menu-seed-photos";
+import { getFlags, setFlags } from "./flags";
 import { ready } from "@/lib/db";
 import type { MenuDoc } from "@/lib/menu-price";
 import * as mock from "./mock";
@@ -16,7 +17,9 @@ export async function loadMenu(storeSlug: string): Promise<MenuDoc> {
   const sql = await ready();
   if (!sql) return seedPhotos(storeSlug, structuredClone(memory.get(storeSlug) ?? initial()));
   const [row] = await sql<{ data: MenuDoc }[]>`select data from menus where store_slug = ${storeSlug}`;
-  return seedPhotos(storeSlug, row ? row.data : initial());
+  const doc = row ? row.data : initial();
+  if (row) await addOnce(storeSlug, doc);
+  return seedPhotos(storeSlug, doc);
 }
 
 export async function saveMenu(storeSlug: string, doc: MenuDoc, email: string | null) {
@@ -84,4 +87,20 @@ export function invalidMenu(raw: unknown): string | null {
 export function onlyAvailability(current: MenuDoc, sent: MenuDoc): MenuDoc {
   const on = new Map(sent.products.map((p) => [p.id, p.available]));
   return { ...current, products: current.products.map((p) => (on.has(p.id) ? { ...p, available: !!on.get(p.id) } : p)) };
+}
+
+/** Produtos novos pedidos pelo dono: entram uma vez no cardápio salvo. Se ele apagar depois, não voltam. */
+async function addOnce(storeSlug: string, doc: MenuDoc) {
+  const todo = SEED_PRODUCTS.filter((s) => s.store === storeSlug);
+  if (!todo.length) return;
+  const flags = await getFlags(storeSlug);
+  const done = new Set(flags.seeds ?? []);
+  const pending = todo.filter((s) => !done.has(s.key));
+  if (!pending.length) return;
+  for (const s of pending) {
+    if (!doc.categories.some((c) => c.id === s.product.categoryId)) continue;
+    if (!doc.products.some((p) => p.id === s.product.id)) doc.products.push(structuredClone(s.product));
+  }
+  await saveMenu(storeSlug, doc, "fornum");
+  await setFlags(storeSlug, { seeds: [...done, ...pending.map((s) => s.key)] });
 }

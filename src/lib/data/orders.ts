@@ -261,7 +261,7 @@ export async function listLiveOrders(storeSlug: string): Promise<LiveOrder[] | n
       customerName: r.customer_name,
       customerPhone: r.customer_phone,
       address: r.address,
-      items: r.items.map((l) => ({ qty: l.qty, name: l.detail ? `${l.name} (${l.detail})` : l.name, unitCents: l.unitCents, drink: /600 ?ml|lata|refri|coca|guaran/i.test(l.name) })),
+      items: r.items.map((l) => ({ qty: l.qty, name: l.detail ? `${l.name} (${l.detail})` : l.name, unitCents: l.unitCents, drink: /600 ?ml|1 ?l\b|lata|refri|coca|guaran|pepsi/i.test(l.name) })),
       distanceKm: km,
       deliveryFeeCents: r.delivery_fee_cents,
       courierPayoutCents: band && band.ok ? band.payoutCents : 0,

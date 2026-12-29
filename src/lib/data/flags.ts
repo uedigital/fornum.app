@@ -21,6 +21,8 @@ export interface StoreFlags {
   address: StoreAddress | null;
   /** abrir ou pausar pelo quadro de pedidos, fora do horário salvo; vale até a próxima virada do horário */
   override: StoreOverride | null;
+  /** inclusões de cardápio pedidas pelo dono e já feitas uma vez (não voltam se ele apagar depois) */
+  seeds?: string[];
 }
 
 export interface StoreOverride {

@@ -1,3 +1,5 @@
+import type { Product } from "@/lib/types";
+
 // Fotos iniciais do cardápio da Hugo's Pizza (enviadas pelo dono, guardadas em public/fotos).
 // Entram só em produto que nunca teve foto: quem remover ou trocar no painel, manda.
 
@@ -33,6 +35,7 @@ const HUGOS: Record<string, string> = {
   "q-calabrias": "das-calabrias", "c-calabrias": "das-calabrias",
   "pop-frangoalho": "frango", "t20-tomateseco": "frango",
   "combo-duo-classico": "combo-duo-classico", "combo-duo-gourmet": "combo-duo-gourmet", "combo-gaucho": "combo-gaucho",
+  "b-pepsi": "pepsi", "b-pepsiblack": "pepsi-zero",
   "d-chocolate": "chocolate", "d-branco": "chocolate-branco", "d-brigadeiro": "brigadeiro",
 };
 
@@ -47,3 +50,13 @@ export function seedPhotos<T extends { products: { id: string; imageUrl?: string
   }
   return doc;
 }
+
+const drink = (id: string, name: string, description: string, priceCents: number): Product => ({
+  id, categoryId: "bebidas", name, description, priceCents, promoPriceCents: null, available: true, isPizza: false, complementGroupIds: [],
+});
+
+/** Produtos que o dono pediu para incluir (entram uma vez, ver addOnce). */
+export const SEED_PRODUCTS: { store: string; key: string; product: Product }[] = [
+  { store: "hugos-pizza", key: "pepsi-1l-2026-12", product: drink("b-pepsi", "Pepsi 1 L", "Garrafa pet 1 litro", 1499) },
+  { store: "hugos-pizza", key: "pepsi-black-1l-2026-12", product: drink("b-pepsiblack", "Pepsi Black 1 L", "Garrafa pet 1 litro, sem açúcar", 1499) },
+];
