@@ -30,10 +30,17 @@ const HUGOS: Record<string, string> = {
   "g-sweetchilli": "sweet-chilli",
   "v-rucula": "tomate-seco-rucula",
   "g-hermosa": "hermosa",
+  "q-calabrias": "das-calabrias", "c-calabrias": "das-calabrias",
+  "pop-frangoalho": "frango", "t20-tomateseco": "frango",
+  "d-chocolate": "chocolate", "d-branco": "chocolate-branco", "d-brigadeiro": "brigadeiro",
 };
+
+// produtos que o dono mandou tirar do cardápio
+const REMOVED = new Set(["v-abobrinha", "v-berinjela"]);
 
 export function seedPhotos<T extends { products: { id: string; imageUrl?: string | null }[] }>(storeSlug: string, doc: T): T {
   if (storeSlug !== "hugos-pizza") return doc;
+  doc.products = doc.products.filter((p) => !REMOVED.has(p.id));
   for (const p of doc.products) {
     if (p.imageUrl === undefined && HUGOS[p.id]) p.imageUrl = `/fotos/hugos-pizza/${HUGOS[p.id]}.webp`;
   }

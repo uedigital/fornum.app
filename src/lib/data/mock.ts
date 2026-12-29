@@ -161,8 +161,6 @@ export const products: Product[] = [
   p("v-marinara", "veganas", "Pizza Marinara [Vegana]", "Molho de tomate, alho fatiado, manjericão, orégano e pimenta preta moída na hora", 45, { complementGroupIds: ALL }),
   p("v-funghi", "veganas", "Tomate Seco & Funghi [Vegetariana]", "Molho de tomate, mozzarella de vaca, tomate seco e funghi", 45, { complementGroupIds: ALL }),
   p("v-rucula", "veganas", "Tomate Seco & Rúcula", "Molho de tomates italianos, mozzarella de vaca, rúcula e tomate seco", 45, { available: false, complementGroupIds: ALL }),
-  p("v-abobrinha", "veganas", "Pizza Tomate Seco com Abobrinha e Rúcula [Vegana]", "Molho de tomate italiano, tomate seco, abobrinha e rúcula fresca", 45, { available: false, complementGroupIds: ALL }),
-  p("v-berinjela", "veganas", "Pizza Abobrinha, Berinjela e Cogumelos [Vegana]", "Molho de tomate, abobrinha, berinjela, cogumelos salteados, orégano e gergelim", 45, { available: false, complementGroupIds: ALL }),
 
   p("b-coca", "bebidas", "Coca-Cola 600 ml", "Garrafa pet", 9.99, { complementGroupIds: [] }),
   p("b-cocazero", "bebidas", "Coca-Cola Zero 600 ml", "Garrafa pet", 9.99, { complementGroupIds: [] }),
