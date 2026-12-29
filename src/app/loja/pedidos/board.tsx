@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useMemo, useReducer, useRef, useState } from "react";
+import { useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from "react";
 import { useSearchParams } from "next/navigation";
 import { IconAlert, IconCheck, IconInfo, IconPause, IconPlay, IconPlus, IconSearch } from "@/components/icons";
 import { money, km } from "@/lib/money";
 import { mockRouteDistance, quote } from "@/lib/delivery";
 import type { MenuDoc } from "@/lib/menu-price";
 import { NewOrderDialog } from "./new-order";
+import { playChime, unlockSound } from "@/lib/chime";
 import { detectAddress } from "@/lib/address-detect";
 import { courierMessage, deliveryCode, routeUrl, waLink } from "@/lib/courier-message";
 import { DeliveryCodeForm } from "@/components/delivery-code-form";
@@ -414,6 +415,22 @@ export function Board({ initial, products, menu, bands, settings, whatsapp, stor
   // fase atual: WhatsApp Web ao lado (o número segue no Brendi). "api" mostra como fica com a API oficial no Fornum.
   const [waMode, setWaMode] = useState<"web" | "api">(params.get("whatsapp") === "api" ? "api" : "web");
   const [toast, setToast] = useState<string | null>(null);
+  // sinal sonoro: ligado por padrão, lembrado neste computador
+  const soundOn = useSyncExternalStore(subscribeSound, readSound, () => true);
+  const setSoundOn = writeSound;
+  const [soundOk, setSoundOk] = useState(false);
+  const soundOnRef = useRef(true);
+  const ownCodes = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    const unlock = () => void unlockSound().then(setSoundOk);
+    window.addEventListener("pointerdown", unlock);
+    window.addEventListener("keydown", unlock);
+    return () => { window.removeEventListener("pointerdown", unlock); window.removeEventListener("keydown", unlock); };
+  }, []);
+  useEffect(() => {
+    soundOnRef.current = soundOn;
+  }, [soundOn]);
+  const ring = () => { if (soundOnRef.current) playChime(); };
   const [finalOpen, setFinalOpen] = useState(false);
   const [sent, setSent] = useState<{ orderId: string; courierId: string } | null>(null);
   const [dragId, setDragId] = useState<string | null>(null);
@@ -446,6 +463,7 @@ export function Board({ initial, products, menu, bands, settings, whatsapp, stor
       if (!st.paused && Math.random() < 0.45) {
         const { order, thread } = makeOrder(st, products, bands, settings);
         dispatch({ t: "arrive", order, thread });
+        ring();
         setToast(`Novo pedido ${order.code}, ${order.customerName}, ${money(order.totalCents)}`);
       }
       for (const o of st.orders) {
@@ -528,6 +546,7 @@ export function Board({ initial, products, menu, bands, settings, whatsapp, stor
           }
           seenRef.current.add(o.code);
           dispatch({ t: "live", order: o });
+          if (!ownCodes.current.has(o.code)) ring();
           setToast(`Novo pedido ${o.code}, ${o.customerName}, ${money(o.totalCents)}`);
         }
       } catch {
@@ -571,6 +590,15 @@ export function Board({ initial, products, menu, bands, settings, whatsapp, stor
   const visible = s.orders.filter((o) => s.filter === "todos" || o.type === s.filter);
   const by = (st: OrderStatus) => visible.filter((o) => o.status === st);
   const analise = by("analise");
+  // pedido parado em Em análise: toca de novo a cada 20 s até alguém aceitar; a aba mostra quantos esperam
+  const waiting = s.orders.filter((o) => o.status === "analise").length;
+  useEffect(() => {
+    const base = "Pedidos · Fornum";
+    document.title = waiting ? `(${waiting}) Pedido novo · Fornum` : base;
+    if (!waiting) return;
+    const id = window.setInterval(() => { if (soundOnRef.current) playChime(0.35); }, 20000);
+    return () => { window.clearInterval(id); document.title = base; };
+  }, [waiting]);
   const finalizedCount = s.finalizedBase + s.finalized.length;
   const thread = s.threads.find((t) => t.id === s.selThread) ?? null;
   const courierName = (id: string | null) => initial.couriers.find((c) => c.id === id)?.name ?? "";
@@ -650,6 +678,21 @@ export function Board({ initial, products, menu, bands, settings, whatsapp, stor
           {initial.demo && liveOn && (
             <span className="tag tag--muted" title="O Administrador desliga em Configurações, Modo de operação">Com pedidos de exemplo</span>
           )}
+          <button
+            type="button"
+            role="switch"
+            aria-checked={soundOn}
+            className="switch"
+            onClick={() => {
+              const next = !soundOn;
+              setSoundOn(next);
+              if (next) void unlockSound().then((ok) => { setSoundOk(ok); if (ok) playChime(); });
+            }}
+            title="Toca quando chega pedido e repete a cada 20 s enquanto houver pedido em Em análise"
+          >
+            <span className="switch-track"><span className="switch-knob" /></span>
+            Som de pedido
+          </button>
           <button type="button" role="switch" aria-checked={s.auto} className="switch" onClick={() => dispatch({ t: "toggleAuto" })}>
             <span className="switch-track"><span className="switch-knob" /></span>
             Aceite automático
@@ -682,6 +725,16 @@ export function Board({ initial, products, menu, bands, settings, whatsapp, stor
             </button>
           </div>
         </div>
+
+        {soundOn && !soundOk && (
+          <div className="notice" role="status">
+            <IconInfo size={18} />
+            <span>
+              <strong>Som ainda bloqueado pelo navegador.</strong> Clique em qualquer lugar desta tela uma vez para liberar o aviso de pedido novo.
+            </span>
+            <button type="button" className="btn btn--ghost" onClick={() => void unlockSound().then((ok) => { setSoundOk(ok); if (ok) playChime(); })}>Testar som</button>
+          </div>
+        )}
 
         {s.paused && (
           <div className="notice notice--alert" role="status">
@@ -856,6 +909,7 @@ export function Board({ initial, products, menu, bands, settings, whatsapp, stor
           settings={settings}
           onClose={() => setNewOpen(false)}
           onCreated={(code) => {
+            ownCodes.current.add(code);
             setNewOpen(false);
             setToast(`Pedido ${code} lançado. Ele aparece em Em análise em instantes.`);
           }}
@@ -1626,4 +1680,19 @@ function FinalizedDialog({ open, onClose, list, base, courierName }: { open: boo
       </div>
     </dialog>
   );
+}
+
+// preferência do som, guardada neste computador
+const SOUND_KEY = "fornum:som";
+function readSound() {
+  try { return localStorage.getItem(SOUND_KEY) !== "off"; } catch { return true; }
+}
+function writeSound(on: boolean) {
+  try { localStorage.setItem(SOUND_KEY, on ? "on" : "off"); } catch { /* sem armazenamento */ }
+  window.dispatchEvent(new Event(SOUND_KEY));
+}
+function subscribeSound(cb: () => void) {
+  window.addEventListener(SOUND_KEY, cb);
+  window.addEventListener("storage", cb);
+  return () => { window.removeEventListener(SOUND_KEY, cb); window.removeEventListener("storage", cb); };
 }
