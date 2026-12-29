@@ -159,6 +159,8 @@ export interface Order {
   code: string;
   /** de onde veio: cardápio próprio ou marketplace (integração depois que o MVP estiver redondo) */
   channel?: "proprio" | "ifood" | "99food";
+  /** quem lançou: o cliente pelo cardápio ou a equipe (balcão, telefone) */
+  origin?: "cardapio" | "telefone" | "balcao";
   status: OrderStatus;
   type: OrderType;
   customerId: string;

@@ -553,7 +553,7 @@ export function Board({ initial, products, menu, bands, settings, whatsapp, stor
           }
           seenRef.current.add(o.code);
           dispatch({ t: "live", order: o });
-          if (!ownCodes.current.has(o.code)) ring();
+          if (!ownCodes.current.has(o.code) && o.origin !== "balcao" && o.origin !== "telefone") ring();
           setToast(`Novo pedido ${o.code}, ${o.customerName}, ${money(o.totalCents)}`);
         }
       } catch {
@@ -641,7 +641,8 @@ export function Board({ initial, products, menu, bands, settings, whatsapp, stor
   // pedido parado em Em análise: alarme e recado em repetição até alguém aceitar; a aba mostra quantos esperam
   // pedidos de exemplo que já abrem na tela não disparam alarme; pedidos reais (e os da simulação) sim
   const examples = useMemo(() => new Set(initial.orders.filter((o) => !o.id.startsWith("db_")).map((o) => o.id)), [initial.orders]);
-  const waiting = s.orders.filter((o) => o.status === "analise" && !ownCodes.current.has(o.code) && !examples.has(o.id)).length;
+  // pedido lançado pela equipe (balcão ou telefone, em qualquer computador) não dispara alarme: só o que chega do cardápio
+  const waiting = s.orders.filter((o) => o.status === "analise" && !ownCodes.current.has(o.code) && !examples.has(o.id) && o.origin !== "balcao" && o.origin !== "telefone").length;
   useEffect(() => {
     const base = "Pedidos · Fornum";
     document.title = waiting ? `(${waiting}) Pedido novo · Fornum` : base;
@@ -789,6 +790,14 @@ export function Board({ initial, products, menu, bands, settings, whatsapp, stor
           </div>
         )}
 
+        {soundOn && soundOk && !s.auto && waiting > 0 && (
+          <div className="notice notice--alert" role="status">
+            <IconAlert size={18} />
+            <span>
+              <strong>Alarme tocando: {waiting === 1 ? "1 pedido do cardápio espera" : `${waiting} pedidos do cardápio esperam`} aceite em Em análise.</strong> Ele para quando todos forem aceitos ou cancelados.
+            </span>
+          </div>
+        )}
         {store_.manual?.state === "closed" && !store_.open && (
           <div className="notice notice--alert" role="status">
             <IconAlert size={18} />

@@ -238,7 +238,7 @@ export async function listLiveOrders(storeSlug: string): Promise<LiveOrder[] | n
     id: string; code: string; customer_id: string; customer_name: string; customer_phone: string; type: "delivery" | "retirada";
     address: string | null; distance_km: string | null; delivery_fee_cents: number; items: CheckedOrder["lines"]; total_cents: number;
     payment_method: PaymentMethod; payment_status: "aprovado" | "na_entrega"; change_for_cents: number | null; status: OrderStatus;
-    promised_min: number; created_at: Date; scheduled_for: Date | null; courier_id: string | null;
+    promised_min: number; created_at: Date; scheduled_for: Date | null; courier_id: string | null; origin: "cardapio" | "telefone" | "balcao" | null;
   }[]>`
     select * from orders
     where store_slug = ${storeSlug}
@@ -253,6 +253,7 @@ export async function listLiveOrders(storeSlug: string): Promise<LiveOrder[] | n
     return {
       id: `db_${r.id}`,
       code: r.code,
+      origin: r.origin ?? "cardapio",
       channel: "proprio" as const,
       status: r.status,
       type: r.type,
