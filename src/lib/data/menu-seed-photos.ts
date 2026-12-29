@@ -70,4 +70,15 @@ export const SEED_FIXES: { store: string; key: string; run: (doc: { products: Pr
       }
     },
   },
+  {
+    store: "hugos-pizza",
+    key: "guarana-fotos-2026-12",
+    run: (doc) => {
+      for (const p of doc.products) {
+        if (p.imageUrl) continue;
+        if (/^guaran[aá]\s*zero/i.test(p.name)) p.imageUrl = "/fotos/hugos-pizza/guarana-zero.webp";
+        else if (/^guaran[aá]\s*original/i.test(p.name)) p.imageUrl = "/fotos/hugos-pizza/guarana.webp";
+      }
+    },
+  },
 ];
