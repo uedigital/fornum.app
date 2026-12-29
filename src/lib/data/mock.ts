@@ -35,7 +35,7 @@ export const store: Store = {
   tagline: "Pizza estilo napolitana, Vila Nova",
   // endereço passado pelo Rodrigo em 28/12
   address: "Rua Alberto Lindner, 224, Vila Nova, Novo Hamburgo, RS, 93525-040",
-  whatsapp: "(51) 8907-0983",
+  whatsapp: "(51) 98907-0983",
   accent: "#8E2A1E",
   isOpen: true,
   state: "RS",
