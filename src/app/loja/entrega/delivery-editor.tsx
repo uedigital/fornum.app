@@ -110,7 +110,7 @@ export function DeliveryEditor({ initialBands, initialSettings }: { initialBands
           </select>
         </label>
         <MoneyField
-          label="Pedido mínimo"
+          label="Pedido mínimo para entrega"
           cents={settings.minOrderCents}
           onChange={(c) => {
             setSettings({ ...settings, minOrderCents: c });

@@ -123,7 +123,7 @@ export function NewOrderDialog({ storeSlug, menu, bands, settings, onClose, onCr
     type === "delivery" && !dist && "o endereço calculado",
     type === "delivery" && q && !q.ok && "um endereço dentro da área",
     lines.length === 0 && "os itens",
-    subtotal > 0 && subtotal < settings.minOrderCents && `o mínimo de ${money(settings.minOrderCents)}`,
+    type === "delivery" && subtotal > 0 && subtotal < settings.minOrderCents && `o mínimo de ${money(settings.minOrderCents)}`,
     !method && "a forma de pagamento",
     closed && clock?.next && when === null && "quando o pedido entra (abertura ou horário)",
     closed && !clock?.next && "um horário de funcionamento (a loja está sem horário de abertura)",

@@ -46,7 +46,7 @@ export function checkDraft(raw: unknown, menu: Omit<MenuDoc, "categories">, deli
     lines.push({ name: p.name, detail: p.detail, qty: l.qty, unitCents: p.unitCents });
   }
   const subtotalCents = lines.reduce((t, l) => t + l.qty * l.unitCents, 0);
-  if (subtotalCents < delivery.settings.minOrderCents) return "O pedido não chega ao mínimo da loja.";
+  if (d.type === "delivery" && subtotalCents < delivery.settings.minOrderCents) return "O pedido não chega ao mínimo para entrega.";
   let feeCents = 0;
   if (d.type === "delivery") {
     if (typeof d.address !== "string" || !d.address.trim() || typeof d.distanceKm !== "number") return "Informe o endereço de entrega.";

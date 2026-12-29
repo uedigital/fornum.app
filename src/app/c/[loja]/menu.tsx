@@ -22,7 +22,7 @@ export function Menu({ categories, products, complements, pizzaRules, clock }: {
   const [bagOpen, setBagOpen] = useState(false);
   const [addrOpen, setAddrOpen] = useState(false);
   const visibleCats = categories.filter((c) => products.some((p) => p.categoryId === c.id));
-  const minOk = cart.subtotalCents >= cart.settings.minOrderCents;
+  const minOk = cart.mode !== "delivery" || cart.subtotalCents >= cart.settings.minOrderCents;
   const outOfRange = cart.delivery && !cart.delivery.ok;
   const noAddress = cart.mode === "delivery" && !cart.address;
   const doc = { products, complements, pizzaRules };
@@ -41,7 +41,7 @@ export function Menu({ categories, products, complements, pizzaRules, clock }: {
         <div className="cx-facts">
           {closed ? <span className="cx-pill cx-pill--off">{clock.next ? `Fechado agora, abre ${whenLabel(clock.next.start)}` : "Fechado agora"}</span> : <span className="cx-pill">Aberto agora</span>}
           <span>Entrega de {cart.bands[0].etaMin} a {cart.bands[cart.bands.length - 1].etaMin} min</span>
-          <span>Pedido mínimo {money(cart.settings.minOrderCents)}</span>
+          <span>Mínimo para entrega {money(cart.settings.minOrderCents)}</span>
         </div>
         {closed && (
           <p className="cx-closed" role="status">
@@ -133,7 +133,7 @@ export function Menu({ categories, products, complements, pizzaRules, clock }: {
         title="Sua sacola"
         footer={
           <>
-            {!minOk && <p className="cx-warn">Faltam {money(cart.settings.minOrderCents - cart.subtotalCents)} para o pedido mínimo.</p>}
+            {!minOk && <p className="cx-warn">Faltam {money(cart.settings.minOrderCents - cart.subtotalCents)} para o mínimo de entrega. Ou retire na loja, sem mínimo.</p>}
             {outOfRange && <p className="cx-warn">Endereço fora da área de entrega. Troque o endereço ou escolha retirar na loja.</p>}
             {noAddress && (
               <button type="button" className="cx-link" onClick={() => { setBagOpen(false); setAddrOpen(true); }}>
