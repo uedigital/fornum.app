@@ -100,10 +100,11 @@ function track(n: AudioScheduledSourceNode) {
 
 /** Recados de voz gravados para a loja. */
 export type Voice = "pedido-chegou" | "loja-aberta" | "loja-fechada";
-const clips = new Map<Voice, AudioBuffer>();
-const loading = new Map<Voice, Promise<AudioBuffer | null>>();
+type Clip = Voice | "telefone";
+const clips = new Map<Clip, AudioBuffer>();
+const loading = new Map<Clip, Promise<AudioBuffer | null>>();
 
-function loadVoice(v: Voice): Promise<AudioBuffer | null> {
+function loadVoice(v: Clip): Promise<AudioBuffer | null> {
   const c = context();
   if (!c) return Promise.resolve(null);
   const hit = clips.get(v);
@@ -122,7 +123,7 @@ function loadVoice(v: Voice): Promise<AudioBuffer | null> {
 
 /** Baixa os recados antes do primeiro uso, para o aviso não atrasar. */
 export function preloadVoices() {
-  for (const v of ["pedido-chegou", "loja-aberta", "loja-fechada"] as Voice[]) void loadVoice(v);
+  for (const v of ["telefone", "pedido-chegou", "loja-aberta", "loja-fechada"] as Clip[]) void loadVoice(v);
 }
 
 function voiceAt(c: AudioContext, buf: AudioBuffer, startAt: number, volume: number) {
@@ -150,18 +151,19 @@ const GAP_S = 0.2;
 
 /**
  * Agenda uma sequência de campainha e recado "Um pedido chegou agora", um depois do outro.
- * O recado entra 2 s depois do início da campainha. Devolve quantos segundos a sequência dura.
+ * O recado entra logo depois do toque do telefone. Devolve quantos segundos a sequência dura.
  */
 async function sequence(steps: Array<"alarme" | "recado">): Promise<number | null> {
   const c = context();
   if (!c || c.state !== "running") return null;
-  const voice = await loadVoice("pedido-chegou");
+  const [voice, phone] = await Promise.all([loadVoice("pedido-chegou"), loadVoice("telefone")]);
   const t0 = c.currentTime + 0.05;
   let t = t0;
   for (const step of steps) {
     if (step === "alarme") {
-      playRing(RING_S, 0.45, t);
-      t += RING_S + GAP_S;
+      // toque de telefone dos anos 80 (trim-trim); sem o arquivo, a campainha sintetizada
+      if (phone) { voiceAt(c, phone, t, 0.8); t += phone.duration + GAP_S; }
+      else { playRing(RING_S, 0.45, t); t += RING_S + GAP_S; }
     } else if (voice) {
       voiceAt(c, voice, t, 1);
       t += voice.duration + GAP_S;
