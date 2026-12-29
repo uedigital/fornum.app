@@ -50,3 +50,6 @@
 .mb-items b { font-weight: 700; margin-right: 2px; }
 .mb-items em { font-style: normal; color: var(--cx-muted, #6b5e57); }
 .mb-volumes { margin: 0; font-size: 15px; }
+.mb-routes { display: grid; gap: 8px; }
+.mb-routes-alt { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+.mb-routes-alt .btn { justify-content: center; min-height: 44px; }

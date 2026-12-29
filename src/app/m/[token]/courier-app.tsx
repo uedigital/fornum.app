@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { FornumSymbol } from "@/components/brand";
 import { DeliveryCodeForm } from "@/components/delivery-code-form";
 import { IconCheck } from "@/components/icons";
-import { collectText, routeUrl } from "@/lib/courier-message";
+import { appleMapsUrl, collectText, routeUrl, wazeUrl } from "@/lib/courier-message";
 import { km, money } from "@/lib/money";
 import { paymentLabel } from "@/lib/order-format";
 import type { CourierCheck } from "@/lib/data/courier-checks";
@@ -76,7 +76,13 @@ export function CourierApp(props: {
             <p className={`mb-collect${o.payment.channel === "online" ? " mb-collect--paid" : ""}`}>{collectText(o)}</p>
             {!checked && <p className="mb-hint">Confira os pedidos lá em cima antes de sair. A rota e a finalização liberam depois.</p>}
             {checked && o.address && (
-              <a className="cx-cta" href={routeUrl(store, o.address)} target="_blank" rel="noreferrer">Abrir rota no Google Maps</a>
+              <div className="mb-routes" role="group" aria-label={`Rota até ${o.customerName}`}>
+                <a className="cx-cta" href={routeUrl(store, o.address)} target="_blank" rel="noreferrer">Rota no Google Maps</a>
+                <div className="mb-routes-alt">
+                  <a className="btn" href={wazeUrl(store, o.address)} target="_blank" rel="noreferrer">Waze</a>
+                  <a className="btn" href={appleMapsUrl(store, o.address)} target="_blank" rel="noreferrer">Apple Maps</a>
+                </div>
+              </div>
             )}
             {market && (
               <p className="mb-hint">Retirada no {CHANNEL[o.channel!]} já confirmada pela loja. Você só precisa do código que aparece no app do cliente.</p>

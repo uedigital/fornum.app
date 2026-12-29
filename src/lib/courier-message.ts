@@ -14,6 +14,16 @@ export function routeUrl(store: Store, address: string): string {
   return `https://www.google.com/maps/dir/?${p.toString()}`;
 }
 
+/** Rota no Waze: abre o app (ou a página do Waze) já navegando até o endereço. */
+export function wazeUrl(store: Store, address: string): string {
+  return `https://waze.com/ul?${new URLSearchParams({ q: `${address}, ${store.city}`, navigate: "yes" }).toString()}`;
+}
+
+/** Rota no Apple Maps (iPhone): parte de onde o motoboy está, de carro. */
+export function appleMapsUrl(store: Store, address: string): string {
+  return `https://maps.apple.com/?${new URLSearchParams({ daddr: `${address}, ${store.city}`, dirflg: "d" }).toString()}`;
+}
+
 /** O que o motoboy cobra na porta. */
 export function collectText(o: Order): string {
   const p = o.payment;
