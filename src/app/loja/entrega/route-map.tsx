@@ -36,7 +36,7 @@ function decode(str: string): [number, number][] {
 }
 
 const pin = (label: string, cls: string) =>
-  L.divIcon({ className: `map-pin ${cls}`, html: `<span>${label}</span>`, iconSize: [28, 28], iconAnchor: [14, 14] });
+  L.divIcon({ className: `map-pin ${cls}`, html: `<span>${label}</span>`, iconSize: [38, 38], iconAnchor: [19, 19] });
 
 export default function RouteMap({ route, label }: { route: RouteData; label: string }) {
   const box = useRef<HTMLDivElement>(null);
@@ -62,11 +62,17 @@ export default function RouteMap({ route, label }: { route: RouteData; label: st
     if (!map) return;
     const layer = L.layerGroup().addTo(map);
     const pts = decode(route.polyline);
-    const line = L.polyline(pts.length ? pts : [[route.from.lat, route.from.lng], [route.to.lat, route.to.lng]], { color: "#9C3D1E", weight: 5, opacity: 0.9 }).addTo(layer);
-    L.marker([route.from.lat, route.from.lng], { icon: pin("L", "map-pin--loja"), title: "Loja" }).addTo(layer);
-    L.marker([route.to.lat, route.to.lng], { icon: pin("C", "map-pin--cliente"), title: route.to.endereco ?? "Cliente" }).addTo(layer);
-    boundsRef.current = line.getBounds();
-    map.fitBounds(line.getBounds(), { padding: [28, 28] });
+    const line = L.polyline(pts.length ? pts : [[route.from.lat, route.from.lng], [route.to.lat, route.to.lng]], { color: "#9C3D1E", weight: 6, opacity: 0.95 }).addTo(layer);
+    L.marker([route.from.lat, route.from.lng], { icon: pin("L", "map-pin--loja"), title: "Loja", zIndexOffset: 500 })
+      .bindTooltip("Loja", { permanent: true, direction: "top", offset: [0, -20], className: "map-tip" })
+      .addTo(layer);
+    L.marker([route.to.lat, route.to.lng], { icon: pin("C", "map-pin--cliente"), title: route.to.endereco ?? "Cliente", zIndexOffset: 600 })
+      .bindTooltip("Cliente", { permanent: true, direction: "top", offset: [0, -20], className: "map-tip map-tip--cliente" })
+      .addTo(layer);
+    // enquadra a rota e os dois pinos, com folga em cima para as etiquetas
+    const bounds = line.getBounds().extend([route.from.lat, route.from.lng]).extend([route.to.lat, route.to.lng]);
+    boundsRef.current = bounds;
+    map.fitBounds(bounds, { paddingTopLeft: [40, 60], paddingBottomRight: [40, 80] });
     return () => {
       layer.remove();
     };
@@ -75,7 +81,7 @@ export default function RouteMap({ route, label }: { route: RouteData; label: st
   return (
     <div className="route-map">
       <div ref={box} className="route-map-box" role="application" aria-label={label} />
-      <button type="button" className="btn btn--sm route-map-fit" onClick={() => boundsRef.current && mapRef.current?.fitBounds(boundsRef.current, { padding: [28, 28] })}>
+      <button type="button" className="btn btn--sm route-map-fit" onClick={() => boundsRef.current && mapRef.current?.fitBounds(boundsRef.current, { paddingTopLeft: [40, 60], paddingBottomRight: [40, 80] })}>
         Ver rota inteira
       </button>
     </div>

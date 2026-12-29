@@ -106,7 +106,7 @@ export function DeliveryEditor({ initialBands, initialSettings, storeSlug }: { i
           {route && !mapErr ? (
             <>
               <RouteMap route={route} label={`Mapa com a rota da loja até ${checked.address}. Arraste para mover; use + e − para aproximar.`} />
-              <figcaption>Rota de carro pelo Google: L é a loja, C é o cliente. Arraste o mapa e use + e − para o zoom.</figcaption>
+              <figcaption>Rota de carro pelo Google. Arraste o mapa e use + e − para o zoom.</figcaption>
             </>
           ) : (
             <>
