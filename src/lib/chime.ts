@@ -206,3 +206,26 @@ export function stopOrderLoop() {
 }
 
 export const orderLoopOn = () => looping;
+
+/**
+ * Recado da loja (aberta ou fechada) por cima de tudo: corta o alarme que estiver tocando,
+ * fala o recado e, se havia pedido esperando, o alarme volta 1 s depois.
+ */
+export async function announce(v: Voice) {
+  const c = context();
+  if (!c || c.state !== "running") return false;
+  const wasLooping = looping;
+  if (wasLooping) {
+    looping = false;
+    if (loopTimer !== null) window.clearTimeout(loopTimer);
+    loopTimer = null;
+  }
+  stopAlerts();
+  const buf = await loadVoice(v);
+  if (buf) voiceAt(c, buf, c.currentTime + 0.05, 1);
+  if (wasLooping) {
+    looping = true;
+    loopTimer = window.setTimeout(() => { looping = false; startOrderLoop(); }, ((buf?.duration ?? 0) + 1) * 1000);
+  }
+  return !!buf;
+}

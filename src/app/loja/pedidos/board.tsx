@@ -7,7 +7,7 @@ import { money, km } from "@/lib/money";
 import { mockRouteDistance, quote } from "@/lib/delivery";
 import type { MenuDoc } from "@/lib/menu-price";
 import { NewOrderDialog } from "./new-order";
-import { playOrderAlert, playVoice, preloadVoices, startOrderLoop, stopOrderLoop, unlockSound } from "@/lib/chime";
+import { announce, playOrderAlert, preloadVoices, startOrderLoop, stopOrderLoop, unlockSound } from "@/lib/chime";
 import { hhmm } from "@/lib/hours";
 import type { StoreClock } from "@/lib/data/schedule";
 import { detectAddress } from "@/lib/address-detect";
@@ -437,7 +437,7 @@ export function Board({ initial, products, menu, bands, settings, whatsapp, stor
   }, [soundOn]);
   // pedido novo: com aceite automático, um aviso só; sem ele, o alarme em repetição fica por conta da fila Em análise
   const ring = () => { if (soundOnRef.current && stateRef.current.auto) void playOrderAlert(); };
-  const say = (v: "loja-aberta" | "loja-fechada") => { if (soundOnRef.current) void playVoice(v); };
+  const say = (v: "loja-aberta" | "loja-fechada") => { if (soundOnRef.current) void announce(v); };
   const [finalOpen, setFinalOpen] = useState(false);
   const [sent, setSent] = useState<{ orderId: string; courierId: string } | null>(null);
   const [dragId, setDragId] = useState<string | null>(null);
@@ -639,7 +639,9 @@ export function Board({ initial, products, menu, bands, settings, whatsapp, stor
   };
 
   // pedido parado em Em análise: alarme e recado em repetição até alguém aceitar; a aba mostra quantos esperam
-  const waiting = s.orders.filter((o) => o.status === "analise" && !ownCodes.current.has(o.code)).length;
+  // pedidos de exemplo que já abrem na tela não disparam alarme; pedidos reais (e os da simulação) sim
+  const examples = useMemo(() => new Set(initial.orders.filter((o) => !o.id.startsWith("db_")).map((o) => o.id)), [initial.orders]);
+  const waiting = s.orders.filter((o) => o.status === "analise" && !ownCodes.current.has(o.code) && !examples.has(o.id)).length;
   useEffect(() => {
     const base = "Pedidos · Fornum";
     document.title = waiting ? `(${waiting}) Pedido novo · Fornum` : base;
