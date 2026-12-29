@@ -37,13 +37,13 @@ export async function POST(req: NextRequest) {
         return { ...d, categoryId, categorySource: c && c.categoryId !== d.categoryId ? ("loja" as const) : d.categorySource, contentQty, baseUnit };
       });
       const id = await saveXmlInvoice(slug, nfe, items, who.email);
-      return Response.json({ ok: true, id });
+      return Response.json({ ok: true, id, mes: monthOf(nfe.issuedAt) });
     }
     if (b.acao === "foto") {
       const total = Math.round(Number(b.totalCents));
       if (!String(b.fornecedor ?? "").trim() || !(total > 0) || !CATS().has(b.categoryId)) return bad(400, "Informe o fornecedor, o valor e a categoria.");
       await savePhotoInvoice(slug, { supplier: String(b.fornecedor).trim().slice(0, 120), totalCents: total, categoryId: b.categoryId, date: String(b.data ?? "") }, who.email);
-      return Response.json({ ok: true });
+      return Response.json({ ok: true, mes: /^\d{4}-\d{2}/.test(String(b.data)) ? String(b.data).slice(0, 7) : monthOf("") });
     }
     if (b.acao === "categoria") {
       if (!CATS().has(b.categoryId)) return bad(400, "Categoria inválida.");
@@ -60,4 +60,11 @@ export async function POST(req: NextRequest) {
     console.error("[financeiro/notas]", e);
     return bad(500, "Não deu para salvar agora. Tente de novo.");
   }
+}
+
+/** Mês (AAAA-MM, horário de Brasília) em que a nota entra: o da data de emissão. */
+function monthOf(iso: string) {
+  const d = iso ? new Date(iso) : new Date();
+  const t = new Date((Number.isNaN(d.getTime()) ? Date.now() : d.getTime()) - 3 * 3600_000);
+  return `${t.getUTCFullYear()}-${String(t.getUTCMonth() + 1).padStart(2, "0")}`;
 }

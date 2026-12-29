@@ -35,7 +35,8 @@ async function post(url: string, method: string, body: unknown) {
 
 export function FinanceView(props: {
   tab: string;
-  months: string[];
+  years: number[];
+  current: string;
   month: string;
   totals: MonthTotals;
   prev: MonthTotals | null;
@@ -48,6 +49,7 @@ export function FinanceView(props: {
   products: Prod[];
   menuCategories: { id: string; name: string }[];
   resaleCategoryIds: string[];
+  feeFromSales: boolean;
 }) {
   const router = useRouter();
   const [tab, setTab] = useState(["resultado", "notas", "custos", "precos"].includes(props.tab) ? props.tab : "resultado");
@@ -56,7 +58,14 @@ export function FinanceView(props: {
     for (const [k, v] of Object.entries(q)) u.searchParams.set(k, v);
     router.push(u.pathname + u.search);
   };
-  const label = (m: string) => new Date(`${m}-15T12:00:00Z`).toLocaleDateString("pt-BR", { month: "short", timeZone: "UTC" }).replace(".", "");
+  const [year, mon] = props.month.split("-");
+  const MONTHS = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
+  const move = (by: number) => {
+    const d = new Date(Date.UTC(Number(year), Number(mon) - 1 + by, 1));
+    const y = d.getUTCFullYear();
+    if (!props.years.includes(y)) return;
+    go({ mes: `${y}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`, aba: tab });
+  };
 
   return (
     <>
@@ -66,12 +75,23 @@ export function FinanceView(props: {
           <p>Notas de compra, custos fixos, resultado do mês e o preço que cada pizza precisa ter para dar {pct(props.settings.profitPct)} de lucro.</p>
         </div>
         <div className="page-actions">
-          <div className="seg" role="group" aria-label="Mês">
-            {props.months.map((m) => (
-              <button key={m} type="button" className="btn btn--ghost" aria-pressed={m === props.month} onClick={() => go({ mes: m, aba: tab })}>
-                {label(m)}
-              </button>
-            ))}
+          <div className="month-pick">
+            <button type="button" className="btn btn--ghost btn--sm" aria-label="Mês anterior" onClick={() => move(-1)}>‹</button>
+            <label className="sr-only" htmlFor="fin-ano">Ano</label>
+            <select id="fin-ano" className="input input--sm" value={year} onChange={(e) => go({ mes: `${e.target.value}-${mon}`, aba: tab })}>
+              {props.years.map((y) => <option key={y} value={y}>{y}</option>)}
+            </select>
+            <div className="seg month-seg" role="group" aria-label={`Mês de ${year}`}>
+              {MONTHS.map((m, i) => {
+                const id = `${year}-${String(i + 1).padStart(2, "0")}`;
+                return (
+                  <button key={m} type="button" className="btn btn--ghost" aria-pressed={id === props.month} aria-current={id === props.current ? "date" : undefined} onClick={() => go({ mes: id, aba: tab })}>
+                    {m}
+                  </button>
+                );
+              })}
+            </div>
+            <button type="button" className="btn btn--ghost btn--sm" aria-label="Próximo mês" onClick={() => move(1)}>›</button>
           </div>
         </div>
       </div>
@@ -81,8 +101,8 @@ export function FinanceView(props: {
         ))}
       </div>
       {tab === "resultado" && <Result {...props} />}
-      {tab === "notas" && <Invoices categories={props.categories} invoices={props.invoices} monthLabel={props.totals.label} onChange={() => router.refresh()} />}
-      {tab === "custos" && <Costs settings={props.settings} sold30={props.sold30} menuCategories={props.menuCategories} resaleIds={props.resaleCategoryIds} onSaved={() => router.refresh()} />}
+      {tab === "notas" && <Invoices categories={props.categories} invoices={props.invoices} monthLabel={props.totals.label} month={props.month} onChange={(mes) => (mes && mes !== props.month ? go({ mes, aba: "notas" }) : router.refresh())} />}
+      {tab === "custos" && <Costs feeUsed={props.settings.paymentFeePct} feeFromSales={props.feeFromSales} settings={props.settings} sold30={props.sold30} menuCategories={props.menuCategories} resaleIds={props.resaleCategoryIds} onSaved={() => router.refresh()} />}
       {tab === "precos" && <Prices {...props} onSaved={() => router.refresh()} />}
     </>
   );
@@ -103,7 +123,7 @@ function Result({ totals: t, prev, categories, settings }: { totals: MonthTotals
         <h2 id="res" style={{ marginBottom: 8 }}>Resultado de {t.label}</h2>
         <div className="result-list num">
           <div><span>Vendas no Fornum ({t.orders} {t.orders === 1 ? "pedido" : "pedidos"})</span><span>{money(t.salesCents)}</span></div>
-          <div><span>Taxas de cartão e Pix (estimativa de {pct(settings.paymentFeePct)})</span><span>−{money(t.feesCents)}</span></div>
+          <div><span>Taxas de cartão e Pix (pelas taxas de cada forma de pagamento)</span><span>−{money(t.feesCents)}</span></div>
           {(settings.taxPct > 0 || settings.resaleTaxPct > 0) && (
             <div>
               <span>Imposto ({pct(settings.taxPct)} na produção, {pct(settings.resaleTaxPct)} nas bebidas de revenda: {money(t.resaleCents)} de bebidas no mês)</span>
@@ -131,7 +151,7 @@ function Result({ totals: t, prev, categories, settings }: { totals: MonthTotals
         )}
         <p className="notice" style={{ marginTop: 12 }}>
           <IconInfo size={18} />
-          <span>Só as vendas feitas pelo Fornum. A taxa de cartão e Pix é estimada pela porcentagem informada em Custos fixos.</span>
+          <span>Só as vendas feitas pelo Fornum. Pix e crédito pelo cardápio usam as taxas do Mercado Pago; pagamento na maquininha usa a mistura de débito, crédito e vale informada em Custos fixos; dinheiro não tem taxa.</span>
         </p>
       </section>
 
@@ -162,7 +182,7 @@ function Result({ totals: t, prev, categories, settings }: { totals: MonthTotals
 
 // ---------- notas de compra ----------
 
-function Invoices({ categories, invoices, monthLabel, onChange }: { categories: ExpenseCategory[]; invoices: Inv[]; monthLabel: string; onChange: () => void }) {
+function Invoices({ categories, invoices, monthLabel, month, onChange }: { categories: ExpenseCategory[]; invoices: Inv[]; monthLabel: string; month: string; onChange: (mes?: string) => void }) {
   const [open, setOpen] = useState(false);
   const [openRow, setOpenRow] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ ok?: string; erro?: string }>({});
@@ -270,12 +290,23 @@ function Invoices({ categories, invoices, monthLabel, onChange }: { categories: 
           </table>
         </div>
       )}
-      <InvoiceDialog open={open} categories={categories} onClose={() => setOpen(false)} onSaved={(m) => { setOpen(false); setMsg({ ok: m }); onChange(); }} />
+      <InvoiceDialog
+        open={open}
+        categories={categories}
+        onClose={() => setOpen(false)}
+        onSaved={(m, mes) => {
+          setOpen(false);
+          const other = mes && mes !== month;
+          const label = mes ? new Date(`${mes}-15T12:00:00Z`).toLocaleDateString("pt-BR", { month: "long", year: "numeric", timeZone: "UTC" }) : "";
+          setMsg({ ok: other ? `${m} Ela entrou em ${label}, pela data de emissão.` : m });
+          onChange(mes);
+        }}
+      />
     </section>
   );
 }
 
-function InvoiceDialog({ open, categories, onClose, onSaved }: { open: boolean; categories: ExpenseCategory[]; onClose: () => void; onSaved: (msg: string) => void }) {
+function InvoiceDialog({ open, categories, onClose, onSaved }: { open: boolean; categories: ExpenseCategory[]; onClose: () => void; onSaved: (msg: string, mes?: string) => void }) {
   const ref = useRef<HTMLDialogElement>(null);
   const [mode, setMode] = useState<"none" | "xml" | "foto">("none");
   const [xml, setXml] = useState("");
@@ -321,11 +352,11 @@ function InvoiceDialog({ open, categories, onClose, onSaved }: { open: boolean; 
     setErr(null);
     try {
       if (mode === "xml") {
-        await post("/api/financeiro/notas", "POST", { acao: "salvar", xml, escolhas: items.map((i) => ({ line: i.line, categoryId: i.categoryId, contentQty: i.contentQty, baseUnit: i.baseUnit })) });
-        onSaved(`Nota de ${head?.supplier} lançada com ${items.length} itens. Os preços já entram no custo dos insumos.`);
+        const r = await post("/api/financeiro/notas", "POST", { acao: "salvar", xml, escolhas: items.map((i) => ({ line: i.line, categoryId: i.categoryId, contentQty: i.contentQty, baseUnit: i.baseUnit })) });
+        onSaved(`Nota de ${head?.supplier} lançada com ${items.length} itens. Os preços já entram no custo dos insumos.`, r.mes);
       } else {
-        await post("/api/financeiro/notas", "POST", { acao: "foto", fornecedor: supplier, totalCents: total, categoryId: cat, data: date });
-        onSaved(`Nota de ${supplier} lançada.`);
+        const r = await post("/api/financeiro/notas", "POST", { acao: "foto", fornecedor: supplier, totalCents: total, categoryId: cat, data: date });
+        onSaved(`Nota de ${supplier} lançada.`, r.mes);
       }
       reset();
     } catch (e) {
@@ -429,7 +460,7 @@ function InvoiceDialog({ open, categories, onClose, onSaved }: { open: boolean; 
 
 // ---------- custos fixos ----------
 
-function Costs({ settings, sold30, menuCategories, resaleIds, onSaved }: { settings: FinanceSettings; sold30: number; menuCategories: { id: string; name: string }[]; resaleIds: string[]; onSaved: () => void }) {
+function Costs({ settings, sold30, menuCategories, resaleIds, onSaved, feeUsed, feeFromSales }: { feeUsed: number; feeFromSales: boolean; settings: FinanceSettings; sold30: number; menuCategories: { id: string; name: string }[]; resaleIds: string[]; onSaved: () => void }) {
   const [s, setS] = useState<FinanceSettings>({ ...settings, resaleCategoryIds: settings.resaleCategoryIds ?? resaleIds });
   const resale = new Set(s.resaleCategoryIds ?? []);
   const [msg, setMsg] = useState<{ ok?: string; erro?: string }>({});
@@ -437,13 +468,12 @@ function Costs({ settings, sold30, menuCategories, resaleIds, onSaved }: { setti
   const set = (k: keyof FinanceSettings) => (v: number) => setS({ ...s, [k]: v });
   const total = fixedTotal(s);
   const pizzas = s.pizzasPerMonth ?? sold30;
-  const numField = (k: "paymentFeePct" | "taxPct" | "resaleTaxPct" | "profitPct", label: string, hint: string) => (
-    <label className="field">
-      <span>{label}</span>
-      <span className="input-money"><input className="input num" inputMode="decimal" value={String(s[k]).replace(".", ",")} onChange={(e) => { const v = Number(e.target.value.replace(",", ".")); if (Number.isFinite(v)) setS({ ...s, [k]: v }); }} /><span>%</span></span>
-      <small className="muted">{hint}</small>
-    </label>
+  type PctKey = "taxPct" | "resaleTaxPct" | "profitPct" | "cardDebitPct" | "cardCreditPct" | "voucherPct" | "mixDebitPct" | "mixCreditPct" | "mixVoucherPct" | "mpCreditPct" | "mpPixPct";
+  const numField = (k: PctKey, label: string, hint?: string) => (
+    <PctField key={k} label={label} hint={hint} value={s[k]} onChange={(v) => setS({ ...s, [k]: v })} />
   );
+  const mix = s.mixDebitPct + s.mixCreditPct + s.mixVoucherPct;
+  const mixAvg = mix ? (s.cardDebitPct * s.mixDebitPct + s.cardCreditPct * s.mixCreditPct + s.voucherPct * s.mixVoucherPct) / mix : 0;
   return (
     <form
       className="panel fin-costs"
@@ -489,10 +519,37 @@ function Costs({ settings, sold30, menuCategories, resaleIds, onSaved }: { setti
         </div>
       </div>
 
-      <h3>Porcentagens sobre a venda</h3>
+      <h3>Taxas da maquininha</h3>
+      <p className="muted">A taxa exata de cada tipo está no app ou no contrato da maquininha. Como o Fornum não sabe se cada pagamento na maquininha foi débito, crédito ou vale, informe também quanto das vendas nela costuma ser de cada tipo.</p>
+      <div className="fin-grid fin-grid--3">
+        {numField("cardDebitPct", "Débito")}
+        {numField("cardCreditPct", "Crédito à vista")}
+        {numField("voucherPct", "Vale-refeição e alimentação")}
+      </div>
+      <div className="fin-grid fin-grid--3">
+        {numField("mixDebitPct", "Das vendas na maquininha, débito é")}
+        {numField("mixCreditPct", "Crédito é")}
+        {numField("mixVoucherPct", "Vale é")}
+      </div>
+      {Math.round(mix) !== 100 ? (
+        <p className="field-error">Débito, crédito e vale precisam somar 100%. Hoje somam {pct(mix)}.</p>
+      ) : (
+        <p className="muted num">Taxa média na maquininha: {pct(mixAvg)}.</p>
+      )}
+
+      <h3>Taxas do Mercado Pago (pagamento pelo cardápio)</h3>
+      <p className="muted">As taxas exatas estão no painel do Mercado Pago, em Seu negócio, Custos. O Fornum sabe se cada pedido pelo cardápio foi Pix ou crédito.</p>
       <div className="fin-grid">
-        {numField("paymentFeePct", "Taxa média de cartão e Pix", "Média do que a maquininha e o Mercado Pago cobram.")}
-        {numField("profitPct", "Lucro desejado", "A meta do Fornum é 20%.")}
+        {numField("mpCreditPct", "Crédito no Mercado Pago")}
+        {numField("mpPixPct", "Pix no Mercado Pago")}
+      </div>
+      <p className="muted num">
+        {feeFromSales ? `Pelas vendas deste mês e do anterior, a taxa média que saiu foi de ${pct(feeUsed)}. É essa que entra no preço sugerido.` : `Ainda sem vendas: o preço sugerido usa a taxa média da maquininha (${pct(feeUsed)}).`}
+      </p>
+
+      <h3>Lucro desejado</h3>
+      <div className="fin-grid">
+        {numField("profitPct", "Lucro desejado", `A meta é ${pct(s.profitPct)}. Ela vale para o resultado do mês e para o preço sugerido.`)}
       </div>
 
       <h3>Imposto sobre a venda</h3>
@@ -596,8 +653,13 @@ function Prices({ settings, sold30, ingredients, recipes, products, menuCategori
   );
 }
 
-function RecipeEditor({ product, lines: initial, ingredients, ing, fixedPer, settings, onSaved }: { product: Prod; lines: RecipeLine[]; ingredients: Ingredient[]; ing: Map<string, Ingredient>; fixedPer: number; settings: FinanceSettings; onSaved: () => void }) {
+function RecipeEditor({ product, lines: initial, ingredients: fromServer, ing: ingServer, fixedPer, settings, onSaved }: { product: Prod; lines: RecipeLine[]; ingredients: Ingredient[]; ing: Map<string, Ingredient>; fixedPer: number; settings: FinanceSettings; onSaved: () => void }) {
   const [lines, setLines] = useState(initial);
+  // insumos cadastrados à mão nesta tela, antes de a página recarregar
+  const [extra, setExtra] = useState<Ingredient[]>([]);
+  const ingredients = [...fromServer, ...extra.filter((e) => !ingServer.has(e.key))];
+  const ing = new Map(ingredients.map((i) => [i.key, i]));
+  const [newOpen, setNewOpen] = useState(false);
   const [add, setAdd] = useState("");
   const [msg, setMsg] = useState<{ ok?: string; erro?: string }>({});
   const [busy, setBusy] = useState(false);
@@ -615,7 +677,7 @@ function RecipeEditor({ product, lines: initial, ingredients, ing, fixedPer, set
           const i = ing.get(l.key);
           return (
             <li key={l.key}>
-              <span>{i?.name ?? "Insumo sem nota"}<small className="src-note">{i ? `${perBig(i.costPerBase, i.baseUnit)}, nota de ${i.lastDate}` : "Esse insumo não aparece mais nas notas"}</small></span>
+              <span>{i?.name ?? "Insumo sem nota"}<small className="src-note">{i ? `${perBig(i.costPerBase, i.baseUnit)}, ${i.manual ? "preço informado em" : "nota de"} ${i.lastDate}` : "Esse insumo não aparece mais nas notas"}</small></span>
               <span className="nf-content">
                 <label className="sr-only" htmlFor={`q-${l.key}`}>Quantidade de {i?.name}</label>
                 <input id={`q-${l.key}`} className="input input--sm num" inputMode="decimal" value={String(l.qty).replace(".", ",")} onChange={(e) => { const v = Number(e.target.value.replace(",", ".")); setLines(lines.map((x, j) => (j === k ? { ...x, qty: Number.isFinite(v) ? v : x.qty } : x))); }} />
@@ -627,14 +689,31 @@ function RecipeEditor({ product, lines: initial, ingredients, ing, fixedPer, set
           );
         })}
       </ul>
-      {unused.length > 0 && (
-        <div className="prod-actions">
-          <select aria-label="Insumo para adicionar" className="input" value={add} onChange={(e) => setAdd(e.target.value)}>
-            <option value="">Adicionar insumo…</option>
-            {unused.map((i) => <option key={i.key} value={i.key}>{i.name} ({perBig(i.costPerBase, i.baseUnit)})</option>)}
-          </select>
-          <button type="button" className="btn" disabled={!add} onClick={() => { setLines([...lines, { key: add, qty: ing.get(add)?.baseUnit === "un" ? 1 : 100 }]); setAdd(""); }}><IconPlus size={14} />Adicionar</button>
-        </div>
+      {ingredients.length === 0 && (
+        <p className="notice"><IconInfo size={18} /><span>Ainda não há insumos com preço. Lance o XML de uma nota de compra (aba Notas de compra) ou cadastre o insumo à mão aqui embaixo, com o preço que você pagou.</span></p>
+      )}
+      <div className="prod-actions">
+        {unused.length > 0 && (
+          <>
+            <select aria-label="Insumo para adicionar" className="input" value={add} onChange={(e) => setAdd(e.target.value)}>
+              <option value="">Adicionar insumo…</option>
+              {unused.map((i) => <option key={i.key} value={i.key}>{i.name} ({perBig(i.costPerBase, i.baseUnit)})</option>)}
+            </select>
+            <button type="button" className="btn" disabled={!add} onClick={() => { setLines([...lines, { key: add, qty: ing.get(add)?.baseUnit === "un" ? 1 : 100 }]); setAdd(""); }}><IconPlus size={14} />Adicionar</button>
+          </>
+        )}
+        {!newOpen && <button type="button" className="btn btn--ghost" onClick={() => setNewOpen(true)}>Cadastrar insumo à mão</button>}
+      </div>
+      {newOpen && (
+        <ManualIngredient
+          onCancel={() => setNewOpen(false)}
+          onCreated={(i) => {
+            setExtra([...extra, i]);
+            setLines([...lines, { key: i.key, qty: i.baseUnit === "un" ? 1 : 100 }]);
+            setNewOpen(false);
+            onSaved();
+          }}
+        />
       )}
       <div className="result-list num fin-calc">
         <div><span>Insumos (CMV)</span><span>{money(Math.round(cmv))}</span></div>
@@ -643,7 +722,7 @@ function RecipeEditor({ product, lines: initial, ingredients, ing, fixedPer, set
         {promo && promo.status !== "sem_ficha" && <div><span>Na promoção ({money(product.promoPriceCents!)})</span><span>lucro {pct(promo.marginPct ?? 0)}</span></div>}
         <div>
           <span>Preço sugerido para {pct(settings.profitPct)} de lucro</span>
-          <span style={{ color: r.status === "abaixo" ? "var(--alert-ink)" : "var(--ok)" }}>{r.suggestedCents ? money(r.suggestedCents) : "monte a ficha"}</span>
+          <span style={{ color: r.status === "abaixo" ? "var(--alert-ink)" : "var(--ok)" }}>{r.suggestedCents ? money(r.suggestedCents) : "adicione os insumos acima"}</span>
         </div>
       </div>
       {r.status === "abaixo" && <p className="notice notice--alert"><span>O preço de hoje dá {pct(r.marginPct ?? 0)} de lucro. Para chegar em {pct(settings.profitPct)}, o preço precisa ser pelo menos {money(r.suggestedCents ?? 0)}. Mude em Cardápio quando decidir.</span></p>}
@@ -729,5 +808,73 @@ function IngredientsPanel({ ingredients, onSaved }: { ingredients: Ingredient[];
         })}
       </ul>
     </section>
+  );
+}
+
+/** Insumo sem nota: quanto pagou numa embalagem e quanto vem nela (ex.: R$ 89,90 por 2,5 kg de costela). */
+function ManualIngredient({ onCancel, onCreated }: { onCancel: () => void; onCreated: (i: Ingredient) => void }) {
+  const [name, setName] = useState("");
+  const [price, setPrice] = useState(0);
+  const [qty, setQty] = useState("1");
+  const [unit, setUnit] = useState<"kg" | "g" | "L" | "ml" | "un">("kg");
+  const [err, setErr] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const n = Number(qty.replace(",", "."));
+  const base = unit === "kg" || unit === "g" ? "g" : unit === "L" || unit === "ml" ? "ml" : "un";
+  const contentQty = unit === "kg" || unit === "L" ? n * 1000 : n;
+  return (
+    <div className="manual-ing">
+      <label className="field"><span>Nome do insumo</span><input className="input" value={name} placeholder="Ex.: Costela desfiada" onChange={(e) => setName(e.target.value)} /></label>
+      <div className="manual-ing-row">
+        <MoneyField label="Quanto pagou" cents={price} onChange={setPrice} />
+        <label className="field">
+          <span>Por quanto</span>
+          <span className="nf-content">
+            <input className="input input--sm num" inputMode="decimal" value={qty} onChange={(e) => setQty(e.target.value)} />
+            <select aria-label="Unidade" className="input input--sm" value={unit} onChange={(e) => setUnit(e.target.value as typeof unit)}>
+              <option value="kg">kg</option><option value="g">g</option><option value="L">L</option><option value="ml">ml</option><option value="un">un</option>
+            </select>
+          </span>
+        </label>
+      </div>
+      {price > 0 && n > 0 && <small className="muted">Custo: {perBig(price / contentQty, base)}</small>}
+      {err && <p className="field-error" role="alert">{err}</p>}
+      <div className="prod-actions">
+        <button
+          type="button"
+          className="btn btn--primary"
+          disabled={busy || !name.trim() || !(price > 0) || !(n > 0)}
+          onClick={async () => {
+            setBusy(true);
+            setErr(null);
+            try {
+              const r = await post("/api/financeiro/insumos", "POST", { name, priceCents: price, contentQty, baseUnit: base });
+              onCreated({ key: r.key, name: name.trim(), supplier: "Cadastrado à mão", baseUnit: base, contentQty, unit: "UN", lastUnitCents: price, costPerBase: price / contentQty, lastDate: "hoje", categoryId: null, manual: true });
+            } catch (e) {
+              setErr(e instanceof Error ? e.message : "Não deu para salvar.");
+            } finally {
+              setBusy(false);
+            }
+          }}
+        >
+          Cadastrar e usar nesta ficha
+        </button>
+        <button type="button" className="btn btn--ghost" onClick={onCancel}>Cancelar</button>
+      </div>
+    </div>
+  );
+}
+
+function PctField({ label, hint, value, onChange }: { label: string; hint?: string; value: number; onChange: (v: number) => void }) {
+  const [text, setText] = useState(String(value).replace(".", ","));
+  return (
+    <label className="field">
+      <span>{label}</span>
+      <span className="input-pct">
+        <input className="input num" inputMode="decimal" value={text} onChange={(e) => { setText(e.target.value); const v = Number(e.target.value.replace(",", ".")); if (Number.isFinite(v) && v >= 0) onChange(v); }} />
+        <span aria-hidden="true">%</span>
+      </span>
+      {hint && <small className="muted">{hint}</small>}
+    </label>
   );
 }

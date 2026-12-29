@@ -41,8 +41,19 @@ export interface FinanceSettings {
   otherCents: number;
   /** pizzas vendidas por mês (para dividir os custos fixos); null = usar o que o Fornum registrou */
   pizzasPerMonth: number | null;
-  /** taxa média de cartão e Pix sobre a venda, em % */
+  /** taxa média de cartão e Pix sobre a venda, em %: calculada pelas taxas abaixo e pelo jeito que os clientes pagaram */
   paymentFeePct: number;
+  /** maquininha: taxa de cada tipo, em % */
+  cardDebitPct: number;
+  cardCreditPct: number;
+  voucherPct: number;
+  /** maquininha: quanto das vendas nela é débito, crédito e vale (soma 100) */
+  mixDebitPct: number;
+  mixCreditPct: number;
+  mixVoucherPct: number;
+  /** Mercado Pago (pagamento pelo cardápio): taxa do crédito e do Pix, em % */
+  mpCreditPct: number;
+  mpPixPct: number;
   /** imposto sobre a venda do que a loja produz (pizza, doce), em %: no Simples, Anexo I começa em 4% */
   taxPct: number;
   /** imposto sobre a revenda de bebidas industrializadas, em %: menor, porque PIS, Cofins e ICMS já foram pagos antes (monofásico e ST) */
@@ -55,7 +66,8 @@ export interface FinanceSettings {
 
 export const FINANCE_DEFAULT: FinanceSettings = {
   rentCents: 0, powerCents: 0, internetCents: 0, proLaboreCents: 0, salariesCents: 0, otherCents: 0,
-  pizzasPerMonth: null, paymentFeePct: 3, taxPct: 0, resaleTaxPct: 0, resaleCategoryIds: null, profitPct: 20,
+  pizzasPerMonth: null, paymentFeePct: 3,
+  cardDebitPct: 0, cardCreditPct: 0, voucherPct: 0, mixDebitPct: 40, mixCreditPct: 50, mixVoucherPct: 10, mpCreditPct: 0, mpPixPct: 0, taxPct: 0, resaleTaxPct: 0, resaleCategoryIds: null, profitPct: 20,
 };
 
 export interface StoreOverride {
@@ -122,4 +134,10 @@ export function coverOf(storeSlug: string, flags: Pick<StoreFlags, "coverUrl">):
 export function logoOf(storeSlug: string, flags: Pick<StoreFlags, "logoUrl">): string | null {
   if (flags.logoUrl !== undefined) return flags.logoUrl;
   return storeSlug === "hugos-pizza" ? "/fotos/hugos-pizza/logo.webp" : null;
+}
+
+/** Taxa média da maquininha, pela mistura de débito, crédito e vale. */
+export function cardFeePct(s: FinanceSettings) {
+  const mix = s.mixDebitPct + s.mixCreditPct + s.mixVoucherPct || 1;
+  return (s.cardDebitPct * s.mixDebitPct + s.cardCreditPct * s.mixCreditPct + s.voucherPct * s.mixVoucherPct) / mix;
 }

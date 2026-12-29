@@ -3,24 +3,31 @@ import { connection } from "next/server";
 import type { Metadata } from "next";
 import { getCurrentStore, getMenu } from "@/lib/data";
 import { expenseCategories, getFinanceSettings, listIngredients, listInvoices, listRecipes, monthTotals, pizzasLast30, resaleCategories } from "@/lib/data/finance";
+import { cardFeePct } from "@/lib/data/flags";
 import { FinanceView } from "./finance-view";
 
 export const metadata: Metadata = { title: "Financeiro" };
 
-/** Os últimos 6 meses, do mais antigo ao atual (horário de Brasília). */
-function lastMonths(n: number) {
+/** Mês atual no horário de Brasília (AAAA-MM). */
+function thisMonth() {
   const now = new Date(Date.now() - 3 * 3600_000);
-  return Array.from({ length: n }, (_, i) => {
-    const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - (n - 1 - i), 1));
-    return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
-  });
+  return `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, "0")}`;
+}
+function shift(month: string, by: number) {
+  const [y, m] = month.split("-").map(Number);
+  const d = new Date(Date.UTC(y, m - 1 + by, 1));
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
 }
 
 async function Loaded({ searchParams }: { searchParams: Promise<{ mes?: string; aba?: string }> }) {
   await connection();
   const sp = await searchParams;
-  const months = lastMonths(6);
-  const month = months.includes(sp.mes ?? "") ? sp.mes! : months[months.length - 1];
+  const current = thisMonth();
+  // qualquer mês de 2024 até dois anos à frente (os futuros ficam vazios até ter venda e nota)
+  const maxYear = Number(current.slice(0, 4)) + 2;
+  const ok = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(sp.mes ?? "");
+  const month = ok && Number(ok[1]) >= 2024 && Number(ok[1]) <= maxYear ? sp.mes! : current;
+  const prevMonth = shift(month, -1);
   const store = await getCurrentStore();
   const [settings, menu, ingredients, recipes, invoices] = await Promise.all([
     getFinanceSettings(store.slug), getMenu(store.slug), listIngredients(store.slug), listRecipes(store.slug), listInvoices(store.slug, month),
@@ -35,20 +42,25 @@ async function Loaded({ searchParams }: { searchParams: Promise<{ mes?: string; 
   const comboDrink = new Map(menu.products.filter((p) => p.combo && p.combo.drinks > 0).map((p) => [p.id, Math.round(p.combo!.drinks * avgDrink)]));
   const [totals, prev, sold] = await Promise.all([
     monthTotals(store.slug, month, settings, resaleIds, comboDrink),
-    monthTotals(store.slug, months[months.indexOf(month) - 1] ?? month, settings, resaleIds, comboDrink),
+    monthTotals(store.slug, prevMonth, settings, resaleIds, comboDrink),
     pizzasLast30(store.slug, pizzaIds, comboPizzas),
   ]);
+  // taxa usada no preço sugerido: a que de fato saiu nas vendas (este mês e o anterior); sem vendas, a da maquininha
+  const sales = totals.salesCents + prev.salesCents;
+  const feePct = sales > 0 ? Math.round(((totals.feesCents + prev.feesCents) / sales) * 10000) / 100 : Math.round(cardFeePct(settings) * 100) / 100;
   return (
     <FinanceView
+      feeFromSales={sales > 0}
       key={month}
       tab={sp.aba ?? "resultado"}
-      months={months}
+      years={Array.from({ length: maxYear - 2024 + 1 }, (_, i) => 2024 + i)}
+      current={current}
       month={month}
       totals={totals}
-      prev={months.indexOf(month) > 0 ? prev : null}
+      prev={prev}
       categories={expenseCategories()}
       invoices={invoices}
-      settings={settings}
+      settings={{ ...settings, paymentFeePct: feePct }}
       sold30={sold}
       ingredients={ingredients}
       recipes={recipes}

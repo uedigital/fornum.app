@@ -249,6 +249,8 @@ export async function ready(): Promise<Sql | null> {
         updated_at timestamptz not null default now(),
         primary key (store_slug, item_key)
       );
+      alter table finance_items add column if not exists manual_price_cents numeric;
+      alter table finance_items add column if not exists manual_at timestamptz;
       alter table finance_items enable row level security;
       create table if not exists recipes (
         store_slug text not null,

@@ -5,7 +5,7 @@ import { ready } from "@/lib/db";
 import { guessContent, type Nfe } from "@/lib/nfe";
 import { suggestCategory } from "@/lib/ncm";
 import type { Cents, PurchaseInvoice, PurchaseInvoiceItem } from "@/lib/types";
-import { FINANCE_DEFAULT, getFlags, setFlags, type FinanceSettings } from "./flags";
+import { cardFeePct, FINANCE_DEFAULT, getFlags, setFlags, type FinanceSettings } from "./flags";
 import * as mock from "./mock";
 
 export type BaseUnit = "g" | "ml" | "un";
@@ -171,6 +171,8 @@ export interface Ingredient {
   costPerBase: number;
   lastDate: string;
   categoryId: string | null;
+  /** cadastrado à mão, sem nota */
+  manual: boolean;
 }
 
 /** Cada produto comprado, com o preço da última nota em que apareceu. */
@@ -184,7 +186,11 @@ export async function listIngredients(storeSlug: string): Promise<Ingredient[]> 
     join purchase_invoices p on p.id = i.invoice_id and p.store_slug = ${storeSlug}
     left join finance_items f on f.store_slug = p.store_slug and f.item_key = i.item_key
     order by i.item_key, p.issued_at desc, i.id desc`;
-  return rows
+  // insumos cadastrados à mão (sem nota): preço que a loja informou
+  const manual = await sql<{ item_key: string; name: string; content_qty: string; base_unit: BaseUnit; manual_price_cents: string; manual_at: Date }[]>`
+    select item_key, name, content_qty, base_unit, manual_price_cents, manual_at from finance_items
+    where store_slug = ${storeSlug} and manual_price_cents is not null and item_key like 'm|%'`;
+  const fromNotes = rows
     .map((r) => {
       const guess = guessContent(r.unit, r.description);
       const contentQty = r.content_qty !== null && Number(r.content_qty) > 0 ? Number(r.content_qty) : guess.qty;
@@ -200,9 +206,27 @@ export async function listIngredients(storeSlug: string): Promise<Ingredient[]> 
         costPerBase: lastUnitCents / contentQty,
         lastDate: ddmm(r.issued_at),
         categoryId: r.category_id,
+        manual: false,
       };
-    })
-    .sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
+    });
+  const manualItems = manual.map((m) => ({
+    key: m.item_key, name: m.name, supplier: "Cadastrado à mão", baseUnit: m.base_unit, contentQty: Number(m.content_qty), unit: "UN",
+    lastUnitCents: Number(m.manual_price_cents), costPerBase: Number(m.manual_price_cents) / Number(m.content_qty), lastDate: ddmm(m.manual_at), categoryId: null, manual: true,
+  }));
+  return [...fromNotes, ...manualItems].sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
+}
+
+/** Insumo sem nota: a loja informa quanto pagou por uma embalagem e quanto vem nela. */
+export async function saveManualIngredient(storeSlug: string, d: { key?: string; name: string; priceCents: number; contentQty: number; baseUnit: BaseUnit }) {
+  const sql = await ready();
+  if (!sql) throw new FinanceError("O banco de dados não está ligado.");
+  const key = d.key?.startsWith("m|") ? d.key : `m|${crypto.randomUUID()}`;
+  await sql`
+    insert into finance_items (store_slug, item_key, name, content_qty, base_unit, manual_price_cents, manual_at)
+    values (${storeSlug}, ${key}, ${d.name}, ${d.contentQty}, ${d.baseUnit}, ${d.priceCents}, now())
+    on conflict (store_slug, item_key) do update set name = excluded.name, content_qty = excluded.content_qty, base_unit = excluded.base_unit,
+      manual_price_cents = excluded.manual_price_cents, manual_at = now(), updated_at = now()`;
+  return key;
 }
 
 /** A loja corrige quanto vem na embalagem (ex.: a caixa tem 12 latas de 350 ml) ou o nome do insumo. */
@@ -294,6 +318,14 @@ export function resaleCategories(s: FinanceSettings, categories: { id: string; n
  * Combo com refri: a parte do refri é revenda (imposto menor). O Fornum separa pelo preço médio das bebidas,
  * do mesmo jeito que a nota fiscal precisa discriminar a pizza e o refri do combo.
  */
+/** Taxa de cada pedido: Mercado Pago pelo cardápio (crédito ou Pix), maquininha (pela mistura) ou dinheiro (zero). */
+export function feeOf(s: FinanceSettings, method: string, status: string) {
+  if (status === "aprovado") return method === "pix" ? s.mpPixPct : s.mpCreditPct;
+  if (method === "dinheiro") return 0;
+  if (method === "pix") return 0;
+  return cardFeePct(s);
+}
+
 export async function monthTotals(storeSlug: string, month: string, s: FinanceSettings, resaleIds: Set<string> = new Set(), comboDrinkCents: Map<string, number> = new Map()): Promise<MonthTotals> {
   const sql = await ready();
   const base = { month, label: monthLabel(month), fixedCostsCents: fixedTotal(s) };
@@ -302,8 +334,8 @@ export async function monthTotals(storeSlug: string, month: string, s: FinanceSe
   const [y, mo] = month.split("-").map(Number);
   const start = new Date(Date.UTC(y, mo - 1, 1, 3));
   const end = new Date(Date.UTC(y, mo, 1, 3));
-  const orderRows = await sql<{ total_cents: number; items: { qty: number; unitCents: number; pick?: { productId?: string } }[] }[]>`
-    select total_cents, items from orders
+  const orderRows = await sql<{ total_cents: number; payment_method: string; payment_status: string; items: { qty: number; unitCents: number; pick?: { productId?: string } }[] }[]>`
+    select total_cents, payment_method, payment_status, items from orders
     where store_slug = ${storeSlug} and status <> 'cancelado' and payment_status in ('aprovado', 'na_entrega') and created_at >= ${start} and created_at < ${end}`;
   const sales = { total: orderRows.reduce((t, o) => t + o.total_cents, 0), n: orderRows.length };
   // receita de revenda (bebidas): imposto menor no Simples (monofásico e ST)
@@ -331,7 +363,7 @@ export async function monthTotals(storeSlug: string, month: string, s: FinanceSe
     ...base,
     salesCents,
     orders: Number(sales?.n ?? 0),
-    feesCents: Math.round((salesCents * s.paymentFeePct) / 100),
+    feesCents: Math.round(orderRows.reduce((t, o) => t + (o.total_cents * feeOf(s, o.payment_method, o.payment_status)) / 100, 0)),
     resaleCents,
     taxCents: Math.round(((salesCents - resaleCents) * s.taxPct + resaleCents * s.resaleTaxPct) / 100),
     purchasesCents: Object.values(purchasesByCategory).reduce((a, b) => a + b, 0),
