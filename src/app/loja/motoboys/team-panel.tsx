@@ -24,13 +24,17 @@ export function TeamPanel({ couriers: initial, locations: examples, storeLocatio
   const [couriers, setCouriers] = useState(initial);
   // posições de verdade, vindas do link de cada motoboy; atualiza a cada 20 s
   const [live, setLive] = useState<CourierLocation[]>([]);
+  const [off, setOff] = useState<{ courierId: string; at: string }[]>([]);
   useEffect(() => {
     let stop = false;
     const pull = async () => {
       try {
         const r = await fetch(`/api/pedidos/motoboys?loja=${encodeURIComponent(storeSlug)}`, { cache: "no-store" });
-        const b = (await r.json()) as { locais?: CourierLocation[] };
-        if (!stop && r.ok && b.locais) setLive(b.locais);
+        const b = (await r.json()) as { locais?: CourierLocation[]; desligados?: { courierId: string; at: string }[] };
+        if (!stop && r.ok && b.locais) {
+          setLive(b.locais);
+          setOff(b.desligados ?? []);
+        }
       } catch { /* sem rede: tenta de novo */ }
     };
     void pull();
@@ -90,9 +94,11 @@ export function TeamPanel({ couriers: initial, locations: examples, storeLocatio
                 <li key={c.id}>
                   <div>
                     <strong>{c.name}</strong>
-                    {l ? <span className={`tag ${STATUS[l.status].cls}`}>{STATUS[l.status].label}{l.orderCode ? `, ${l.orderCode}` : ""}</span> : <span className="tag tag--muted">Fora do turno</span>}
+                    {l ? <span className={`tag ${STATUS[l.status].cls}`}>{STATUS[l.status].label}{l.orderCode ? `, ${l.orderCode}` : ""}</span> : off.some((o) => o.courierId === c.id) ? <span className="tag tag--muted">Localização desligada</span> : <span className="tag tag--muted">Fora do turno</span>}
                   </div>
-                  {l ? (
+                  {!l && off.some((o) => o.courierId === c.id) ? (
+                    <span className="muted">Localização desligada pelo motoboy às {hhmm(off.find((o) => o.courierId === c.id)!.at)}.</span>
+                  ) : l ? (
                     <span className="muted num">
                       {l.status === "na_loja" ? "Na loja" : `${km(l.kmFromStore)} da loja`}, há {l.minutesAgo === 0 ? "menos de 1" : l.minutesAgo} min
                       {l.status === "sem_sinal" && ". Sem posição nova: celular sem internet ou app fechado."}

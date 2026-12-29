@@ -258,7 +258,10 @@ function LocationShare({ active, token }: { active: boolean; token: string }) {
   const stop = () => {
     if (watch.current !== null) navigator.geolocation.clearWatch(watch.current);
     watch.current = null;
+    sent.current = null;
     setState("off");
+    // apaga a última posição no painel da loja na hora
+    void fetch("/api/motoboy/local", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token, desligar: true }), keepalive: true }).catch(() => {});
   };
 
   return (

@@ -173,6 +173,7 @@ export async function ready(): Promise<Sql | null> {
       alter table couriers add column if not exists last_lng double precision;
       alter table couriers add column if not exists last_acc integer;
       alter table couriers add column if not exists last_at timestamptz;
+      alter table couriers add column if not exists loc_off_at timestamptz;
       alter table orders add column if not exists courier_id text;
       alter table orders add column if not exists courier_payout_cents integer;
       alter table orders add column if not exists dispatched_at timestamptz;

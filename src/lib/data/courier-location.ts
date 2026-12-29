@@ -14,10 +14,35 @@ export async function saveLocation(token: string, lat: number, lng: number, acc:
   const sql = await ready();
   if (!sql) {
     mem.set(c.id, { storeSlug: c.storeSlug, lat, lng, acc, at: Date.now() });
+    memOff.delete(c.id);
     return true;
   }
-  await sql`update couriers set last_lat = ${lat}, last_lng = ${lng}, last_acc = ${acc}, last_at = now() where token = ${token} and removed_at is null`;
+  await sql`update couriers set last_lat = ${lat}, last_lng = ${lng}, last_acc = ${acc}, last_at = now(), loc_off_at = null where token = ${token} and removed_at is null`;
   return true;
+}
+
+const memOff = new Map<string, { storeSlug: string; at: number }>();
+
+/** O motoboy desligou a localização: apaga a última posição na hora (o painel deixa de mostrar onde ele estava). */
+export async function clearLocation(token: string): Promise<boolean> {
+  const c = await courierByToken(token);
+  if (!c || c.example) return !!c;
+  const sql = await ready();
+  if (!sql) {
+    mem.delete(c.id);
+    memOff.set(c.id, { storeSlug: c.storeSlug, at: Date.now() });
+    return true;
+  }
+  await sql`update couriers set last_lat = null, last_lng = null, last_acc = null, last_at = null, loc_off_at = now() where token = ${token} and removed_at is null`;
+  return true;
+}
+
+/** Quem desligou a localização nas últimas 3 h (para o painel dizer isso em vez de "sem posição"). */
+export async function locationsOff(storeSlug: string): Promise<{ courierId: string; at: string }[]> {
+  const sql = await ready();
+  if (!sql) return [...memOff.entries()].filter(([, v]) => v.storeSlug === storeSlug && Date.now() - v.at < 3 * 3600_000).map(([id, v]) => ({ courierId: id, at: new Date(v.at).toISOString() }));
+  const rows = await sql<{ id: string; at: Date }[]>`select id::text as id, loc_off_at as at from couriers where store_slug = ${storeSlug} and removed_at is null and loc_off_at > now() - interval '3 hours'`;
+  return rows.map((r) => ({ courierId: `m${r.id}`, at: r.at.toISOString() }));
 }
 
 function kmBetween(a: { lat: number; lng: number }, b: { lat: number; lng: number }) {
