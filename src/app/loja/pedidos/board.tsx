@@ -7,7 +7,8 @@ import { money, km } from "@/lib/money";
 import { mockRouteDistance, quote } from "@/lib/delivery";
 import type { MenuDoc } from "@/lib/menu-price";
 import { NewOrderDialog } from "./new-order";
-import { playChime, unlockSound } from "@/lib/chime";
+import { playOrderAlert, playVoice, preloadVoices, unlockSound } from "@/lib/chime";
+import { currentPeriod, type StoreHours } from "@/lib/hours";
 import { detectAddress } from "@/lib/address-detect";
 import { courierMessage, deliveryCode, routeUrl, waLink } from "@/lib/courier-message";
 import { DeliveryCodeForm } from "@/components/delivery-code-form";
@@ -387,9 +388,11 @@ export interface BoardProps {
   whatsapp: string;
   store: Store;
   dining: DiningSettings;
+  /** horário de funcionamento salvo em Configurações (null: sem horário, conta como aberta) */
+  hours?: StoreHours | null;
 }
 
-export function Board({ initial, products, menu, bands, settings, whatsapp, store, dining }: BoardProps) {
+export function Board({ initial, products, menu, bands, settings, whatsapp, store, dining, hours = null }: BoardProps) {
   const [newOpen, setNewOpen] = useState(false);
   const [diningNow] = useDiningSettings(dining);
   const params = useSearchParams();
@@ -422,6 +425,7 @@ export function Board({ initial, products, menu, bands, settings, whatsapp, stor
   const soundOnRef = useRef(true);
   const ownCodes = useRef<Set<string>>(new Set());
   useEffect(() => {
+    preloadVoices();
     const unlock = () => void unlockSound().then(setSoundOk);
     window.addEventListener("pointerdown", unlock);
     window.addEventListener("keydown", unlock);
@@ -430,7 +434,8 @@ export function Board({ initial, products, menu, bands, settings, whatsapp, stor
   useEffect(() => {
     soundOnRef.current = soundOn;
   }, [soundOn]);
-  const ring = () => { if (soundOnRef.current) playChime(); };
+  const ring = () => { if (soundOnRef.current) playOrderAlert(); };
+  const say = (v: "loja-aberta" | "loja-fechada") => { if (soundOnRef.current) void playVoice(v); };
   const [finalOpen, setFinalOpen] = useState(false);
   const [sent, setSent] = useState<{ orderId: string; courierId: string } | null>(null);
   const [dragId, setDragId] = useState<string | null>(null);
@@ -590,13 +595,32 @@ export function Board({ initial, products, menu, bands, settings, whatsapp, stor
   const visible = s.orders.filter((o) => s.filter === "todos" || o.type === s.filter);
   const by = (st: OrderStatus) => visible.filter((o) => o.status === st);
   const analise = by("analise");
-  // pedido parado em Em análise: toca de novo a cada 20 s até alguém aceitar; a aba mostra quantos esperam
+  // horário de funcionamento: avisa por voz quando a loja abre e quando fecha (não toca ao abrir a tela)
+  const openRef = useRef<boolean | null>(null);
+  useEffect(() => {
+    const check = () => {
+      const p = currentPeriod(hours);
+      if (p === "sempre") return;
+      const open = p !== null;
+      if (openRef.current !== null && openRef.current !== open) {
+        say(open ? "loja-aberta" : "loja-fechada");
+        setToast(open ? "A loja abriu: o cardápio já aceita pedidos." : "A loja fechou: o cardápio passa a aceitar só pedidos agendados.");
+      }
+      openRef.current = open;
+    };
+    check();
+    const id = window.setInterval(check, 15000);
+    return () => window.clearInterval(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hours]);
+
+  // pedido parado em Em análise: toca de novo a cada 30 s até alguém aceitar; a aba mostra quantos esperam
   const waiting = s.orders.filter((o) => o.status === "analise").length;
   useEffect(() => {
     const base = "Pedidos · Fornum";
     document.title = waiting ? `(${waiting}) Pedido novo · Fornum` : base;
     if (!waiting) return;
-    const id = window.setInterval(() => { if (soundOnRef.current) playChime(0.35); }, 20000);
+    const id = window.setInterval(() => { if (soundOnRef.current) playOrderAlert(); }, 30000);
     return () => { window.clearInterval(id); document.title = base; };
   }, [waiting]);
   const finalizedCount = s.finalizedBase + s.finalized.length;
@@ -686,9 +710,9 @@ export function Board({ initial, products, menu, bands, settings, whatsapp, stor
             onClick={() => {
               const next = !soundOn;
               setSoundOn(next);
-              if (next) void unlockSound().then((ok) => { setSoundOk(ok); if (ok) playChime(); });
+              if (next) void unlockSound().then((ok) => { setSoundOk(ok); if (ok) playOrderAlert(); });
             }}
-            title="Toca quando chega pedido e repete a cada 20 s enquanto houver pedido em Em análise"
+            title="Toca quando chega pedido e repete a cada 30 s enquanto houver pedido em Em análise"
           >
             <span className="switch-track"><span className="switch-knob" /></span>
             Som de pedido
@@ -716,7 +740,7 @@ export function Board({ initial, products, menu, bands, settings, whatsapp, stor
           </div>
           <div className="board-actions">
             <span className={`status-pill${s.paused ? " status-pill--off" : ""}`}>{s.paused ? "Loja pausada" : "Loja aberta"}</span>
-            <button type="button" className="btn btn--ghost" onClick={() => dispatch({ t: "pause" })}>
+            <button type="button" className="btn btn--ghost" onClick={() => { say(s.paused ? "loja-aberta" : "loja-fechada"); dispatch({ t: "pause" }); }}>
               {s.paused ? "Reabrir loja" : "Pausar loja"}
             </button>
             <button type="button" className="btn btn--primary" onClick={() => setNewOpen(true)}>
@@ -732,7 +756,7 @@ export function Board({ initial, products, menu, bands, settings, whatsapp, stor
             <span>
               <strong>Som ainda bloqueado pelo navegador.</strong> Clique em qualquer lugar desta tela uma vez para liberar o aviso de pedido novo.
             </span>
-            <button type="button" className="btn btn--ghost" onClick={() => void unlockSound().then((ok) => { setSoundOk(ok); if (ok) playChime(); })}>Testar som</button>
+            <button type="button" className="btn btn--ghost" onClick={() => void unlockSound().then((ok) => { setSoundOk(ok); if (ok) playOrderAlert(); })}>Testar som</button>
           </div>
         )}
 

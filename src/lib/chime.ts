@@ -51,3 +51,91 @@ export function playChime(volume = 0.5) {
   }
   return true;
 }
+
+/** Campainha de telefone dos anos 80: martelinho batendo no sino (~20 batidas por segundo). */
+export function playRing(seconds = 1.8, volume = 0.45, start?: number) {
+  const c = context();
+  if (!c || c.state !== "running") return false;
+  const t = start ?? c.currentTime + 0.02;
+  const bell = c.createGain();
+  bell.gain.value = 0;
+  // tremolo do martelinho: onda quadrada de 20 Hz abre e fecha o som
+  const lfo = c.createOscillator();
+  lfo.type = "square";
+  lfo.frequency.value = 20;
+  const depth = c.createGain();
+  depth.gain.value = volume / 2;
+  lfo.connect(depth).connect(bell.gain);
+  const offset = c.createConstantSource();
+  offset.offset.value = volume / 2;
+  offset.connect(bell.gain);
+  // envelope geral (entra e sai sem estalo)
+  const env = c.createGain();
+  env.gain.setValueAtTime(0.0001, t);
+  env.gain.exponentialRampToValueAtTime(1, t + 0.03);
+  env.gain.setValueAtTime(1, t + seconds - 0.08);
+  env.gain.exponentialRampToValueAtTime(0.0001, t + seconds);
+  bell.connect(env).connect(c.destination);
+  // parciais metálicos do sino
+  const parts: Array<[number, number]> = [[1180, 0.55], [1420, 0.4], [2360, 0.18], [3540, 0.08]];
+  const oscs = parts.map(([f, g]) => {
+    const o = c.createOscillator();
+    o.type = "triangle";
+    o.frequency.value = f;
+    const gg = c.createGain();
+    gg.gain.value = g;
+    o.connect(gg).connect(bell);
+    return o;
+  });
+  for (const n of [lfo, offset, ...oscs]) { n.start(t); n.stop(t + seconds + 0.05); }
+  return true;
+}
+
+/** Recados de voz gravados para a loja. */
+export type Voice = "pedido-chegou" | "loja-aberta" | "loja-fechada";
+const clips = new Map<Voice, AudioBuffer>();
+const loading = new Map<Voice, Promise<AudioBuffer | null>>();
+
+function loadVoice(v: Voice): Promise<AudioBuffer | null> {
+  const c = context();
+  if (!c) return Promise.resolve(null);
+  const hit = clips.get(v);
+  if (hit) return Promise.resolve(hit);
+  let p = loading.get(v);
+  if (!p) {
+    p = fetch(`/sons/${v}.mp3`)
+      .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status)))))
+      .then((b) => c.decodeAudioData(b))
+      .then((buf) => { clips.set(v, buf); return buf; })
+      .catch(() => { loading.delete(v); return null; });
+    loading.set(v, p);
+  }
+  return p;
+}
+
+/** Baixa os recados antes do primeiro uso, para o aviso não atrasar. */
+export function preloadVoices() {
+  for (const v of ["pedido-chegou", "loja-aberta", "loja-fechada"] as Voice[]) void loadVoice(v);
+}
+
+export async function playVoice(v: Voice, delaySeconds = 0, volume = 1) {
+  const c = context();
+  if (!c || c.state !== "running") return false;
+  const startAt = c.currentTime + delaySeconds;
+  const buf = await loadVoice(v);
+  if (!buf) return false;
+  const src = c.createBufferSource();
+  src.buffer = buf;
+  const g = c.createGain();
+  g.gain.value = volume;
+  src.connect(g).connect(c.destination);
+  src.start(Math.max(startAt, c.currentTime + 0.02));
+  return true;
+}
+
+/** Pedido novo: telefone tocando e, 2 s depois do início, o recado "Um pedido chegou agora". */
+export function playOrderAlert() {
+  if (!playRing(1.8)) return false;
+  void playVoice("pedido-chegou", 2);
+  return true;
+}
