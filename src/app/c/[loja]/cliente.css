@@ -14,6 +14,7 @@
 .cx-pill--off { background: var(--alert-soft); color: var(--alert-ink); }
 .cx-mode { display: grid; grid-template-columns: 1fr 1fr; margin: 0 var(--s-md); padding: 3px; border-radius: 10px; background: var(--paper-2); }
 .cx-mode button { min-height: 38px; border: 0; border-radius: 8px; background: transparent; font-size: var(--t-sm); font-weight: 500; color: var(--ink-2); cursor: pointer; transition: background-color var(--dur) var(--ease); }
+.cx-mode-bag { margin: 0 0 var(--s-md); }
 .cx-mode button[aria-pressed="true"] { background: var(--surface); color: var(--ink); font-weight: 600; }
 .cx-address { display: flex; align-items: center; gap: var(--s-sm); margin: 0 var(--s-md); padding: 10px 12px; border: 1px solid var(--rule); border-radius: 10px; }
 .cx-address > div { flex: 1; display: flex; flex-direction: column; font-size: var(--t-sm); min-width: 0; }

@@ -140,6 +140,11 @@ export function Menu({ categories, products, complements, pizzaRules, clock }: {
                 Informe o endereço de entrega para continuar
               </button>
             )}
+            {noAddress && (
+              <button type="button" className="cx-link" onClick={() => cart.setMode("retirada")}>
+                Ou retire na loja, sem taxa
+              </button>
+            )}
             {minOk && !outOfRange && !noAddress ? (
               <Link className="cx-cta" href={`/c/${cart.store.slug}/pagamento`}>
                 <span>Continuar para o pagamento</span>
@@ -151,6 +156,10 @@ export function Menu({ categories, products, complements, pizzaRules, clock }: {
           </>
         }
       >
+        <div className="cx-mode cx-mode-bag" role="group" aria-label="Como receber">
+          <button type="button" aria-pressed={cart.mode === "delivery"} onClick={() => cart.setMode("delivery")}>Entrega</button>
+          <button type="button" aria-pressed={cart.mode === "retirada"} onClick={() => cart.setMode("retirada")}>Retirar na loja</button>
+        </div>
         <ul className="cx-lines">
           {cart.lines.map((l) => (
             <li key={l.key}>

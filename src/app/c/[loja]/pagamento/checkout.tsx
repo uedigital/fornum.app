@@ -186,6 +186,9 @@ export function Checkout() {
         ) : (
           <span className="muted">Fica pronto em cerca de 30 min. Avisamos no WhatsApp.</span>
         )}
+        {cart.mode === "delivery" && (
+          <button type="button" className="cx-link" onClick={() => cart.setMode("retirada")}>Prefiro retirar na loja</button>
+        )}
       </section>
 
       <section className="cx-card" aria-labelledby="res">
