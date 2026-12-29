@@ -5,7 +5,7 @@ import { storeClock } from "@/lib/data/schedule";
 import { currentPeriod, nextBoundary, nextOpening } from "@/lib/hours";
 import { getEmail, getRole } from "@/lib/role-header";
 
-const MAX_OPEN_MS = 6 * 60 * 60_000;
+const MAX_OPEN_MS = 60 * 60_000;
 
 /** A loja como o cliente vê agora (aberta, fechada ou pausada), para o quadro de pedidos. */
 export async function GET(req: NextRequest) {
@@ -17,7 +17,7 @@ export async function GET(req: NextRequest) {
 
 /**
  * Abrir ou fechar (pausar) a loja pelo quadro, por cima do horário salvo.
- * Abrir fora do horário vale até a próxima abertura do horário, no máximo 6 h.
+ * Abrir fora do horário vale 1 h (ou até a abertura do horário, se vier antes). Abrir de novo soma mais 1 h a partir de agora.
  * Pausar vale até o fim do expediente (ou até alguém abrir de novo).
  */
 export async function POST(req: NextRequest) {

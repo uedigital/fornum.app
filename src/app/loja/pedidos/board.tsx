@@ -799,7 +799,8 @@ export function Board({ initial, products, menu, bands, settings, whatsapp, stor
         {store_.manual?.state === "open" && (
           <div className="notice" role="status">
             <IconInfo size={18} />
-            <span><strong>Loja aberta fora do horário{store_.manual.until ? `, até ${hhmm(store_.manual.until)}` : ""}.</strong> Depois disso, volta a valer o horário de Configurações. Feche antes pelo botão, se quiser.</span>
+            <span><strong>Loja aberta fora do horário{store_.manual.until ? `, até ${hhmm(store_.manual.until)}` : ""}.</strong> Depois disso, a loja fecha sozinha e volta a valer o horário de Configurações.</span>
+            <button type="button" className="btn btn--ghost" disabled={storeBusy} onClick={() => void setStoreState("abrir")}>Mais 1 hora</button>
           </div>
         )}
 
