@@ -623,10 +623,10 @@ export function Board({ initial, products, menu, bands, settings, whatsapp, stor
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [store.slug]);
   const [storeBusy, setStoreBusy] = useState(false);
-  const setStoreState = async (acao: "abrir" | "fechar", motivo = "") => {
+  const setStoreState = async (acao: "abrir" | "fechar", motivo = "", minutos: number | null = null) => {
     setStoreBusy(true);
     try {
-      const res = await fetch("/api/pedidos/loja", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ loja: store.slug, acao, motivo }) });
+      const res = await fetch("/api/pedidos/loja", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ loja: store.slug, acao, motivo, minutos }) });
       const data = await res.json();
       if (!res.ok) return setToast(data.erro ?? "Não deu para mudar a loja agora.");
       applyClock(data as StoreClock);
@@ -976,7 +976,7 @@ export function Board({ initial, products, menu, bands, settings, whatsapp, stor
           }}
         />
       )}
-      {closeOpen && <CloseStoreDialog busy={storeBusy} onCancel={() => setCloseOpen(false)} onConfirm={(m) => void setStoreState("fechar", m)} until={store_.configured} />}
+      {closeOpen && <CloseStoreDialog busy={storeBusy} onCancel={() => setCloseOpen(false)} onConfirm={(m, min) => void setStoreState("fechar", m, min)} />}
       <FinalizedDialog open={finalOpen} onClose={() => setFinalOpen(false)} list={s.finalized} base={s.finalizedBase} courierName={courierName} />
       {toast && <div className="toast" role="status">{toast}</div>}
     </main>
@@ -1652,9 +1652,18 @@ function storeLabel(c: StoreClock) {
 const PAUSE_REASONS = ["Muito movimento, voltamos em instantes", "Falta de ingrediente", "Problema técnico", "Fechamos mais cedo hoje"];
 
 /** Fechar (pausar) a loja, com o motivo que aparece no cardápio. */
-function CloseStoreDialog({ busy, until, onCancel, onConfirm }: { busy: boolean; until: boolean; onCancel: () => void; onConfirm: (motivo: string) => void }) {
+const PAUSE_TIMES: Array<{ min: number | null; label: string }> = [
+  { min: 15, label: "15 min" },
+  { min: 30, label: "30 min" },
+  { min: 45, label: "45 min" },
+  { min: 60, label: "1 hora" },
+  { min: null, label: "Fechar no turno" },
+];
+
+function CloseStoreDialog({ busy, onCancel, onConfirm }: { busy: boolean; onCancel: () => void; onConfirm: (motivo: string, minutos: number | null) => void }) {
   const ref = useRef<HTMLDialogElement>(null);
   const [motivo, setMotivo] = useState("");
+  const [min, setMin] = useState<number | null>(15);
   useEffect(() => {
     const d = ref.current;
     if (d && !d.open) d.showModal();
@@ -1668,8 +1677,16 @@ function CloseStoreDialog({ busy, until, onCancel, onConfirm }: { busy: boolean;
         <h2 id="close-title">Fechar a loja agora?</h2>
       </div>
       <div className="modal-body">
+        <fieldset className="field">
+          <legend>Por quanto tempo</legend>
+          <div className="chips" role="radiogroup" aria-label="Tempo da pausa">
+            {PAUSE_TIMES.map((t) => (
+              <button key={t.label} type="button" role="radio" className="btn btn--ghost" aria-checked={min === t.min} aria-pressed={min === t.min} onClick={() => setMin(t.min)}>{t.label}</button>
+            ))}
+          </div>
+        </fieldset>
         <p className="muted">
-          O cardápio para de aceitar pedidos {until ? "até o fim do expediente de hoje (ou até você abrir de novo)" : "até você abrir de novo"}. Pedidos em andamento seguem normais.
+          {min ? `O cardápio volta a aceitar pedidos sozinho em ${min === 60 ? "1 hora" : `${min} minutos`}.` : "O cardápio fica fechado até o fim do turno de hoje."} Dá para abrir antes pelo botão. Pedidos em andamento seguem normais.
         </p>
         <label className="field">
           <span>Motivo para o cliente (opcional)</span>
@@ -1683,7 +1700,7 @@ function CloseStoreDialog({ busy, until, onCancel, onConfirm }: { busy: boolean;
       </div>
       <div className="modal-foot">
         <button type="button" className="btn" onClick={onCancel}>Cancelar</button>
-        <button type="button" className="btn btn--primary" disabled={busy} onClick={() => onConfirm(motivo)}>Fechar loja</button>
+        <button type="button" className="btn btn--primary" disabled={busy} onClick={() => onConfirm(motivo, min)}>{min ? "Pausar" : "Fechar no turno"}</button>
       </div>
     </dialog>
   );

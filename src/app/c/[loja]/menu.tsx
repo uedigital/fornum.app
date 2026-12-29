@@ -7,7 +7,7 @@ import { km, money } from "@/lib/money";
 import type { Category, ComplementGroup, Crust, PizzaRules, Product } from "@/lib/types";
 import { activeCrusts, pizzaPrice } from "@/lib/pizza";
 import { priceLine, type MenuDoc, type MenuPick } from "@/lib/menu-price";
-import { whenLabel } from "@/lib/hours";
+import { hhmm, whenLabel } from "@/lib/hours";
 import type { StoreClock } from "@/lib/data/schedule";
 import { useCart } from "./cart";
 import { Sheet } from "./sheet";
@@ -47,7 +47,7 @@ export function Menu({ categories, products, complements, pizzaRules, clock }: {
         {closed && (
           <p className="cx-closed" role="status">
             {paused
-              ? `A loja pausou os pedidos agora${clock.manual?.reason ? `: ${clock.manual.reason}` : ""}. Volte daqui a pouco.`
+              ? `A loja pausou os pedidos agora${clock.manual?.reason ? `: ${clock.manual.reason}` : ""}. ${pauseBack(clock)}`
               : blocked
               ? `A loja está fechada${clock.next ? ` e abre ${whenLabel(clock.next.start)}` : ""}. Os pedidos voltam no horário de funcionamento.`
               : `A loja está fechada agora. Você pode montar o pedido e, no pagamento, escolher se quer receber na abertura (${whenLabel(clock.next!.start)}) ou num horário agendado.`}
@@ -70,7 +70,7 @@ export function Menu({ categories, products, complements, pizzaRules, clock }: {
           </div>
         )}
       </header>
-      {paused && <PausePopup reason={clock.manual?.reason ?? ""} />}
+      {paused && <PausePopup reason={clock.manual?.reason ?? ""} back={pauseBack(clock)} />}
 
       <nav className="cx-tabs" aria-label="Categorias">
         {visibleCats.map((c) => (
@@ -504,7 +504,15 @@ function AddressSheet({ open, onClose }: { open: boolean; onClose: () => void })
 }
 
 /** Loja pausada pelo quadro: aviso piscando por 15 s, com o motivo que o lojista escreveu. */
-function PausePopup({ reason }: { reason: string }) {
+/** Quando os pedidos voltam: na hora marcada da pausa curta, ou na próxima abertura quando fechou no turno. */
+function pauseBack(c: StoreClock) {
+  const until = c.manual?.until ?? null;
+  if (until && until - Date.now() <= 61 * 60_000) return `Os pedidos voltam às ${hhmm(until)}.`;
+  if (c.next) return `Os pedidos voltam ${whenLabel(c.next.start)}.`;
+  return "Os pedidos voltam logo.";
+}
+
+function PausePopup({ reason, back }: { reason: string; back: string }) {
   const [open, setOpen] = useState(true);
   useEffect(() => {
     const id = window.setTimeout(() => setOpen(false), 15000);
@@ -516,7 +524,7 @@ function PausePopup({ reason }: { reason: string }) {
       <div className="cx-pause-card">
         <p id="pause-title" className="cx-pause-title">Pedidos pausados</p>
         <p id="pause-text">{reason || "A loja pausou os pedidos por alguns minutos."}</p>
-        <p className="cx-pause-small">Você pode olhar o cardápio. Os pedidos voltam logo.</p>
+        <p className="cx-pause-small">{back} Você pode olhar o cardápio enquanto isso.</p>
         <button type="button" className="cx-cta" onClick={() => setOpen(false)}><span>Entendi</span></button>
         <span className="cx-pause-bar" aria-hidden="true" />
       </div>
