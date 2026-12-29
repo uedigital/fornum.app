@@ -136,7 +136,7 @@ function voiceAt(c: AudioContext, buf: AudioBuffer, startAt: number, volume: num
   track(src);
 }
 
-export async function playVoice(v: Voice, delaySeconds = 0, volume = 1) {
+export async function playVoice(v: Voice, delaySeconds = 0, volume = VOICE_VOL) {
   const c = context();
   if (!c || c.state !== "running") return false;
   const startAt = c.currentTime + delaySeconds;
@@ -146,6 +146,9 @@ export async function playVoice(v: Voice, delaySeconds = 0, volume = 1) {
   return true;
 }
 
+// volumes: vozes 50% mais altas e telefone 30% mais alto (pedido do lojista); os arquivos têm folga, não distorce
+const VOICE_VOL = 1.5;
+const PHONE_VOL = 1.04;
 const RING_S = 1.8;
 const GAP_S = 0.2;
 
@@ -162,10 +165,10 @@ async function sequence(steps: Array<"alarme" | "recado">): Promise<number | nul
   for (const step of steps) {
     if (step === "alarme") {
       // toque de telefone dos anos 80 (trim-trim); sem o arquivo, a campainha sintetizada
-      if (phone) { voiceAt(c, phone, t, 0.8); t += phone.duration + GAP_S; }
+      if (phone) { voiceAt(c, phone, t, PHONE_VOL); t += phone.duration + GAP_S; }
       else { playRing(RING_S, 0.45, t); t += RING_S + GAP_S; }
     } else if (voice) {
-      voiceAt(c, voice, t, 1);
+      voiceAt(c, voice, t, VOICE_VOL);
       t += voice.duration + GAP_S;
     }
   }
@@ -224,7 +227,7 @@ export async function announce(v: Voice) {
   }
   stopAlerts();
   const buf = await loadVoice(v);
-  if (buf) voiceAt(c, buf, c.currentTime + 0.05, 1);
+  if (buf) voiceAt(c, buf, c.currentTime + 0.05, VOICE_VOL);
   if (wasLooping) {
     looping = true;
     loopTimer = window.setTimeout(() => { looping = false; startOrderLoop(); }, ((buf?.duration ?? 0) + 1) * 1000);
