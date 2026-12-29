@@ -1,0 +1,108 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { LEGAL_CONTACT, LegalPage } from "@/components/legal";
+import "../legal.css";
+
+export const metadata: Metadata = { title: "Política de privacidade", description: "Como o Fornum trata os dados de clientes, equipes e motoboys das lojas." };
+
+export default function Privacidade() {
+  return (
+    <LegalPage title="Política de privacidade">
+      <p>
+        O Fornum é um sistema de pedidos, cardápio digital e gestão para pizzarias e restaurantes, desenvolvido e operado pela Ué Digital. Esta política explica quais dados
+        pessoais o Fornum trata, para quê, com quem compartilha e como você exerce seus direitos, conforme a Lei Geral de Proteção de Dados (Lei 13.709/2018, LGPD).
+      </p>
+
+      <h2>1. Quem é responsável pelos dados</h2>
+      <p>
+        Cada loja que usa o Fornum (por exemplo, a pizzaria em que você fez o pedido) é a <strong>controladora</strong> dos dados dos seus clientes: é ela quem decide como
+        atender, entregar e se comunicar com você. A Ué Digital atua como <strong>operadora</strong>: trata os dados em nome da loja, só para fazer o sistema funcionar.
+      </p>
+      <p>
+        Para o cadastro das equipes das lojas (login no painel) e para a segurança do sistema, a Ué Digital é a controladora.
+      </p>
+
+      <h2>2. Quais dados tratamos</h2>
+      <h3>Clientes que pedem pelo cardápio, telefone ou balcão</h3>
+      <ul>
+        <li>Nome, sobrenome, WhatsApp e e-mail, informados no cadastro para fazer o pedido.</li>
+        <li>Endereço de entrega e a distância até a loja, calculada pelo Google Maps.</li>
+        <li>Itens, valores, forma de pagamento, horário e andamento de cada pedido.</li>
+        <li>Se você aceitou receber promoções da loja, com a data e o texto que você aceitou.</li>
+      </ul>
+      <p>
+        Os dados do cartão são digitados direto no formulário seguro do Mercado Pago. O Fornum não recebe nem guarda o número do cartão nem o código de segurança.
+      </p>
+      <h3>Equipe da loja</h3>
+      <ul>
+        <li>E-mail, nome e nível de acesso (Administrador, Gerente ou Cozinha).</li>
+        <li>Registro de acessos: data, hora, endereço IP e navegador de cada entrada no painel, e quem lançou cada movimento de caixa.</li>
+      </ul>
+      <h3>Motoboys</h3>
+      <ul>
+        <li>Nome, WhatsApp, entregas feitas, conferência dos pedidos recebidos e acertos do turno.</li>
+        <li>Localização do celular, só se o motoboy ligar e só durante o turno.</li>
+      </ul>
+
+      <h2>3. Para que usamos e com qual base legal</h2>
+      <ul>
+        <li><strong>Fazer e entregar o pedido</strong> (execução de contrato): preparar, cobrar, calcular a taxa, avisar o andamento e confirmar a entrega pelo código.</li>
+        <li><strong>Cumprir obrigações legais</strong>: guardar registros de pedidos e pagamentos e os registros de acesso exigidos pelo Marco Civil da Internet.</li>
+        <li><strong>Segurança e prevenção a fraudes</strong> (legítimo interesse): bloquear tentativas de invasão, conferir preços e distâncias no servidor e manter o registro de acessos.</li>
+        <li><strong>Promoções da loja</strong> (consentimento): só se você marcar a opção no cadastro. Você pode sair quando quiser, falando com a loja ou com a gente.</li>
+      </ul>
+      <p>Não vendemos dados pessoais. Não usamos seus dados para anúncios de terceiros.</p>
+
+      <h2>4. Com quem compartilhamos</h2>
+      <ul>
+        <li><strong>A loja</strong> em que você pediu, e o motoboy que vai entregar (nome, endereço, itens e forma de pagamento do pedido).</li>
+        <li><strong>Mercado Pago</strong>, para processar Pix e cartão.</li>
+        <li><strong>Google</strong> (Maps e login com Google), para calcular a distância e permitir a entrada no painel com a conta Google.</li>
+        <li><strong>Supabase</strong> (banco de dados e login), <strong>Vercel</strong> (hospedagem), <strong>Resend</strong> (e-mails de convite e de senha) e <strong>Cloudflare</strong> (verificação contra robôs).</li>
+      </ul>
+      <p>
+        Alguns desses fornecedores guardam dados fora do Brasil. A transferência segue o artigo 33 da LGPD, com fornecedores que adotam padrões de proteção compatíveis.
+      </p>
+
+      <h2>5. Por quanto tempo guardamos</h2>
+      <ul>
+        <li>Pedidos e pagamentos: pelo prazo exigido pelas leis fiscais e de defesa do consumidor.</li>
+        <li>Registros de acesso ao painel: no mínimo 6 meses, como exige o Marco Civil da Internet.</li>
+        <li>Cadastro do cliente: enquanto a loja usar o Fornum, ou até você pedir a exclusão, quando não houver obrigação legal de guardar.</li>
+        <li>Localização do motoboy: só durante o turno; não é guardada como histórico.</li>
+      </ul>
+
+      <h2>6. Seus direitos</h2>
+      <p>
+        Pela LGPD, você pode confirmar se tratamos seus dados, acessar, corrigir, pedir a anonimização ou a exclusão, pedir a portabilidade, saber com quem compartilhamos e
+        revogar o consentimento das promoções. Para isso, fale com a loja em que você pediu ou escreva para <a href={`mailto:${LEGAL_CONTACT}`}>{LEGAL_CONTACT}</a>. Respondemos
+        em até 15 dias. Você também pode reclamar à Autoridade Nacional de Proteção de Dados (ANPD).
+      </p>
+
+      <h2>7. Cookies e dados no seu navegador</h2>
+      <p>
+        O Fornum usa só o necessário para funcionar: o login do painel e, no seu celular, a sacola, o seu cadastro e o último pedido, para você não digitar tudo de novo. Não
+        usamos cookies de publicidade.
+      </p>
+
+      <h2>8. Segurança</h2>
+      <p>
+        Acesso ao painel com senha forte, segunda etapa para o Administrador, verificação contra robôs, níveis de acesso por função, conexão criptografada e banco de dados
+        fechado ao acesso público. Nenhum sistema é 100% imune; se houver um incidente que possa trazer risco a você, a loja e a ANPD serão avisadas.
+      </p>
+
+      <h2>9. Crianças e adolescentes</h2>
+      <p>O cadastro para pedir é para maiores de 18 anos.</p>
+
+      <h2>10. Mudanças nesta política</h2>
+      <p>
+        Se esta política mudar, a data no topo muda junto. Mudanças importantes são avisadas no próprio sistema. Veja também os <Link href="/termos">termos de uso</Link>.
+      </p>
+
+      <h2>11. Contato do encarregado</h2>
+      <p>
+        Ué Digital, encarregado pelo tratamento de dados: <a href={`mailto:${LEGAL_CONTACT}`}>{LEGAL_CONTACT}</a>.
+      </p>
+    </LegalPage>
+  );
+}

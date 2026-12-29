@@ -26,7 +26,7 @@ export function readCustomer(raw: unknown): (Payer & { firstName: string; lastNa
  * Confere o rascunho do pedido, venha do cardápio ou do balcão: preço de cada item pelo
  * cardápio salvo, distância pelo Google Maps (a da tela é ignorada), taxa, total e horário.
  */
-export async function checkIncoming(store: Store, pedido: unknown): Promise<CheckedOrder | Response> {
+export async function checkIncoming(store: Store, pedido: unknown, staff = false): Promise<CheckedOrder | Response> {
   const [menu, { delivery, address }] = await Promise.all([loadMenu(store.slug), getFlags(store.slug)]);
   // entrega: a distância é calculada aqui, pelo Google Maps; a que veio do celular é ignorada
   const draft = pedido as { type?: string; address?: unknown; distanceKm?: unknown } | null;
@@ -43,7 +43,7 @@ export async function checkIncoming(store: Store, pedido: unknown): Promise<Chec
   const order = checkDraft(pedido, menu, delivery);
   if (typeof order === "string") return fail(400, order);
   // loja fechada: só com agendamento, na abertura ou num horário com vaga
-  const when = await checkWhen(store.slug, (pedido as { when?: unknown } | null)?.when, order.code);
+  const when = await checkWhen(store.slug, (pedido as { when?: unknown } | null)?.when, order.code, staff);
   if (typeof when === "string") return fail(409, when);
   order.scheduledFor = when.scheduledFor;
   return order;

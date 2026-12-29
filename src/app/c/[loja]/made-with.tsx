@@ -9,6 +9,10 @@ export function MadeWith() {
         <FornumSymbol size={16} />
         <Wordmark size={14} />
       </Link>
+      <nav className="cx-legal" aria-label="Documentos">
+        <Link href="/privacidade">Privacidade</Link>
+        <Link href="/termos">Termos de uso</Link>
+      </nav>
     </footer>
   );
 }

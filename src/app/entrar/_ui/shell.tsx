@@ -16,6 +16,10 @@ export function AuthShell({ title, lead, step, children }: { title: string; lead
           {lead && <p className="muted">{lead}</p>}
         </div>
         {children}
+        <nav className="login-legal" aria-label="Documentos">
+          <a href="/privacidade">Privacidade</a>
+          <a href="/termos">Termos de uso</a>
+        </nav>
       </div>
     </main>
   );

@@ -6,6 +6,8 @@ import { quote } from "@/lib/delivery";
 import { priceLine, type MenuDoc, type MenuPick } from "@/lib/menu-price";
 import { money, parseCents } from "@/lib/money";
 import { activeCrusts } from "@/lib/pizza";
+import { hhmm, whenLabel } from "@/lib/hours";
+import type { StoreClock } from "@/lib/data/schedule";
 import type { DeliverySettings, DistanceBand, Product } from "@/lib/types";
 
 /**
@@ -63,6 +65,16 @@ export function NewOrderDialog({ storeSlug, menu, bands, settings, onClose, onCr
   const [change, setChange] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // loja fechada: o pedido entra na fila da abertura ou num horário agendado
+  const [clock, setClock] = useState<StoreClock | null>(null);
+  const [when, setWhen] = useState<"abertura" | number | null>(null);
+  useEffect(() => {
+    fetch(`/api/pedidos/horarios?loja=${encodeURIComponent(storeSlug)}`, { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((c: StoreClock | null) => c && setClock(c))
+      .catch(() => undefined);
+  }, [storeSlug]);
+  const closed = !!clock && !clock.open;
 
   // cliente conhecido: nome e últimos endereços
   const digits = phone.replace(/\D/g, "");
@@ -113,6 +125,8 @@ export function NewOrderDialog({ storeSlug, menu, bands, settings, onClose, onCr
     lines.length === 0 && "os itens",
     subtotal > 0 && subtotal < settings.minOrderCents && `o mínimo de ${money(settings.minOrderCents)}`,
     !method && "a forma de pagamento",
+    closed && clock?.next && when === null && "quando o pedido entra (abertura ou horário)",
+    closed && !clock?.next && "um horário de funcionamento (a loja está sem horário de abertura)",
     method === "dinheiro" && changeCents !== null && changeCents < total && "um troco maior que o total",
   ].filter(Boolean) as string[];
 
@@ -134,7 +148,7 @@ export function NewOrderDialog({ storeSlug, menu, bands, settings, onClose, onCr
             address: type === "delivery" ? address.trim() : null,
             distanceKm: type === "delivery" ? dist?.km ?? null : null,
             etaMin: q && q.ok ? q.band.etaMin : 30,
-            when: "agora",
+            when: closed ? when ?? "agora" : "agora",
             changeForCents: method === "dinheiro" ? changeCents : null,
             lines: lines.map((l) => ({ name: l.name, detail: l.detail, qty: l.qty, unitCents: l.unitCents, pick: l.pick })),
           },
@@ -247,6 +261,24 @@ export function NewOrderDialog({ storeSlug, menu, bands, settings, onClose, onCr
               </label>
             )}
           </fieldset>
+          {closed && clock?.next && (
+            <fieldset className="plain-fieldset no-when">
+              <legend>A loja está fechada. Quando o pedido entra?</legend>
+              <label className="no-opt">
+                <input type="radio" name="no-when" checked={when === "abertura"} onChange={() => setWhen("abertura")} />
+                Na abertura, {whenLabel(clock.next.start)}
+              </label>
+              <label className="field">
+                <span>Ou num horário agendado</span>
+                <select className="input" value={typeof when === "number" ? String(when) : ""} onChange={(e) => setWhen(e.target.value ? Number(e.target.value) : null)}>
+                  <option value="">Escolha o horário</option>
+                  {clock.slots.slice(1).map((sl) => (
+                    <option key={sl.at} value={sl.at}>{hhmm(sl.at)}{sl.left <= 0 ? " (acima do limite do intervalo)" : ` (${sl.left} ${sl.left === 1 ? "vaga" : "vagas"})`}</option>
+                  ))}
+                </select>
+              </label>
+            </fieldset>
+          )}
           {error && <p className="notice notice--alert" role="alert">{error}</p>}
           {problems.length > 0 && <p className="muted no-missing">Falta: {problems.join(", ")}.</p>}
           <button type="button" className="btn btn--primary btn--block" disabled={problems.length > 0 || busy} onClick={submit}>

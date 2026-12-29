@@ -42,8 +42,8 @@
 .cx-add { position: absolute; right: -6px; bottom: -6px; width: 32px; height: 32px; display: grid; place-items: center; border-radius: 50%; background: var(--surface); color: var(--store-accent); box-shadow: 0 1px 4px rgb(34 28 25 / 0.2); }
 .cx-item:hover:not(:disabled) .cx-add { background: var(--store-accent); color: var(--store-accent-ink); }
 
-.cx-made { display: flex; justify-content: center; padding: var(--s-xl) 0 var(--s-md); }
-.cx-made a { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: var(--t-xs); text-decoration: none; }
+.cx-made { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: var(--s-xl) 0 var(--s-md); }
+.cx-made > a { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: var(--t-xs); text-decoration: none; }
 .cx-made a:hover { color: var(--ink); }
 .cx-made svg { color: var(--tijolo); }
 
@@ -184,3 +184,7 @@ dialog.sheet::backdrop { background: var(--scrim); }
 .cx-slot[aria-checked="true"] { border-color: var(--accent, #8e2a1e); background: var(--accent, #8e2a1e); color: #fff; }
 .cx-slot:disabled { opacity: .45; cursor: not-allowed; }
 .cx-slot:focus-visible { outline: 2px solid var(--accent, #8e2a1e); outline-offset: 2px; }
+.cx-legal { display: flex; justify-content: center; gap: 16px; margin-top: 8px; font-size: 13px; }
+.cx-legal a { color: var(--cx-muted, #6b5e57); }
+.cx-terms { margin: 0; font-size: 13px; color: var(--cx-muted, #6b5e57); line-height: 1.45; }
+.cx-terms a { color: inherit; text-decoration: underline; }

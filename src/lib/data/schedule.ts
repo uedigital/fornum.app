@@ -36,7 +36,7 @@ async function taken(storeSlug: string, from: number, to: number, exceptCode?: s
   return out;
 }
 
-export async function storeClock(storeSlug: string, at?: number, exceptCode?: string): Promise<StoreClock> {
+export async function storeClock(storeSlug: string, at?: number, exceptCode?: string, staff = false): Promise<StoreClock> {
   const { hours, scheduling } = await getFlags(storeSlug);
   const now = at ?? Date.now();
   const cur = currentPeriod(hours, now);
@@ -44,7 +44,8 @@ export async function storeClock(storeSlug: string, at?: number, exceptCode?: st
   if (cur) return { configured: true, open: true, next: null, scheduling, slots: [], hours };
   const next = nextOpening(hours, now);
   let slots: Slot[] = [];
-  if (next && scheduling.enabled) {
+  // a loja (telefone e balcão) sempre pode pôr na fila da próxima abertura, com ou sem agendamento ligado
+  if (next && (scheduling.enabled || staff)) {
     const used = await taken(storeSlug, next.start, next.end, exceptCode);
     slots = slotsOf(next).map((at) => ({ at, left: Math.max(0, scheduling.perSlot - (used.get(at) ?? 0)) }));
   }
@@ -56,17 +57,16 @@ export async function storeClock(storeSlug: string, at?: number, exceptCode?: st
  * agendamento ligado, na abertura ou num intervalo que ainda tenha vaga.
  * Devolve a hora agendada (null = agora) ou a mensagem para o cliente.
  */
-export async function checkWhen(storeSlug: string, when: unknown, code: string): Promise<{ scheduledFor: Date | null } | string> {
-  const c = await storeClock(storeSlug, undefined, code);
+export async function checkWhen(storeSlug: string, when: unknown, code: string, staff = false): Promise<{ scheduledFor: Date | null } | string> {
+  const c = await storeClock(storeSlug, undefined, code, staff);
   if (c.open) return { scheduledFor: null };
   if (!c.next) return "A loja está fechada e ainda não tem horário de abertura.";
-  if (!c.scheduling.enabled) return "A loja está fechada agora. Volte no horário de funcionamento.";
+  if (!c.scheduling.enabled && !staff) return "A loja está fechada agora. Volte no horário de funcionamento.";
   const at = when === "abertura" ? c.next.start : typeof when === "number" ? when : NaN;
-  if (Number.isNaN(at)) return "Escolha se o pedido é para a abertura ou para um horário agendado.";
+  if (Number.isNaN(at)) return "A loja está fechada: escolha se o pedido entra na abertura ou num horário agendado.";
   const slot = c.slots.find((s) => s.at === at);
   if (!slot) return "Esse horário não está mais disponível. Escolha outro.";
-  if (slot.left <= 0) return `O horário das ${new Date(at).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" })} lotou. Escolha outro.`;
+  // o atendente pode passar do limite do intervalo (ele combinou com o cliente); o cardápio, não
+  if (slot.left <= 0 && !staff) return `O horário das ${new Date(at).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" })} lotou. Escolha outro.`;
   return { scheduledFor: new Date(at) };
 }
-
-export { SLOT_MIN };

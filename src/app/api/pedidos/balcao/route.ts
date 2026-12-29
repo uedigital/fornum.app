@@ -7,7 +7,8 @@ import { checkIncoming, fail } from "../../pagamentos/shared";
 /**
  * Pedido lançado pela loja (telefone ou balcão). Só com login (o proxy confere) e
  * nunca pela Cozinha. Passa pela mesma conferência do cardápio: preço pelo cardápio
- * salvo, distância pelo Google Maps, taxa, total e horário de funcionamento.
+ * salvo, distância pelo Google Maps, taxa e total. Com a loja fechada, o atendente põe
+ * o pedido na fila da abertura ou num horário agendado (mesmo com o agendamento desligado).
  */
 export async function POST(req: NextRequest) {
   if (req.headers.get(H_ROLE) === "cozinha") return fail(403, "A Cozinha não lança pedidos.");
@@ -28,7 +29,7 @@ export async function POST(req: NextRequest) {
   if (!method) return fail(400, "Escolha a forma de pagamento.");
 
   const code = await newStaffCode(store.slug, canal === "balcao" ? "B" : "T");
-  const order = await checkIncoming(store, { ...body!.pedido, code });
+  const order = await checkIncoming(store, { ...body!.pedido, code }, true);
   if (order instanceof Response) return order;
   if (method === "dinheiro" && order.changeForCents != null && order.changeForCents < order.totalCents) return fail(400, "O troco precisa ser para um valor acima do total.");
 

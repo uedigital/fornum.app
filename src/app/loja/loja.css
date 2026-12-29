@@ -482,3 +482,5 @@ dialog.new-order { width: min(1080px, calc(100vw - 24px)); }
   .new-order .modal-body.no-body { grid-template-columns: minmax(0, 1fr); }
   .no-summary { position: static; border-left: 0; padding-left: 0; border-top: 1px solid var(--rule); padding-top: var(--s-md); }
 }
+.no-when { display: flex; flex-direction: column; gap: 8px; padding: var(--s-sm); border: 1px solid var(--accent); border-radius: var(--r-card); }
+.no-when legend { font-size: var(--t-sm); font-weight: 600; padding: 0 4px; }

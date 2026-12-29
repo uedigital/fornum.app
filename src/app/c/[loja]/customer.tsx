@@ -135,6 +135,9 @@ export function CustomerForm({ initial, submitLabel, onSave, onCancel }: { initi
         <input type="checkbox" checked={c.marketingOptIn} onChange={(e) => setC((v) => ({ ...v, marketingOptIn: e.target.checked }))} />
         <span>{optInText(storeName)}</span>
       </label>
+      <p className="cx-terms">
+        Ao continuar, você concorda com os <a href="/termos" target="_blank" rel="noreferrer">termos de uso</a> e a <a href="/privacidade" target="_blank" rel="noreferrer">política de privacidade</a>.
+      </p>
       <button type="submit" className="cx-cta">{submitLabel}</button>
       {onCancel && <button type="button" className="cx-link cx-center" onClick={onCancel}>Cancelar</button>}
     </form>
