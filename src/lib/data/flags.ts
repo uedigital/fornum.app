@@ -43,15 +43,19 @@ export interface FinanceSettings {
   pizzasPerMonth: number | null;
   /** taxa média de cartão e Pix sobre a venda, em % */
   paymentFeePct: number;
-  /** imposto sobre a venda (Simples Nacional, por exemplo), em % */
+  /** imposto sobre a venda do que a loja produz (pizza, doce), em %: no Simples, Anexo I começa em 4% */
   taxPct: number;
+  /** imposto sobre a revenda de bebidas industrializadas, em %: menor, porque PIS, Cofins e ICMS já foram pagos antes (monofásico e ST) */
+  resaleTaxPct: number;
+  /** categorias do cardápio que são revenda (bebidas) */
+  resaleCategoryIds: string[] | null;
   /** lucro que a loja quer em cada venda, em % */
   profitPct: number;
 }
 
 export const FINANCE_DEFAULT: FinanceSettings = {
   rentCents: 0, powerCents: 0, internetCents: 0, proLaboreCents: 0, salariesCents: 0, otherCents: 0,
-  pizzasPerMonth: null, paymentFeePct: 3, taxPct: 0, profitPct: 20,
+  pizzasPerMonth: null, paymentFeePct: 3, taxPct: 0, resaleTaxPct: 0, resaleCategoryIds: null, profitPct: 20,
 };
 
 export interface StoreOverride {

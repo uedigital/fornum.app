@@ -47,6 +47,7 @@ export function FinanceView(props: {
   recipes: Record<string, RecipeLine[]>;
   products: Prod[];
   menuCategories: { id: string; name: string }[];
+  resaleCategoryIds: string[];
 }) {
   const router = useRouter();
   const [tab, setTab] = useState(["resultado", "notas", "custos", "precos"].includes(props.tab) ? props.tab : "resultado");
@@ -81,7 +82,7 @@ export function FinanceView(props: {
       </div>
       {tab === "resultado" && <Result {...props} />}
       {tab === "notas" && <Invoices categories={props.categories} invoices={props.invoices} monthLabel={props.totals.label} onChange={() => router.refresh()} />}
-      {tab === "custos" && <Costs settings={props.settings} sold30={props.sold30} onSaved={() => router.refresh()} />}
+      {tab === "custos" && <Costs settings={props.settings} sold30={props.sold30} menuCategories={props.menuCategories} resaleIds={props.resaleCategoryIds} onSaved={() => router.refresh()} />}
       {tab === "precos" && <Prices {...props} onSaved={() => router.refresh()} />}
     </>
   );
@@ -103,7 +104,12 @@ function Result({ totals: t, prev, categories, settings }: { totals: MonthTotals
         <div className="result-list num">
           <div><span>Vendas no Fornum ({t.orders} {t.orders === 1 ? "pedido" : "pedidos"})</span><span>{money(t.salesCents)}</span></div>
           <div><span>Taxas de cartão e Pix (estimativa de {pct(settings.paymentFeePct)})</span><span>−{money(t.feesCents)}</span></div>
-          {settings.taxPct > 0 && <div><span>Imposto sobre a venda ({pct(settings.taxPct)})</span><span>−{money(t.taxCents)}</span></div>}
+          {(settings.taxPct > 0 || settings.resaleTaxPct > 0) && (
+            <div>
+              <span>Imposto ({pct(settings.taxPct)} na produção, {pct(settings.resaleTaxPct)} nas bebidas de revenda: {money(t.resaleCents)} de bebidas no mês)</span>
+              <span>−{money(t.taxCents)}</span>
+            </div>
+          )}
           <div><span>Compras (notas de compra)</span><span>−{money(t.purchasesCents)}</span></div>
           <div><span>Custos fixos</span><span>−{money(t.fixedCostsCents)}</span></div>
           <div><span>Motoboys (pagos pelo caixa)</span><span>−{money(t.couriersCents)}</span></div>
@@ -423,14 +429,15 @@ function InvoiceDialog({ open, categories, onClose, onSaved }: { open: boolean; 
 
 // ---------- custos fixos ----------
 
-function Costs({ settings, sold30, onSaved }: { settings: FinanceSettings; sold30: number; onSaved: () => void }) {
-  const [s, setS] = useState(settings);
+function Costs({ settings, sold30, menuCategories, resaleIds, onSaved }: { settings: FinanceSettings; sold30: number; menuCategories: { id: string; name: string }[]; resaleIds: string[]; onSaved: () => void }) {
+  const [s, setS] = useState<FinanceSettings>({ ...settings, resaleCategoryIds: settings.resaleCategoryIds ?? resaleIds });
+  const resale = new Set(s.resaleCategoryIds ?? []);
   const [msg, setMsg] = useState<{ ok?: string; erro?: string }>({});
   const [busy, setBusy] = useState(false);
   const set = (k: keyof FinanceSettings) => (v: number) => setS({ ...s, [k]: v });
   const total = fixedTotal(s);
   const pizzas = s.pizzasPerMonth ?? sold30;
-  const numField = (k: "paymentFeePct" | "taxPct" | "profitPct", label: string, hint: string) => (
+  const numField = (k: "paymentFeePct" | "taxPct" | "resaleTaxPct" | "profitPct", label: string, hint: string) => (
     <label className="field">
       <span>{label}</span>
       <span className="input-money"><input className="input num" inputMode="decimal" value={String(s[k]).replace(".", ",")} onChange={(e) => { const v = Number(e.target.value.replace(",", ".")); if (Number.isFinite(v)) setS({ ...s, [k]: v }); }} /><span>%</span></span>
@@ -483,11 +490,28 @@ function Costs({ settings, sold30, onSaved }: { settings: FinanceSettings; sold3
       </div>
 
       <h3>Porcentagens sobre a venda</h3>
-      <div className="fin-grid fin-grid--3">
+      <div className="fin-grid">
         {numField("paymentFeePct", "Taxa média de cartão e Pix", "Média do que a maquininha e o Mercado Pago cobram.")}
-        {numField("taxPct", "Imposto sobre a venda", "Simples Nacional ou outro regime. Confirme com o contador.")}
         {numField("profitPct", "Lucro desejado", "A meta do Fornum é 20%.")}
       </div>
+
+      <h3>Imposto sobre a venda</h3>
+      <p className="muted">
+        Pizza e bebida pagam diferente. A pizza é produção da casa e paga o imposto cheio (no Simples Nacional, Anexo I, a partir de 4%). Refrigerante, água e cerveja fechados são revenda: o PIS, a Cofins e o ICMS já foram pagos antes (monofásico e substituição tributária), então o imposto é menor. Suco natural e drinque feitos na casa entram como produção. As duas porcentagens são do seu contador.
+      </p>
+      <div className="fin-grid">
+        {numField("taxPct", "Imposto na produção da casa", "Pizza, doce, suco natural. A alíquota efetiva do DAS.")}
+        {numField("resaleTaxPct", "Imposto nas bebidas de revenda", "Refrigerante, água, cerveja fechados.")}
+      </div>
+      <fieldset className="field">
+        <legend>Categorias do cardápio que são revenda</legend>
+        <div className="chips" role="group">
+          {menuCategories.map((c) => (
+            <button key={c.id} type="button" className="btn btn--ghost" aria-pressed={resale.has(c.id)} onClick={() => setS({ ...s, resaleCategoryIds: resale.has(c.id) ? [...resale].filter((x) => x !== c.id) : [...resale, c.id] })}>{c.name}</button>
+          ))}
+        </div>
+        <small className="muted">No combo com refri, a parte do refri entra como revenda pelo preço médio das bebidas. Na nota fiscal, o combo também precisa sair com a pizza e o refri separados, cada um com o seu NCM.</small>
+      </fieldset>
       {msg.ok && <div className="notice notice--ok" role="status">{msg.ok}</div>}
       {msg.erro && <div className="notice notice--alert" role="alert">{msg.erro}</div>}
       <div><button type="submit" className="btn btn--primary" disabled={busy}>{busy ? "Salvando…" : "Salvar custos"}</button></div>
@@ -497,7 +521,8 @@ function Costs({ settings, sold30, onSaved }: { settings: FinanceSettings; sold3
 
 // ---------- preço sugerido ----------
 
-function Prices({ settings, sold30, ingredients, recipes, products, menuCategories, onSaved }: { settings: FinanceSettings; sold30: number; ingredients: Ingredient[]; recipes: Record<string, RecipeLine[]>; products: Prod[]; menuCategories: { id: string; name: string }[]; onSaved: () => void }) {
+function Prices({ settings, sold30, ingredients, recipes, products, menuCategories, resaleCategoryIds, onSaved }: { settings: FinanceSettings; sold30: number; ingredients: Ingredient[]; recipes: Record<string, RecipeLine[]>; products: Prod[]; menuCategories: { id: string; name: string }[]; resaleCategoryIds: string[]; onSaved: () => void }) {
+  const taxOf = (p: Prod) => (resaleCategoryIds.includes(p.categoryId) ? settings.resaleTaxPct : settings.taxPct);
   const [sel, setSel] = useState<string | null>(null);
   const [showIng, setShowIng] = useState(false);
   const ing = useMemo(() => new Map(ingredients.map((i) => [i.key, i])), [ingredients]);
@@ -506,7 +531,7 @@ function Prices({ settings, sold30, ingredients, recipes, products, menuCategori
   const cmvOf = (lines: RecipeLine[] = []) => lines.reduce((t, l) => t + (ing.get(l.key)?.costPerBase ?? 0) * l.qty, 0);
   const rows = products.map((p) => {
     const cmv = cmvOf(recipes[p.id]);
-    const r = priceFor({ cmvCents: cmv, fixedPerUnitCents: p.isPizza ? fixedPer : 0, feePct: settings.paymentFeePct, taxPct: settings.taxPct, profitPct: settings.profitPct, priceCents: p.priceCents });
+    const r = priceFor({ cmvCents: cmv, fixedPerUnitCents: p.isPizza ? fixedPer : 0, feePct: settings.paymentFeePct, taxPct: taxOf(p), profitPct: settings.profitPct, priceCents: p.priceCents });
     return { p, cmv, r };
   });
   const groups = menuCategories.map((c) => ({ c, rows: rows.filter((x) => x.p.categoryId === c.id) })).filter((g) => g.rows.length);
@@ -519,7 +544,7 @@ function Prices({ settings, sold30, ingredients, recipes, products, menuCategori
       <section className="panel">
         <h2>Como o preço é calculado</h2>
         <p className="muted">
-          Preço = (insumos da ficha técnica + custo fixo de cada pizza) ÷ (1 − taxa {pct(settings.paymentFeePct)} − imposto {pct(settings.taxPct)} − lucro {pct(settings.profitPct)}). O custo dos insumos vem da última nota de compra de cada produto.
+          Preço = (insumos da ficha técnica + custo fixo de cada pizza) ÷ (1 − taxa {pct(settings.paymentFeePct)} − imposto − lucro {pct(settings.profitPct)}). Imposto de {pct(settings.taxPct)} no que a casa produz e {pct(settings.resaleTaxPct)} nas bebidas de revenda. O custo dos insumos vem da última nota de compra de cada produto.
           {pizzas > 0 ? ` Custo fixo por pizza hoje: ${money(Math.round(fixedPer))}.` : " Informe os custos fixos e as pizzas por mês na aba Custos fixos."}
         </p>
         <p className="fin-summary">
@@ -561,7 +586,7 @@ function Prices({ settings, sold30, ingredients, recipes, products, menuCategori
         </section>
         <section className="panel fin-recipe" aria-live="polite">
           {selected ? (
-            <RecipeEditor key={selected.p.id} product={selected.p} lines={recipes[selected.p.id] ?? []} ingredients={ingredients} ing={ing} fixedPer={selected.p.isPizza ? fixedPer : 0} settings={settings} onSaved={onSaved} />
+            <RecipeEditor key={selected.p.id} product={selected.p} lines={recipes[selected.p.id] ?? []} ingredients={ingredients} ing={ing} fixedPer={selected.p.isPizza ? fixedPer : 0} settings={{ ...settings, taxPct: taxOf(selected.p) }} onSaved={onSaved} />
           ) : (
             <p className="empty">Escolha um produto para montar a ficha técnica e ver o preço sugerido.</p>
           )}

@@ -272,6 +272,8 @@ export interface MonthTotals {
   orders: number;
   /** estimativa: vendas × taxa média de cartão e Pix */
   feesCents: Cents;
+  /** vendas de revenda (bebidas), com imposto menor */
+  resaleCents: Cents;
   taxCents: Cents;
   purchasesCents: Cents;
   purchasesByCategory: Record<string, Cents>;
@@ -282,17 +284,36 @@ export interface MonthTotals {
 const monthLabel = (m: string) => new Date(`${m}-15T12:00:00Z`).toLocaleDateString("pt-BR", { month: "long", year: "numeric", timeZone: "UTC" });
 
 /** Resultado do mês a partir do banco: vendas, compras por categoria, motoboys e os custos fixos informados. */
-export async function monthTotals(storeSlug: string, month: string, s: FinanceSettings): Promise<MonthTotals> {
+/** Categorias de revenda: as que a loja marcou, ou as de bebida. */
+export function resaleCategories(s: FinanceSettings, categories: { id: string; name: string }[]) {
+  if (s.resaleCategoryIds) return new Set(s.resaleCategoryIds);
+  return new Set(categories.filter((c) => /bebida/i.test(`${c.id} ${c.name}`)).map((c) => c.id));
+}
+
+/**
+ * Combo com refri: a parte do refri é revenda (imposto menor). O Fornum separa pelo preço médio das bebidas,
+ * do mesmo jeito que a nota fiscal precisa discriminar a pizza e o refri do combo.
+ */
+export async function monthTotals(storeSlug: string, month: string, s: FinanceSettings, resaleIds: Set<string> = new Set(), comboDrinkCents: Map<string, number> = new Map()): Promise<MonthTotals> {
   const sql = await ready();
   const base = { month, label: monthLabel(month), fixedCostsCents: fixedTotal(s) };
-  if (!sql) return { ...base, salesCents: 0, orders: 0, feesCents: 0, taxCents: 0, purchasesCents: 0, purchasesByCategory: {}, couriersCents: 0 };
+  if (!sql) return { ...base, salesCents: 0, orders: 0, feesCents: 0, resaleCents: 0, taxCents: 0, purchasesCents: 0, purchasesByCategory: {}, couriersCents: 0 };
   // mês no horário de Brasília (UTC−3, sem horário de verão)
   const [y, mo] = month.split("-").map(Number);
   const start = new Date(Date.UTC(y, mo - 1, 1, 3));
   const end = new Date(Date.UTC(y, mo, 1, 3));
-  const [sales] = await sql<{ total: string | null; n: string }[]>`
-    select sum(total_cents)::text as total, count(*)::text as n from orders
+  const orderRows = await sql<{ total_cents: number; items: { qty: number; unitCents: number; pick?: { productId?: string } }[] }[]>`
+    select total_cents, items from orders
     where store_slug = ${storeSlug} and status <> 'cancelado' and payment_status in ('aprovado', 'na_entrega') and created_at >= ${start} and created_at < ${end}`;
+  const sales = { total: orderRows.reduce((t, o) => t + o.total_cents, 0), n: orderRows.length };
+  // receita de revenda (bebidas): imposto menor no Simples (monofásico e ST)
+  const resaleOf = (l: { qty: number; unitCents: number; pick?: { productId?: string } }) => {
+    const id = l.pick?.productId ?? "";
+    if (resaleIds.has(id)) return l.qty * l.unitCents;
+    const drink = comboDrinkCents.get(id);
+    return drink ? l.qty * Math.min(l.unitCents, drink) : 0;
+  };
+  const resaleCents = orderRows.reduce((t, o) => t + (o.items ?? []).reduce((u, l) => u + resaleOf(l), 0), 0);
   const cats = await sql<{ category_id: string; total: string }[]>`
     select category_id, sum(total)::text as total from (
       select i.category_id, i.total_cents as total from purchase_items i join purchase_invoices p on p.id = i.invoice_id
@@ -311,7 +332,8 @@ export async function monthTotals(storeSlug: string, month: string, s: FinanceSe
     salesCents,
     orders: Number(sales?.n ?? 0),
     feesCents: Math.round((salesCents * s.paymentFeePct) / 100),
-    taxCents: Math.round((salesCents * s.taxPct) / 100),
+    resaleCents,
+    taxCents: Math.round(((salesCents - resaleCents) * s.taxPct + resaleCents * s.resaleTaxPct) / 100),
     purchasesCents: Object.values(purchasesByCategory).reduce((a, b) => a + b, 0),
     purchasesByCategory,
     couriersCents: Number(couriers?.total ?? 0),

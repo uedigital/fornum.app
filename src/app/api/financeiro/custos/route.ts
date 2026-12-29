@@ -17,9 +17,10 @@ export async function PUT(req: NextRequest) {
     rentCents: cents(b.rentCents), powerCents: cents(b.powerCents), internetCents: cents(b.internetCents),
     proLaboreCents: cents(b.proLaboreCents), salariesCents: cents(b.salariesCents), otherCents: cents(b.otherCents),
     pizzasPerMonth: n !== null && n > 0 && n < 1_000_000 ? n : null,
-    paymentFeePct: pct(b.paymentFeePct, 30), taxPct: pct(b.taxPct, 40), profitPct: pct(b.profitPct ?? 20, 60),
+    paymentFeePct: pct(b.paymentFeePct, 30), taxPct: pct(b.taxPct, 40), resaleTaxPct: pct(b.resaleTaxPct, 40), profitPct: pct(b.profitPct ?? 20, 60),
+    resaleCategoryIds: Array.isArray(b.resaleCategoryIds) ? b.resaleCategoryIds.filter((x) => typeof x === "string").slice(0, 50) : null,
   };
-  if (s.paymentFeePct + s.taxPct + s.profitPct >= 90) return bad(400, "Taxa, imposto e lucro somados passam de 90% da venda.");
+  if (s.paymentFeePct + Math.max(s.taxPct, s.resaleTaxPct) + s.profitPct >= 90) return bad(400, "Taxa, imposto e lucro somados passam de 90% da venda.");
   await setFinanceSettings(who.store.slug, s);
   return Response.json({ ok: true, custos: s });
 }
