@@ -574,3 +574,6 @@ dialog.new-order { width: min(1080px, calc(100vw - 24px)); }
 .input-pct .input { padding-right: 30px; text-align: right; }
 .input-pct > span { position: absolute; right: 10px; top: 50%; translate: 0 -50%; font-size: var(--t-sm); color: var(--muted); pointer-events: none; }
 .fin-grid--3 { grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); }
+.fin-tiers { display: grid; gap: var(--s-sm); }
+.fin-tier { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: var(--s-md); align-items: end; padding: var(--s-sm) var(--s-md); border-radius: var(--r-card); background: var(--paper-2); }
+.fin-tier-name { display: grid; gap: 4px; padding-bottom: 10px; }

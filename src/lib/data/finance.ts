@@ -263,7 +263,14 @@ export async function saveRecipe(storeSlug: string, productId: string, lines: Re
 
 export async function getFinanceSettings(storeSlug: string): Promise<FinanceSettings> {
   const { finance } = await getFlags(storeSlug);
-  return { ...FINANCE_DEFAULT, ...(finance ?? {}) };
+  const s = { ...FINANCE_DEFAULT, ...(finance ?? {}) };
+  // custos salvos antes da tabela por faixa: entram a tabela da maquininha e as taxas do Mercado Pago na hora
+  if (finance && (finance.feesVersion ?? 1) < 2) {
+    Object.assign(s, { cardTiers: FINANCE_DEFAULT.cardTiers, feesVersion: 2, mixPixPct: 0, cardPixPct: 0 });
+    if (!finance.mpCreditPct) s.mpCreditPct = FINANCE_DEFAULT.mpCreditPct;
+    if (!finance.mpPixPct) s.mpPixPct = FINANCE_DEFAULT.mpPixPct;
+  }
+  return s;
 }
 
 export async function setFinanceSettings(storeSlug: string, s: FinanceSettings) {
@@ -319,11 +326,12 @@ export function resaleCategories(s: FinanceSettings, categories: { id: string; n
  * do mesmo jeito que a nota fiscal precisa discriminar a pizza e o refri do combo.
  */
 /** Taxa de cada pedido: Mercado Pago pelo cardápio (crédito ou Pix), maquininha (pela mistura) ou dinheiro (zero). */
-export function feeOf(s: FinanceSettings, method: string, status: string) {
+export function feeOf(s: FinanceSettings, method: string, status: string, monthSalesCents = 0) {
+  // pelo cardápio: Mercado Pago (crédito à vista na hora ou Pix); boleto não é oferecido
   if (status === "aprovado") return method === "pix" ? s.mpPixPct : s.mpCreditPct;
   if (method === "dinheiro") return 0;
   if (method === "pix") return 0;
-  return cardFeePct(s);
+  return cardFeePct(s, monthSalesCents);
 }
 
 export async function monthTotals(storeSlug: string, month: string, s: FinanceSettings, resaleIds: Set<string> = new Set(), comboDrinkCents: Map<string, number> = new Map()): Promise<MonthTotals> {
@@ -363,7 +371,7 @@ export async function monthTotals(storeSlug: string, month: string, s: FinanceSe
     ...base,
     salesCents,
     orders: Number(sales?.n ?? 0),
-    feesCents: Math.round(orderRows.reduce((t, o) => t + (o.total_cents * feeOf(s, o.payment_method, o.payment_status)) / 100, 0)),
+    feesCents: Math.round(orderRows.reduce((t, o) => t + (o.total_cents * feeOf(s, o.payment_method, o.payment_status, sales.total)) / 100, 0)),
     resaleCents,
     taxCents: Math.round(((salesCents - resaleCents) * s.taxPct + resaleCents * s.resaleTaxPct) / 100),
     purchasesCents: Object.values(purchasesByCategory).reduce((a, b) => a + b, 0),

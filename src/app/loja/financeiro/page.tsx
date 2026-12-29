@@ -47,7 +47,7 @@ async function Loaded({ searchParams }: { searchParams: Promise<{ mes?: string; 
   ]);
   // taxa usada no preço sugerido: a que de fato saiu nas vendas (este mês e o anterior); sem vendas, a da maquininha
   const sales = totals.salesCents + prev.salesCents;
-  const feePct = sales > 0 ? Math.round(((totals.feesCents + prev.feesCents) / sales) * 10000) / 100 : Math.round(cardFeePct(settings) * 100) / 100;
+  const feePct = sales > 0 ? Math.round(((totals.feesCents + prev.feesCents) / sales) * 10000) / 100 : Math.round(cardFeePct(settings, prev.salesCents) * 100) / 100;
   return (
     <FinanceView
       feeFromSales={sales > 0}

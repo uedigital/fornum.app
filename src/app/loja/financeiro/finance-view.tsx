@@ -7,6 +7,7 @@ import { MoneyField } from "@/components/money-field";
 import { money } from "@/lib/money";
 import { priceFor } from "@/lib/pricing";
 import type { FinanceSettings } from "@/lib/data/flags";
+import { cardFeePct, cardTierFor, type CardTier } from "@/lib/fees";
 import type { DraftItem, Ingredient, MonthTotals, RecipeLine } from "@/lib/data/finance";
 import type { ExpenseCategory, PurchaseInvoice, PurchaseInvoiceItem } from "@/lib/types";
 
@@ -19,6 +20,7 @@ const SOURCE_LABEL: Record<PurchaseInvoiceItem["categorySource"], string> = {
   loja: "Escolhida pela loja",
 };
 const UNIT_LABEL = { g: "g", ml: "ml", un: "un" } as const;
+const pct2 = (v: number) => `${v.toLocaleString("pt-BR", { maximumFractionDigits: 2 })}%`;
 const pct = (v: number) => `${v < 0 ? "−" : ""}${Math.abs(v).toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%`;
 const fixedTotal = (s: FinanceSettings) => s.rentCents + s.powerCents + s.internetCents + s.proLaboreCents + s.salariesCents + s.otherCents;
 /** custo por grama em centavos → "R$ 32,50/kg" */
@@ -102,7 +104,7 @@ export function FinanceView(props: {
       </div>
       {tab === "resultado" && <Result {...props} />}
       {tab === "notas" && <Invoices categories={props.categories} invoices={props.invoices} monthLabel={props.totals.label} month={props.month} onChange={(mes) => (mes && mes !== props.month ? go({ mes, aba: "notas" }) : router.refresh())} />}
-      {tab === "custos" && <Costs feeUsed={props.settings.paymentFeePct} feeFromSales={props.feeFromSales} settings={props.settings} sold30={props.sold30} menuCategories={props.menuCategories} resaleIds={props.resaleCategoryIds} onSaved={() => router.refresh()} />}
+      {tab === "custos" && <Costs monthSalesCents={props.totals.salesCents} monthLabel={props.totals.label} feeUsed={props.settings.paymentFeePct} feeFromSales={props.feeFromSales} settings={props.settings} sold30={props.sold30} menuCategories={props.menuCategories} resaleIds={props.resaleCategoryIds} onSaved={() => router.refresh()} />}
       {tab === "precos" && <Prices {...props} onSaved={() => router.refresh()} />}
     </>
   );
@@ -460,7 +462,7 @@ function InvoiceDialog({ open, categories, onClose, onSaved }: { open: boolean; 
 
 // ---------- custos fixos ----------
 
-function Costs({ settings, sold30, menuCategories, resaleIds, onSaved, feeUsed, feeFromSales }: { feeUsed: number; feeFromSales: boolean; settings: FinanceSettings; sold30: number; menuCategories: { id: string; name: string }[]; resaleIds: string[]; onSaved: () => void }) {
+function Costs({ settings, sold30, menuCategories, resaleIds, onSaved, feeUsed, feeFromSales, monthSalesCents, monthLabel }: { monthSalesCents: number; monthLabel: string; feeUsed: number; feeFromSales: boolean; settings: FinanceSettings; sold30: number; menuCategories: { id: string; name: string }[]; resaleIds: string[]; onSaved: () => void }) {
   const [s, setS] = useState<FinanceSettings>({ ...settings, resaleCategoryIds: settings.resaleCategoryIds ?? resaleIds });
   const resale = new Set(s.resaleCategoryIds ?? []);
   const [msg, setMsg] = useState<{ ok?: string; erro?: string }>({});
@@ -468,12 +470,15 @@ function Costs({ settings, sold30, menuCategories, resaleIds, onSaved, feeUsed, 
   const set = (k: keyof FinanceSettings) => (v: number) => setS({ ...s, [k]: v });
   const total = fixedTotal(s);
   const pizzas = s.pizzasPerMonth ?? sold30;
-  type PctKey = "taxPct" | "resaleTaxPct" | "profitPct" | "cardDebitPct" | "cardCreditPct" | "voucherPct" | "mixDebitPct" | "mixCreditPct" | "mixVoucherPct" | "mpCreditPct" | "mpPixPct";
+  type PctKey = "taxPct" | "resaleTaxPct" | "profitPct" | "cardPixPct" | "voucherPct" | "mixDebitPct" | "mixCreditPct" | "mixPixPct" | "mixVoucherPct" | "mpCreditPct" | "mpPixPct";
   const numField = (k: PctKey, label: string, hint?: string) => (
     <PctField key={k} label={label} hint={hint} value={s[k]} onChange={(v) => setS({ ...s, [k]: v })} />
   );
-  const mix = s.mixDebitPct + s.mixCreditPct + s.mixVoucherPct;
-  const mixAvg = mix ? (s.cardDebitPct * s.mixDebitPct + s.cardCreditPct * s.mixCreditPct + s.voucherPct * s.mixVoucherPct) / mix : 0;
+  const mix = s.mixDebitPct + s.mixCreditPct + s.mixPixPct + s.mixVoucherPct;
+  const tier = cardTierFor(s, monthSalesCents);
+  const mixAvg = cardFeePct(s, monthSalesCents);
+  const setTier = (i: number, k: keyof CardTier, v: number) => setS({ ...s, cardTiers: s.cardTiers.map((x, j) => (j === i ? { ...x, [k]: v } : x)) });
+  const tierName = (i: number) => (i === 0 ? (s.cardTiers[1] ? `Até ${money(s.cardTiers[1].fromCents)}` : "Qualquer faturamento") : `Acima de ${money(s.cardTiers[i].fromCents)}`);
   return (
     <form
       className="panel fin-costs"
@@ -520,31 +525,47 @@ function Costs({ settings, sold30, menuCategories, resaleIds, onSaved, feeUsed, 
       </div>
 
       <h3>Taxas da maquininha</h3>
-      <p className="muted">A taxa exata de cada tipo está no app ou no contrato da maquininha. Como o Fornum não sabe se cada pagamento na maquininha foi débito, crédito ou vale, informe também quanto das vendas nela costuma ser de cada tipo.</p>
-      <div className="fin-grid fin-grid--3">
-        {numField("cardDebitPct", "Débito")}
-        {numField("cardCreditPct", "Crédito à vista")}
-        {numField("voucherPct", "Vale-refeição e alimentação")}
+      <p className="muted">Tabela da sua maquininha (Visa e Mastercard, recebimento em 1 dia útil, já com a antecipação). A taxa cai conforme o faturamento do mês, e o Fornum escolhe a faixa pelas vendas do mês. Se a maquininha mudar a tabela, altere aqui.</p>
+      <div className="fin-tiers">
+        {s.cardTiers.map((x, i) => (
+          <div className="fin-tier" key={i}>
+            {i === 0 ? (
+              <div className="fin-tier-name"><span className="muted">Faixa</span><strong>{tierName(0)}</strong></div>
+            ) : (
+              <MoneyField label="Faturamento do mês acima de" cents={x.fromCents} onChange={(v) => setTier(i, "fromCents", v)} />
+            )}
+            <PctField label="Débito" value={x.debitPct} onChange={(v) => setTier(i, "debitPct", v)} />
+            <PctField label="Crédito à vista" value={x.creditPct} onChange={(v) => setTier(i, "creditPct", v)} />
+          </div>
+        ))}
       </div>
       <div className="fin-grid fin-grid--3">
-        {numField("mixDebitPct", "Das vendas na maquininha, débito é")}
-        {numField("mixCreditPct", "Crédito é")}
-        {numField("mixVoucherPct", "Vale é")}
+        {numField("cardPixPct", "Pix na maquininha")}
+        {numField("voucherPct", "Vale-refeição e alimentação", "Não está na tabela: confira no contrato do vale.")}
+      </div>
+      <p className="muted">O Fornum não sabe que tipo de pagamento entrou na maquininha. Informe quanto das vendas nela costuma ser de cada tipo.</p>
+      <div className="fin-grid fin-grid--3">
+        {numField("mixDebitPct", "Débito")}
+        {numField("mixCreditPct", "Crédito")}
+        {numField("mixPixPct", "Pix")}
+        {numField("mixVoucherPct", "Vale")}
       </div>
       {Math.round(mix) !== 100 ? (
-        <p className="field-error">Débito, crédito e vale precisam somar 100%. Hoje somam {pct(mix)}.</p>
+        <p className="field-error">Débito, crédito, Pix e vale precisam somar 100%. Hoje somam {pct(mix)}.</p>
       ) : (
-        <p className="muted num">Taxa média na maquininha: {pct(mixAvg)}.</p>
+        <p className="muted num">
+          {monthLabel}: {money(monthSalesCents)} em vendas no Fornum, vale a faixa “{tierName(s.cardTiers.indexOf(tier))}” (débito {pct2(tier.debitPct)}, crédito {pct2(tier.creditPct)}). Taxa média na maquininha: {pct2(Math.round(mixAvg * 100) / 100)}.
+        </p>
       )}
 
       <h3>Taxas do Mercado Pago (pagamento pelo cardápio)</h3>
-      <p className="muted">As taxas exatas estão no painel do Mercado Pago, em Seu negócio, Custos. O Fornum sabe se cada pedido pelo cardápio foi Pix ou crédito.</p>
+      <p className="muted">Pelo cardápio o cliente paga com Pix ou crédito à vista, sem parcelar e sem boleto. O dinheiro cai na hora. O Fornum sabe se cada pedido foi Pix ou crédito.</p>
       <div className="fin-grid">
-        {numField("mpCreditPct", "Crédito no Mercado Pago")}
-        {numField("mpPixPct", "Pix no Mercado Pago")}
+        {numField("mpCreditPct", "Crédito à vista, recebimento na hora")}
+        {numField("mpPixPct", "Pix, recebimento na hora")}
       </div>
       <p className="muted num">
-        {feeFromSales ? `Pelas vendas deste mês e do anterior, a taxa média que saiu foi de ${pct(feeUsed)}. É essa que entra no preço sugerido.` : `Ainda sem vendas: o preço sugerido usa a taxa média da maquininha (${pct(feeUsed)}).`}
+        {feeFromSales ? `Pelas vendas deste mês e do anterior, a taxa média que saiu foi de ${pct2(feeUsed)}. É essa que entra no preço sugerido.` : `Ainda sem vendas: o preço sugerido usa a taxa média da maquininha (${pct2(feeUsed)}).`}
       </p>
 
       <h3>Lucro desejado</h3>

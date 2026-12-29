@@ -4,6 +4,9 @@ import { ready } from "@/lib/db";
 import type { Scheduling, StoreHours } from "@/lib/hours";
 import type { CourierPayRule, DeliverySettings, DistanceBand } from "@/lib/types";
 import * as mock from "./mock";
+import { CARD_TIERS_DEFAULT, type CardTier } from "@/lib/fees";
+
+export { cardFeePct, cardTierFor, CARD_TIERS_DEFAULT, type CardTier } from "@/lib/fees";
 
 export interface StoreFlags {
   /** mostra os pedidos, conversas, clientes e mesas de exemplo junto com os reais */
@@ -43,15 +46,19 @@ export interface FinanceSettings {
   pizzasPerMonth: number | null;
   /** taxa média de cartão e Pix sobre a venda, em %: calculada pelas taxas abaixo e pelo jeito que os clientes pagaram */
   paymentFeePct: number;
-  /** maquininha: taxa de cada tipo, em % */
-  cardDebitPct: number;
-  cardCreditPct: number;
+  /** maquininha: taxas por faixa de faturamento do mês (a faixa vale quando o mês passa de fromCents) */
+  cardTiers: CardTier[];
+  /** maquininha: Pix e vale, em % (não mudam com o faturamento) */
+  cardPixPct: number;
   voucherPct: number;
-  /** maquininha: quanto das vendas nela é débito, crédito e vale (soma 100) */
+  /** maquininha: quanto das vendas nela é débito, crédito, Pix e vale (soma 100) */
   mixDebitPct: number;
   mixCreditPct: number;
+  mixPixPct: number;
   mixVoucherPct: number;
-  /** Mercado Pago (pagamento pelo cardápio): taxa do crédito e do Pix, em % */
+  /** versão das taxas: 2 = tabela por faixa e Mercado Pago com recebimento na hora */
+  feesVersion?: number;
+  /** Mercado Pago (pagamento pelo cardápio): crédito à vista com recebimento na hora, e Pix, em % */
   mpCreditPct: number;
   mpPixPct: number;
   /** imposto sobre a venda do que a loja produz (pizza, doce), em %: no Simples, Anexo I começa em 4% */
@@ -67,7 +74,7 @@ export interface FinanceSettings {
 export const FINANCE_DEFAULT: FinanceSettings = {
   rentCents: 0, powerCents: 0, internetCents: 0, proLaboreCents: 0, salariesCents: 0, otherCents: 0,
   pizzasPerMonth: null, paymentFeePct: 3,
-  cardDebitPct: 0, cardCreditPct: 0, voucherPct: 0, mixDebitPct: 40, mixCreditPct: 50, mixVoucherPct: 10, mpCreditPct: 0, mpPixPct: 0, taxPct: 0, resaleTaxPct: 0, resaleCategoryIds: null, profitPct: 20,
+  cardTiers: CARD_TIERS_DEFAULT, cardPixPct: 0, voucherPct: 0, mixDebitPct: 40, mixCreditPct: 50, mixPixPct: 0, mixVoucherPct: 10, feesVersion: 2, mpCreditPct: 4.98, mpPixPct: 0.99, taxPct: 0, resaleTaxPct: 0, resaleCategoryIds: null, profitPct: 20,
 };
 
 export interface StoreOverride {
@@ -136,8 +143,3 @@ export function logoOf(storeSlug: string, flags: Pick<StoreFlags, "logoUrl">): s
   return storeSlug === "hugos-pizza" ? "/fotos/hugos-pizza/logo.webp" : null;
 }
 
-/** Taxa média da maquininha, pela mistura de débito, crédito e vale. */
-export function cardFeePct(s: FinanceSettings) {
-  const mix = s.mixDebitPct + s.mixCreditPct + s.mixVoucherPct || 1;
-  return (s.cardDebitPct * s.mixDebitPct + s.cardCreditPct * s.mixCreditPct + s.voucherPct * s.mixVoucherPct) / mix;
-}
