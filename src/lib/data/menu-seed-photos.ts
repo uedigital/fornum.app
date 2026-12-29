@@ -81,4 +81,16 @@ export const SEED_FIXES: { store: string; key: string; run: (doc: { products: Pr
       }
     },
   },
+  {
+    // o painel aberto antes do ajuste gravou por cima: volta só as fotos das Pepsi, sem mexer no nome
+    store: "hugos-pizza",
+    key: "pepsi-fotos-2-2026-12",
+    run: (doc) => {
+      for (const p of doc.products) {
+        if (p.imageUrl) continue;
+        if (/^pepsi\s*(zero|black)/i.test(p.name)) p.imageUrl = "/fotos/hugos-pizza/pepsi-zero.webp";
+        else if (/^pepsi\s*original/i.test(p.name)) p.imageUrl = "/fotos/hugos-pizza/pepsi.webp";
+      }
+    },
+  },
 ];
