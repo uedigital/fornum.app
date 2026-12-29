@@ -12,10 +12,10 @@ export const MAX_UPLOAD = 4 * 1024 * 1024;
 export class PhotoError extends Error {}
 
 /** Reduz, corta quadrado e grava. Devolve o endereço público da foto. */
-export async function savePhoto(storeSlug: string, input: Buffer): Promise<string> {
+export async function savePhoto(storeSlug: string, input: Buffer, shape: "quadrada" | "capa" = "quadrada"): Promise<string> {
   let data: Buffer;
   try {
-    data = await sharp(input, { failOn: "error" }).rotate().resize(900, 900, { fit: "cover", position: "attention" }).webp({ quality: 80 }).toBuffer();
+    data = await sharp(input, { failOn: "error" }).rotate().resize(shape === "capa" ? 1600 : 900, shape === "capa" ? 800 : 900, { fit: "cover", position: shape === "capa" ? "centre" : "attention" }).webp({ quality: 80 }).toBuffer();
   } catch {
     throw new PhotoError("Não consegui ler essa imagem. Envie JPG, PNG, WebP ou HEIC.");
   }

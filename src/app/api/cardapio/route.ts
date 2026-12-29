@@ -1,3 +1,4 @@
+import { setFlags } from "@/lib/data/flags";
 import type { NextRequest } from "next/server";
 import { getStoreBySlug } from "@/lib/data";
 import { invalidMenu, loadMenu, onlyAvailability, saveMenu } from "@/lib/data/menu";
@@ -35,10 +36,18 @@ export async function POST(req: NextRequest) {
   const store = await getStoreBySlug(String(form?.get("loja") ?? ""));
   if (!store) return fail(404, "Loja não encontrada.");
   const file = form?.get("foto");
+  const formato = form?.get("formato");
+  if ((formato === "capa" || formato === "logo") && form?.get("remover") === "1") {
+    await setFlags(store.slug, formato === "capa" ? { coverUrl: null } : { logoUrl: null });
+    return Response.json({ url: null });
+  }
   if (!(file instanceof File) || file.size === 0) return fail(400, "Escolha uma foto.");
   if (file.size > MAX_UPLOAD) return fail(413, "Foto grande demais. Envie até 4 MB.");
   try {
-    const url = await savePhoto(store.slug, Buffer.from(await file.arrayBuffer()));
+    const capa = formato === "capa";
+    const url = await savePhoto(store.slug, Buffer.from(await file.arrayBuffer()), capa ? "capa" : "quadrada");
+    if (capa) await setFlags(store.slug, { coverUrl: url });
+    if (formato === "logo") await setFlags(store.slug, { logoUrl: url });
     return Response.json({ url });
   } catch (e) {
     return fail(400, e instanceof PhotoError ? e.message : "Não deu para salvar a foto.");

@@ -517,3 +517,10 @@ dialog.new-order { width: min(1080px, calc(100vw - 24px)); }
 .opt-list { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .opt-list li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 140px) auto; gap: 6px; align-items: center; }
 @media (max-width: 560px) { .opt-list li { grid-template-columns: minmax(0, 1fr) minmax(0, 110px); } .opt-list li .btn { grid-column: 1 / -1; justify-self: start; } }
+.brand-form { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: var(--s-md); align-items: start; }
+@media (max-width: 720px) { .brand-form { grid-template-columns: minmax(0, 1fr); } }
+.brand-field { display: grid; gap: 6px; justify-items: start; min-width: 0; }
+.brand-label { font-weight: 600; font-size: var(--t-sm); }
+.brand-capa { width: 100%; aspect-ratio: 2 / 1; }
+.brand-logo { width: 140px; aspect-ratio: 1; border-radius: 50%; }
+.brand-field .field-ok { color: var(--ok-ink, var(--ink)); font-size: var(--t-sm); }

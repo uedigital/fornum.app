@@ -204,3 +204,6 @@ dialog.sheet::backdrop { background: var(--scrim); }
 .cx-thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: 10px; }
 .cx-thumb .cx-add { z-index: 1; }
 .cx-photo--img { display: block; width: 100%; object-fit: cover; }
+
+.cx-cover--img { display: block; width: 100%; height: 190px; object-fit: cover; object-position: 50% 30%; }
+.cx-logo--img { padding: 0; border-radius: 50%; object-fit: cover; background: var(--surface); box-shadow: 0 2px 8px rgb(0 0 0 / .18); }

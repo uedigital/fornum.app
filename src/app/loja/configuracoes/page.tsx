@@ -2,10 +2,11 @@ import { Suspense } from "react";
 import type { Metadata } from "next";
 import { connection } from "next/server";
 import { getCurrentStore, getDiningSettings } from "@/lib/data";
-import { getFlags } from "@/lib/data/flags";
+import { coverOf, getFlags, logoOf } from "@/lib/data/flags";
 import { ModeSwitch } from "./mode-switch";
 import { HoursForm } from "./hours-form";
 import { AddressForm } from "./address-form";
+import { BrandForm } from "./brand-form";
 import { currentSession } from "@/lib/session";
 import { listMembers, recentAccess, type AccessAction } from "@/lib/team";
 import { turnstileOn } from "@/lib/turnstile";
@@ -107,6 +108,13 @@ function Protecao() {
   );
 }
 
+async function Brand() {
+  await connection();
+  const store = await getCurrentStore();
+  const flags = await getFlags(store.slug);
+  return <BrandForm store={store.slug} cover={coverOf(store.slug, flags)} logo={logoOf(store.slug, flags)} />;
+}
+
 async function StoreData() {
   await connection();
   const { address, origin } = await getFlags((await getCurrentStore()).slug);
@@ -140,6 +148,13 @@ export default async function ConfiguracoesPage() {
         <h2 id="dados-t">Dados da loja</h2>
         <Suspense fallback={<p className="muted">Carregando…</p>}>
           <StoreData />
+        </Suspense>
+      </section>
+
+      <section className="panel settings-section" aria-labelledby="marca-t" id="marca">
+        <h2 id="marca-t">Capa e logo do cardápio</h2>
+        <Suspense fallback={<p className="muted">Carregando…</p>}>
+          <Brand />
         </Suspense>
       </section>
 

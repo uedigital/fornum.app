@@ -23,6 +23,10 @@ export interface StoreFlags {
   override: StoreOverride | null;
   /** inclusões de cardápio pedidas pelo dono e já feitas uma vez (não voltam se ele apagar depois) */
   seeds?: string[];
+  /** foto de capa do cardápio do cliente (undefined: a padrão da loja, se houver; null: sem capa) */
+  coverUrl?: string | null;
+  /** logo redondo do cardápio (undefined: o padrão da loja, se houver; null: só a inicial) */
+  logoUrl?: string | null;
 }
 
 export interface StoreOverride {
@@ -77,4 +81,16 @@ export async function setFlags(storeSlug: string, patch: Partial<StoreFlags>) {
     insert into store_settings (store_slug, data) values (${storeSlug}, ${sql.json(next as never)})
     on conflict (store_slug) do update set data = excluded.data, updated_at = now()`;
   return next;
+}
+
+/** Capa do cardápio: a que o dono subiu, a padrão da loja, ou nenhuma. */
+export function coverOf(storeSlug: string, flags: Pick<StoreFlags, "coverUrl">): string | null {
+  if (flags.coverUrl !== undefined) return flags.coverUrl;
+  return storeSlug === "hugos-pizza" ? "/fotos/hugos-pizza/capa.webp" : null;
+}
+
+/** Logo do cardápio: o que o dono subiu, o padrão da loja, ou nenhum (aparece a inicial). */
+export function logoOf(storeSlug: string, flags: Pick<StoreFlags, "logoUrl">): string | null {
+  if (flags.logoUrl !== undefined) return flags.logoUrl;
+  return storeSlug === "hugos-pizza" ? "/fotos/hugos-pizza/logo.webp" : null;
 }

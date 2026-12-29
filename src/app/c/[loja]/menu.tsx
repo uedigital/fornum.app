@@ -13,7 +13,7 @@ import { useCart } from "./cart";
 import { Sheet } from "./sheet";
 import { MadeWith } from "./made-with";
 
-export function Menu({ categories, products, complements, pizzaRules, clock }: { categories: Category[]; products: Product[]; complements: ComplementGroup[]; pizzaRules: PizzaRules; clock: StoreClock }) {
+export function Menu({ categories, products, complements, pizzaRules, clock, cover = null, logo = null }: { categories: Category[]; products: Product[]; complements: ComplementGroup[]; pizzaRules: PizzaRules; clock: StoreClock; cover?: string | null; logo?: string | null }) {
   const cart = useCart();
   // fechada sem agendamento: dá para ver o cardápio, mas não pedir
   const closed = !clock.open;
@@ -31,9 +31,19 @@ export function Menu({ categories, products, complements, pizzaRules, clock }: {
   return (
     <>
       <header className="cx-hero">
-        <div className="cx-cover" aria-hidden="true"><IconImage size={22} /><span>Foto de capa</span></div>
+        {cover ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img className="cx-cover cx-cover--img" src={cover} alt="" fetchPriority="high" />
+        ) : (
+          <div className="cx-cover" aria-hidden="true" />
+        )}
         <div className="cx-id">
-          <div className="cx-logo" aria-hidden="true">H</div>
+          {logo ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img className="cx-logo cx-logo--img" src={logo} alt="" />
+          ) : (
+            <div className="cx-logo" aria-hidden="true">H</div>
+          )}
           <div>
             <h1>{cart.store.name}</h1>
             <p>{cart.store.tagline}</p>
