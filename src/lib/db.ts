@@ -274,6 +274,7 @@ export async function ready(): Promise<Sql | null> {
       alter table geo_hits enable row level security;
       alter table orders add column if not exists status_log jsonb not null default '[]';
       alter table orders add column if not exists scheduled_for timestamptz;
+      alter table orders add column if not exists utm jsonb;
       alter table store_members enable row level security;
       alter table access_log enable row level security;
       alter table customers enable row level security;

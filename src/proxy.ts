@@ -4,6 +4,7 @@ import { getCurrentStore } from "@/lib/data";
 import { canOpen, H_EMAIL, H_ROLE, homeOf } from "@/lib/roles";
 import { authRequired, supabaseEnv } from "@/lib/supabase/env";
 import { memberFor } from "@/lib/team";
+import { RESERVED } from "@/lib/short-link";
 
 /**
  * Painel, cozinha, lista de pedidos e equipe só com login e no nível certo:
@@ -39,6 +40,18 @@ async function guard(req: NextRequest) {
 
   // endereço curto do cardápio: minha-loja.fornum.com.br/cardapio (ou /cardapio no domínio principal)
   const sub = storeFromHost(req.headers.get("host"));
+  // um nome só depois da barra: link curto de produto (minha-loja.fornum.com.br/calabresa) ou a página da bio
+  const one = /^\/([a-z0-9-]{1,40})\/?$/i.exec(pathname)?.[1]?.toLowerCase();
+  if (one && !["loja", "cozinha", "cardapio"].includes(one)) {
+    if (!sub) return NextResponse.next();
+    const url = req.nextUrl.clone();
+    if (one === "bio") { url.pathname = `/b/${sub}`; return NextResponse.rewrite(url); }
+    if (RESERVED.has(one)) return NextResponse.next();
+    url.pathname = `/l/${sub}/${one}`;
+    const h = new Headers(req.headers);
+    h.set("x-fornum-sub", sub);
+    return NextResponse.rewrite(url, { request: { headers: h } });
+  }
   if (pathname === "/cardapio" || pathname.startsWith("/cardapio/") || (sub && pathname === "/")) {
     const slug = sub ?? (await getCurrentStore()).slug;
     const url = req.nextUrl.clone();
@@ -108,5 +121,5 @@ async function guard(req: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/", "/cardapio", "/cardapio/:path*", "/loja/:path*", "/cozinha", "/cozinha/:path*", "/api/pedidos", "/api/pedidos/:path*", "/api/equipe/:path*", "/api/cardapio", "/api/financeiro/:path*"],
+  matcher: ["/", "/:um([a-zA-Z0-9-]{1,40})", "/cardapio", "/cardapio/:path*", "/loja/:path*", "/cozinha", "/cozinha/:path*", "/api/pedidos", "/api/pedidos/:path*", "/api/equipe/:path*", "/api/cardapio", "/api/financeiro/:path*", "/api/configuracoes/:path*"],
 };

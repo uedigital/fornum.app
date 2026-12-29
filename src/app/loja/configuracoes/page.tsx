@@ -2,7 +2,12 @@ import { Suspense } from "react";
 import type { Metadata } from "next";
 import { connection } from "next/server";
 import { getCurrentStore, getDiningSettings } from "@/lib/data";
-import { coverOf, getFlags, logoOf } from "@/lib/data/flags";
+import { coverOf, getFlags, logoOf, marketingOf } from "@/lib/data/flags";
+import { headers } from "next/headers";
+import { ordersBySource } from "@/lib/data/orders";
+import { autoDescription, autoTitle } from "@/lib/seo";
+import { bioUrl, menuUrl, storeBase } from "@/lib/store-url";
+import { IntegrationsForm } from "./integrations-form";
 import { ModeSwitch } from "./mode-switch";
 import { HoursForm } from "./hours-form";
 import { AddressForm } from "./address-form";
@@ -115,6 +120,26 @@ async function Brand() {
   return <BrandForm store={store.slug} cover={coverOf(store.slug, flags)} logo={logoOf(store.slug, flags)} />;
 }
 
+async function Integrations() {
+  await connection();
+  const store = await getCurrentStore();
+  const [flags, sources, h] = await Promise.all([getFlags(store.slug), ordersBySource(store.slug, 30), headers()]);
+  const origin = `${h.get("x-forwarded-proto") ?? "https"}://${h.get("host")}`;
+  const city = flags.address?.city ?? store.city;
+  return (
+    <IntegrationsForm
+      initial={marketingOf(flags)}
+      menuUrl={menuUrl(store.slug, origin)}
+      bioUrl={bioUrl(store.slug, origin)}
+      feedUrl={`${storeBase(store.slug, origin)}/feed/${store.slug}/catalogo.xml`}
+      sources={sources}
+      storeName={store.name}
+      autoTitle={autoTitle(store.name, city)}
+      autoDescription={autoDescription(store.name, city, flags.address)}
+    />
+  );
+}
+
 async function StoreData() {
   await connection();
   const { address, origin } = await getFlags((await getCurrentStore()).slug);
@@ -155,6 +180,14 @@ export default async function ConfiguracoesPage() {
         <h2 id="marca-t">Capa e logo do cardápio</h2>
         <Suspense fallback={<p className="muted">Carregando…</p>}>
           <Brand />
+        </Suspense>
+      </section>
+
+      <section className="panel settings-section" aria-labelledby="int-t" id="integracoes">
+        <h2 id="int-t">Integrações do cardápio</h2>
+        <p>Catálogo em XML, pixels do Meta e do TikTok, Tag Manager, link da bio, links com UTM e o que aparece no Google.</p>
+        <Suspense fallback={<p className="muted">Carregando…</p>}>
+          <Integrations />
         </Suspense>
       </section>
 

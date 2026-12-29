@@ -32,7 +32,30 @@ export interface StoreFlags {
   logoUrl?: string | null;
   /** custos do mês e metas, para o resultado e o preço sugerido */
   finance?: FinanceSettings;
+  /** integrações do cardápio: pixels, GTM, SEO e link da bio */
+  marketing?: MarketingSettings;
 }
+
+export interface BioLink { label: string; url: string }
+
+export interface MarketingSettings {
+  /** Pixel do Meta (Facebook e Instagram): só números */
+  metaPixelId: string;
+  /** Pixel do TikTok: letras maiúsculas e números */
+  tiktokPixelId: string;
+  /** Google Tag Manager: GTM-XXXXXXX */
+  gtmId: string;
+  /** título e descrição do cardápio no Google; vazio = o Fornum monta */
+  seoTitle: string;
+  seoDescription: string;
+  /** @ do Instagram, sem a arroba */
+  instagram: string;
+  /** links extras da página da bio */
+  bioLinks: BioLink[];
+}
+
+export const MARKETING_DEFAULT: MarketingSettings = { metaPixelId: "", tiktokPixelId: "", gtmId: "", seoTitle: "", seoDescription: "", instagram: "", bioLinks: [] };
+export const marketingOf = (f: StoreFlags): MarketingSettings => ({ ...MARKETING_DEFAULT, ...(f.marketing ?? {}) });
 
 export interface FinanceSettings {
   /** custos fixos por mês, em centavos */

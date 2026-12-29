@@ -110,6 +110,8 @@ export interface Product {
   complementGroupIds: string[];
   /** foto do produto (enviada no painel, servida em /api/foto/...) */
   imageUrl?: string | null;
+  /** código do link curto (minha-loja.fornum.com.br/<link>), criado uma vez e mantido */
+  link?: string;
 }
 
 export interface ComplementGroup {

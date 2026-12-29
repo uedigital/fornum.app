@@ -19,6 +19,19 @@ export interface OrderDraft {
   changeForCents?: number | null;
   /** loja fechada: "abertura" ou o início do intervalo agendado (ms) */
   when?: "agora" | "abertura" | number;
+  /** origem do cliente (UTM, anúncio ou site que mandou) */
+  utm?: OrderUtm | null;
+}
+
+export interface OrderUtm { source: string; medium: string; campaign?: string; content?: string; term?: string; click?: string }
+
+/** Limpa a origem que veio do celular: só texto curto, sem nada além dos campos conhecidos. */
+export function cleanUtm(raw: unknown): OrderUtm | null {
+  const u = raw as Record<string, unknown> | null;
+  const s = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim().slice(0, 80) : undefined);
+  if (!u || typeof u !== "object" || !s(u.source)) return null;
+  const click = ["gclid", "fbclid", "ttclid"].includes(u.click as string) ? (u.click as string) : undefined;
+  return { source: s(u.source)!.toLowerCase(), medium: (s(u.medium) ?? "(nao_informado)").toLowerCase(), campaign: s(u.campaign), content: s(u.content), term: s(u.term), click };
 }
 
 export interface CheckedOrder extends OrderDraft {
@@ -62,6 +75,7 @@ export function checkDraft(raw: unknown, menu: Omit<MenuDoc, "categories">, deli
     etaMin: Number.isInteger(d.etaMin) ? d.etaMin! : 40,
     lines,
     changeForCents: typeof d.changeForCents === "number" ? d.changeForCents : null,
+    utm: cleanUtm(d.utm),
     subtotalCents,
     feeCents,
     totalCents: subtotalCents + feeCents,
@@ -180,10 +194,10 @@ export async function saveOrder(o: SaveOrder): Promise<boolean> {
   const d = o.order;
   await sql`
     insert into orders (store_slug, code, customer_id, customer_name, customer_phone, type, address, distance_km,
-      delivery_fee_cents, items, total_cents, payment_method, payment_status, change_for_cents, mp_order_id, promised_min, scheduled_for, origin)
+      delivery_fee_cents, items, total_cents, payment_method, payment_status, change_for_cents, mp_order_id, promised_min, scheduled_for, origin, utm)
     values (${o.storeSlug}, ${d.code}, ${o.customerId}, ${o.customerName}, ${digits(o.customerPhone)}, ${d.type}, ${d.address},
       ${d.distanceKm}, ${d.feeCents}, ${sql.json(d.lines)}, ${d.totalCents}, ${o.method}, ${o.paymentStatus},
-      ${d.changeForCents ?? null}, ${o.mpOrderId ?? null}, ${d.etaMin}, ${d.scheduledFor ?? null}, ${o.origin ?? "cardapio"})
+      ${d.changeForCents ?? null}, ${o.mpOrderId ?? null}, ${d.etaMin}, ${d.scheduledFor ?? null}, ${o.origin ?? "cardapio"}, ${d.utm ? sql.json(d.utm as never) : null})
     on conflict (store_slug, code) do update set
       scheduled_for = excluded.scheduled_for,
       payment_method = excluded.payment_method,
@@ -342,4 +356,19 @@ export async function newStaffCode(storeSlug: string, prefix: "T" | "B"): Promis
     if (!hit) return code;
   }
   return `${prefix}-${Date.now() % 100000}`;
+}
+
+export interface SourceRow { source: string; medium: string; campaign: string | null; orders: number; totalCents: number }
+
+/** De onde vieram os pedidos do cardápio nos últimos dias (pela origem gravada no pedido). */
+export async function ordersBySource(storeSlug: string, days = 30): Promise<SourceRow[] | null> {
+  const sql = await ready();
+  if (!sql) return null;
+  const rows = await sql<{ source: string | null; medium: string | null; campaign: string | null; n: number; total: string }[]>`
+    select utm->>'source' as source, utm->>'medium' as medium, utm->>'campaign' as campaign, count(*)::int as n, sum(total_cents)::text as total
+    from orders
+    where store_slug = ${storeSlug} and origin = 'cardapio' and status <> 'cancelado' and payment_status in ('aprovado', 'na_entrega')
+      and created_at > now() - make_interval(days => ${days})
+    group by 1, 2, 3 order by sum(total_cents) desc limit 40`;
+  return rows.map((r) => ({ source: r.source ?? "direto", medium: r.medium ?? "sem origem", campaign: r.campaign, orders: r.n, totalCents: Number(r.total) }));
 }

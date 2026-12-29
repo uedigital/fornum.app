@@ -7,6 +7,7 @@ import { IconCheck } from "@/components/icons";
 import { money } from "@/lib/money";
 import type { OrderStatus as Status, PaymentMethod } from "@/lib/types";
 import { useCart } from "../../cart";
+import { track } from "@/lib/track";
 import { MadeWith } from "../../made-with";
 import { useCustomer } from "../../customer";
 
@@ -76,6 +77,17 @@ export function OrderStatus({ code }: { code: string }) {
   };
 
   const live = useTracking(slug, code);
+  // compra concluída: avisa Meta, TikTok e Google uma vez por pedido (o código do pedido evita contar duas vezes)
+  useEffect(() => {
+    const p = cart.placed;
+    if (!p || p.code !== code) return;
+    const k = `fornum:conv:${code}`;
+    try {
+      if (localStorage.getItem(k)) return;
+      localStorage.setItem(k, "1");
+    } catch { /* sem armazenamento: segue */ }
+    track("purchase", { valueCents: p.totalCents, orderId: code });
+  }, [cart.placed, code]);
   const delivery = live ? live.type === "delivery" : !!o.address;
   const reached = (st: Status) => !!live && ORDER.indexOf(live.status) >= ORDER.indexOf(st);
   const timeOf = (st: string) => {

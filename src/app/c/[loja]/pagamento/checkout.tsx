@@ -10,6 +10,7 @@ import { IconAlert, IconBack } from "@/components/icons";
 import { money, parseCents } from "@/lib/money";
 import type { PaymentMethod } from "@/lib/types";
 import { useCart } from "../cart";
+import { track } from "@/lib/track";
 import { Totals } from "../menu";
 import { MadeWith } from "../made-with";
 import { api, declineMessage, draftFromCart, mpEnabled } from "@/lib/payments/client";
@@ -61,6 +62,13 @@ export function Checkout() {
     }
   }, [estado, cart]);
   const total = cart.totalCents;
+  // cliente chegou ao pagamento: conta como início de compra (Meta, TikTok e Google)
+  const began = useRef(false);
+  useEffect(() => {
+    if (began.current || !ready || estado || cart.lines.length === 0) return;
+    began.current = true;
+    track("begin_checkout", { valueCents: cart.totalCents, items: cart.lines.map((l) => ({ id: l.pick.productId, name: l.name, priceCents: l.unitCents, qty: l.qty })) });
+  }, [ready, estado, cart]);
   const changeCents = parseCents(change);
   const changeBad = method === "dinheiro" && change !== "" && (changeCents === null || changeCents < total);
   const etaMin = cart.delivery?.ok ? cart.delivery.band.etaMin : 30;

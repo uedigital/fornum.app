@@ -1,8 +1,9 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { IconGrip, IconImage, IconPlus } from "@/components/icons";
+import { IconCheck, IconCopy, IconGrip, IconImage, IconPlus } from "@/components/icons";
+import { linkCodes, productUrl } from "@/lib/short-link";
 import { MoneyField } from "@/components/money-field";
 import { money } from "@/lib/money";
 import type { Category, CategoryWindow, ComboRule, ComplementGroup, Crust, PizzaRules, Product } from "@/lib/types";
@@ -25,6 +26,11 @@ export function MenuEditor(props: { categories: Category[]; products: Product[];
   const [dragging, setDragging] = useState<string | null>(null);
   const [savedMsg, setSavedMsg] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // link curto de cada produto (o servidor grava o mesmo código ao salvar)
+  const codes = useMemo(() => linkCodes(products), [products]);
+  const [origin, setOrigin] = useState("");
+  useEffect(() => setOrigin(window.location.origin), []);
+  const urlOf = (p: Product) => (origin ? productUrl(props.storeSlug, codes.get(p.id)!, process.env.NEXT_PUBLIC_FORNUM_DOMAIN, origin) : "");
 
   /** Grava o cardápio inteiro no servidor. Gerente só tem o disponível / em falta gravado. */
   // versão do cardápio que esta tela abriu; outra tela que salvar depois faz esta parar de gravar
@@ -301,6 +307,7 @@ export function MenuEditor(props: { categories: Category[]; products: Product[];
                         <button type="button" className="cell-link" onClick={() => pick(p)}>
                           {p.name}
                         </button>
+                        <CopyLink url={urlOf(p)} name={p.name} />
                       </td>
                       <td className="r price-stack">
                         {p.promoPriceCents !== null ? (
@@ -818,5 +825,30 @@ function ComplementsPanel({ groups, products, onSave }: { groups: ComplementGrou
         {problem && <span className="field-error">{problem}</span>}
       </div>
     </div>
+  );
+}
+
+/** Link curto do produto, embaixo do nome: um clique no ícone copia. */
+function CopyLink({ url, name }: { url: string; name: string }) {
+  const [done, setDone] = useState(false);
+  if (!url) return null;
+  const copy = async (e: React.MouseEvent) => {
+    e.stopPropagation();
+    try {
+      await navigator.clipboard.writeText(url);
+      setDone(true);
+      window.setTimeout(() => setDone(false), 1800);
+    } catch {
+      /* sem permissão: o link segue visível para copiar à mão */
+    }
+  };
+  return (
+    <span className="prod-link">
+      <span className="prod-link-url">{url.replace(/^https?:\/\//, "")}</span>
+      <button type="button" className="prod-link-copy" onClick={copy} aria-label={`Copiar o link de ${name}`} title="Copiar link">
+        {done ? <IconCheck size={14} /> : <IconCopy size={14} />}
+      </button>
+      {done && <span className="prod-link-ok" role="status">Copiado</span>}
+    </span>
   );
 }

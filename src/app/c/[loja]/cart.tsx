@@ -3,6 +3,7 @@
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { quote, type Quote } from "@/lib/delivery";
 import type { MenuPick } from "@/lib/menu-price";
+import { track } from "@/lib/track";
 import type { DeliverySettings, DistanceBand, PaymentMethod, Store } from "@/lib/types";
 
 export interface CartLine {
@@ -97,12 +98,14 @@ export function CartProvider({ store, bands, settings, children }: { store: Stor
     const fee = delivery && delivery.ok ? delivery.feeCents : 0;
     return {
       store, bands, settings, lines, mode, setMode, address, setAddress, placed,
-      add: (l) =>
+      add: (l) => {
+        track("add_to_cart", { valueCents: l.qty * l.unitCents, items: [{ id: l.pick.productId, name: l.name, priceCents: l.unitCents, qty: l.qty }] });
         setLines((ls) => {
           const key = JSON.stringify(l.pick);
           const found = ls.find((x) => x.key === key);
           return found ? ls.map((x) => (x.key === key ? { ...x, qty: x.qty + l.qty } : x)) : [...ls, { ...l, key }];
-        }),
+        });
+      },
       setQty: (key, qty) => setLines((ls) => (qty <= 0 ? ls.filter((x) => x.key !== key) : ls.map((x) => (x.key === key ? { ...x, qty } : x)))),
       clear: () => setLines([]),
       subtotalCents,

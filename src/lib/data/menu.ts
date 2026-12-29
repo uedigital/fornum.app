@@ -6,6 +6,7 @@ import { getFlags, setFlags } from "./flags";
 import { ready } from "@/lib/db";
 import type { MenuDoc } from "@/lib/menu-price";
 import * as mock from "./mock";
+import { ensureLinks, validCode } from "@/lib/short-link";
 
 const g = globalThis as typeof globalThis & { __fornumMenus?: Map<string, MenuDoc> };
 const memory = (g.__fornumMenus ??= new Map<string, MenuDoc>());
@@ -19,6 +20,8 @@ export async function loadMenu(storeSlug: string): Promise<MenuDoc> {
   const [row] = await sql<{ data: MenuDoc }[]>`select data from menus where store_slug = ${storeSlug}`;
   const doc = row ? row.data : initial();
   if (row) await addOnce(storeSlug, doc);
+  // produtos sem link curto (cardápio salvo antes do recurso): cria e grava uma vez
+  if (row && ensureLinks(doc.products)) await saveMenu(storeSlug, doc, "fornum");
   return seedPhotos(storeSlug, doc);
 }
 
@@ -34,6 +37,7 @@ export async function menuVersion(storeSlug: string): Promise<string> {
 
 /** Grava o cardápio e devolve a versão nova. */
 export async function saveMenu(storeSlug: string, doc: MenuDoc, email: string | null): Promise<string> {
+  ensureLinks(doc.products);
   const sql = await ready();
   if (!sql) {
     memory.set(storeSlug, structuredClone(doc));
@@ -81,6 +85,7 @@ export function invalidMenu(raw: unknown): string | null {
     if (typeof p.available !== "boolean" || typeof p.isPizza !== "boolean") return `Dados inválidos em ${p.name}.`;
     if (!Array.isArray(p.complementGroupIds) || p.complementGroupIds.some((x) => !groups.has(x))) return `Adicionais inválidos em ${p.name}.`;
     if (p.imageUrl != null && (typeof p.imageUrl !== "string" || !/^(\/api\/foto\/[a-z0-9-]{8,64}|\/fotos\/[a-z0-9-]{2,40}\/[a-z0-9-]{2,60}\.webp)$/.test(p.imageUrl))) return `Foto inválida em ${p.name}.`;
+    if (p.link !== undefined && !validCode(p.link)) return `Link curto inválido em ${p.name}.`;
     if (p.combo) {
       const c = p.combo;
       if (!Number.isInteger(c.pizzas) || c.pizzas < 0 || c.pizzas > 6 || !Number.isInteger(c.drinks) || c.drinks < 0 || c.drinks > 6) return `Regras do combo ${p.name} inválidas.`;

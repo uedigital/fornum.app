@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { track } from "@/lib/track";
 import Link from "next/link";
 import { IconAlert, IconBag, IconImage, IconPlus } from "@/components/icons";
 import { km, money } from "@/lib/money";
@@ -13,7 +14,7 @@ import { useCart } from "./cart";
 import { Sheet } from "./sheet";
 import { MadeWith } from "./made-with";
 
-export function Menu({ categories, products, complements, pizzaRules, clock, cover = null, logo = null }: { categories: Category[]; products: Product[]; complements: ComplementGroup[]; pizzaRules: PizzaRules; clock: StoreClock; cover?: string | null; logo?: string | null }) {
+export function Menu({ categories, products, complements, pizzaRules, clock, cover = null, logo = null, info = null }: { info?: React.ReactNode; categories: Category[]; products: Product[]; complements: ComplementGroup[]; pizzaRules: PizzaRules; clock: StoreClock; cover?: string | null; logo?: string | null }) {
   const cart = useCart();
   // fechada sem agendamento: dá para ver o cardápio, mas não pedir
   const closed = !clock.open;
@@ -27,20 +28,30 @@ export function Menu({ categories, products, complements, pizzaRules, clock, cov
   const outOfRange = cart.delivery && !cart.delivery.ok;
   const noAddress = cart.mode === "delivery" && !cart.address;
   const doc = { products, complements, pizzaRules };
+  // link curto de produto (…/calabresa) chega com ?p=<id>: abre o produto direto
+  useEffect(() => {
+    const id = new URLSearchParams(window.location.search).get("p");
+    const hit = id ? products.find((p) => p.id === id) : null;
+    if (hit && hit.available && !blocked) setProduct(hit);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEffect(() => {
+    if (product) track("view_item", { valueCents: product.promoPriceCents ?? product.priceCents, items: [{ id: product.id, name: product.name, priceCents: product.promoPriceCents ?? product.priceCents }] });
+  }, [product]);
 
   return (
     <>
       <header className="cx-hero">
         {cover ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img className="cx-cover cx-cover--img" src={cover} alt="" fetchPriority="high" />
+          <img className="cx-cover cx-cover--img" src={cover} alt="" width={1600} height={800} fetchPriority="high" />
         ) : (
           <div className="cx-cover" aria-hidden="true" />
         )}
         <div className="cx-id">
           {logo ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img className="cx-logo cx-logo--img" src={logo} alt="" />
+            <img className="cx-logo cx-logo--img" src={logo} alt={`Logo da ${cart.store.name}`} width={160} height={160} />
           ) : (
             <div className="cx-logo" aria-hidden="true">H</div>
           )}
@@ -107,7 +118,7 @@ export function Menu({ categories, products, complements, pizzaRules, clock, cov
                     </span>
                     <span className="cx-thumb" aria-hidden="true">
                       {/* eslint-disable-next-line @next/next/no-img-element */}
-                      {p.imageUrl ? <img src={p.imageUrl} alt="" loading="lazy" decoding="async" /> : <IconImage size={16} />}
+                      {p.imageUrl ? <img src={p.imageUrl} alt="" width={160} height={160} loading="lazy" decoding="async" /> : <IconImage size={16} />}
                       <span className="cx-add"><IconPlus size={16} /></span>
                     </span>
                   </button>
@@ -116,6 +127,7 @@ export function Menu({ categories, products, complements, pizzaRules, clock, cov
             </ul>
           </section>
         ))}
+        {info}
         <MadeWith />
       </main>
 

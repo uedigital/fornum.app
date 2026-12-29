@@ -1,4 +1,5 @@
 import type { MenuPick } from "@/lib/menu-price";
+import { readUtm, type Utm } from "@/lib/track";
 
 // Lado do navegador: o que as telas do cliente precisam para pagar pelo Mercado Pago.
 
@@ -25,10 +26,11 @@ export interface OrderDraft {
   changeForCents?: number | null;
   /** loja fechada: "abertura" ou o início do intervalo agendado (ms) */
   when?: "agora" | "abertura" | number;
+  utm?: Utm | null;
 }
 
 export function draftFromCart(
-  cart: { lines: { name: string; detail?: string; qty: number; unitCents: number; pick: MenuPick }[]; mode: "delivery" | "retirada"; address: { text: string; km: number } | null },
+  cart: { lines: { name: string; detail?: string; qty: number; unitCents: number; pick: MenuPick }[]; mode: "delivery" | "retirada"; address: { text: string; km: number } | null; store?: { slug: string } },
   code: string,
   etaMin: number,
   changeForCents?: number | null,
@@ -43,6 +45,8 @@ export function draftFromCart(
     lines: cart.lines.map((l) => ({ name: l.name, detail: l.detail, qty: l.qty, unitCents: l.unitCents, pick: l.pick })),
     changeForCents: changeForCents ?? null,
     when: when ?? "agora",
+    // de onde o cliente veio (UTM, anúncio ou site), para saber quais pedidos cada canal trouxe
+    utm: cart.store ? readUtm(cart.store.slug) : null,
   };
 }
 

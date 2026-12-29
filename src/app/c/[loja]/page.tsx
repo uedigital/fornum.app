@@ -2,12 +2,36 @@ import { categoryShown } from "@/lib/hours";
 import { Suspense } from "react";
 import { connection } from "next/server";
 import type { Metadata } from "next";
-import { getMenu } from "@/lib/data";
+import { headers } from "next/headers";
+import { getDelivery, getMenu, getStoreBySlug } from "@/lib/data";
+import { autoDescription, autoTitle } from "@/lib/seo";
+import { menuUrl, storeBase } from "@/lib/store-url";
+import { StoreInfo } from "./store-info";
 import { storeClock } from "@/lib/data/schedule";
-import { coverOf, getFlags, logoOf } from "@/lib/data/flags";
+import { coverOf, getFlags, logoOf, marketingOf } from "@/lib/data/flags";
 import { Menu } from "./menu";
 
-export const metadata: Metadata = { title: "Cardápio da Hugo’s Pizza" };
+export async function generateMetadata({ params }: PageProps<"/c/[loja]">): Promise<Metadata> {
+  const { loja } = await params;
+  const [store, flags, h] = await Promise.all([getStoreBySlug(loja), getFlags(loja), headers()]);
+  if (!store) return { title: "Cardápio" };
+  const mk = marketingOf(flags);
+  const city = flags.address?.city ?? store.city;
+  const origin = `${h.get("x-forwarded-proto") ?? "https"}://${h.get("host")}`;
+  const url = menuUrl(store.slug, origin);
+  const title = mk.seoTitle || autoTitle(store.name, city);
+  const description = mk.seoDescription || autoDescription(store.name, city, flags.address);
+  const cover = coverOf(loja, flags);
+  const image = cover ? new URL(cover, storeBase(store.slug, origin)).toString() : undefined;
+  return {
+    title: { absolute: title },
+    description,
+    alternates: { canonical: url },
+    openGraph: { type: "website", locale: "pt_BR", url, siteName: store.name, title, description, ...(image ? { images: [{ url: image, width: 1600, height: 800, alt: store.name }] } : {}) },
+    twitter: { card: image ? "summary_large_image" : "summary", title, description, ...(image ? { images: [image] } : {}) },
+    robots: { index: true, follow: true },
+  };
+}
 
 export default function CustomerMenuPage({ params }: PageProps<"/c/[loja]">) {
   return (
@@ -21,8 +45,25 @@ async function Loaded({ params }: { params: Promise<{ loja: string }> }) {
   const { loja } = await params;
   await connection();
   // o cardápio salvo da loja, lido a cada visita: o que a loja esgota some na hora
-  const [menu, clock, flags] = await Promise.all([getMenu(loja), storeClock(loja), getFlags(loja)]);
+  const [menu, clock, flags, store, delivery, h] = await Promise.all([getMenu(loja), storeClock(loja), getFlags(loja), getStoreBySlug(loja), getDelivery(loja), headers()]);
   const cats = menu.categories.filter((c) => categoryShown(c));
   const ids = new Set(cats.map((c) => c.id));
-  return <Menu categories={cats} products={menu.products.filter((p) => ids.has(p.categoryId))} complements={menu.complements} pizzaRules={menu.pizzaRules} clock={clock} cover={coverOf(loja, flags)} logo={logoOf(loja, flags)} />;
+  const products = menu.products.filter((p) => ids.has(p.categoryId));
+  const origin = `${h.get("x-forwarded-proto") ?? "https"}://${h.get("host")}`;
+  const cover = coverOf(loja, flags);
+  const info = store ? (
+    <StoreInfo
+      store={store}
+      address={flags.address}
+      hours={flags.hours}
+      bands={delivery.bands}
+      settings={delivery.settings}
+      categories={cats}
+      products={products}
+      menuUrl={menuUrl(store.slug, origin)}
+      image={cover ? new URL(cover, storeBase(store.slug, origin)).toString() : null}
+      instagram={marketingOf(flags).instagram}
+    />
+  ) : null;
+  return <Menu info={info} categories={cats} products={products} complements={menu.complements} pizzaRules={menu.pizzaRules} clock={clock} cover={cover} logo={logoOf(loja, flags)} />;
 }
