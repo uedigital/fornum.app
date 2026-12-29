@@ -1,5 +1,5 @@
 import type { MenuPick } from "@/lib/menu-price";
-import { readUtm, type Utm } from "@/lib/track";
+import { readAdIds, readUtm, type AdIds, type Utm } from "@/lib/track";
 
 // Lado do navegador: o que as telas do cliente precisam para pagar pelo Mercado Pago.
 
@@ -27,6 +27,7 @@ export interface OrderDraft {
   /** loja fechada: "abertura" ou o início do intervalo agendado (ms) */
   when?: "agora" | "abertura" | number;
   utm?: Utm | null;
+  ads?: AdIds;
 }
 
 export function draftFromCart(
@@ -47,6 +48,7 @@ export function draftFromCart(
     when: when ?? "agora",
     // de onde o cliente veio (UTM, anúncio ou site), para saber quais pedidos cada canal trouxe
     utm: cart.store ? readUtm(cart.store.slug) : null,
+    ads: cart.store ? readAdIds(cart.store.slug) : undefined,
   };
 }
 

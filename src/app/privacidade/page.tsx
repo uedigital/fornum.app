@@ -50,14 +50,21 @@ export default function Privacidade() {
         <li><strong>Cumprir obrigações legais</strong>: guardar registros de pedidos e pagamentos e os registros de acesso exigidos pelo Marco Civil da Internet.</li>
         <li><strong>Segurança e prevenção a fraudes</strong> (legítimo interesse): bloquear tentativas de invasão, conferir preços e distâncias no servidor e manter o registro de acessos.</li>
         <li><strong>Promoções da loja</strong> (consentimento): só se você marcar a opção no cadastro. Você pode sair quando quiser, falando com a loja ou com a gente.</li>
+        <li>
+          <strong>Medir os anúncios da loja</strong> (legítimo interesse da loja): só quando a loja liga essa opção. O cardápio avisa o Meta (Facebook e Instagram), o TikTok
+          e o Google de cada passo da compra (produto visto, sacola, pagamento e pedido concluído, com o valor, os itens e o código do pedido), para a loja saber qual
+          anúncio trouxe a venda. Na compra concluída, o Meta e o TikTok também recebem do servidor o seu e-mail, telefone, nome e cidade em forma criptografada (hash,
+          sem o dado aberto), o IP e o navegador.
+        </li>
       </ul>
-      <p>Não vendemos dados pessoais. Não usamos seus dados para anúncios de terceiros.</p>
+      <p>Não vendemos dados pessoais. Os dados de medição não são usados pelo Fornum para nenhum outro fim.</p>
 
       <h2>4. Com quem compartilhamos</h2>
       <ul>
         <li><strong>A loja</strong> em que você pediu, e o motoboy que vai entregar (nome, endereço, itens e forma de pagamento do pedido).</li>
         <li><strong>Mercado Pago</strong>, para processar Pix e cartão.</li>
         <li><strong>Google</strong> (Maps e login com Google), para calcular a distância e permitir a entrada no painel com a conta Google.</li>
+        <li><strong>Meta, TikTok e Google</strong> (Tag Manager, Google Ads e Analytics), só nas lojas que ligam a medição de anúncios, como explicado no item 3.</li>
         <li><strong>Supabase</strong> (banco de dados e login), <strong>Vercel</strong> (hospedagem), <strong>Resend</strong> (e-mails de convite e de senha) e <strong>Cloudflare</strong> (verificação contra robôs).</li>
       </ul>
       <p>
@@ -81,8 +88,10 @@ export default function Privacidade() {
 
       <h2>7. Cookies e dados no seu navegador</h2>
       <p>
-        O Fornum usa só o necessário para funcionar: o login do painel e, no seu celular, a sacola, o seu cadastro e o último pedido, para você não digitar tudo de novo. Não
-        usamos cookies de publicidade.
+        O Fornum usa o necessário para funcionar: o login do painel e, no seu celular, a sacola, o seu cadastro, o último pedido e de onde você chegou ao cardápio (por
+        exemplo, um link do WhatsApp), para você não digitar tudo de novo e a loja saber qual divulgação funcionou. Nas lojas que ligam a medição de anúncios, o cardápio
+        também carrega os cookies do Meta, do TikTok e do Google, que essas empresas usam para medir e mostrar anúncios. Você pode apagar ou bloquear esses cookies no
+        seu navegador.
       </p>
 
       <h2>8. Segurança</h2>

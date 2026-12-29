@@ -52,9 +52,12 @@ export interface MarketingSettings {
   instagram: string;
   /** links extras da página da bio */
   bioLinks: BioLink[];
+  /** códigos de teste das APIs de conversão (Eventos de teste no Meta, Test events no TikTok); vazio fora do teste */
+  metaTestCode: string;
+  tiktokTestCode: string;
 }
 
-export const MARKETING_DEFAULT: MarketingSettings = { metaPixelId: "", tiktokPixelId: "", gtmId: "", seoTitle: "", seoDescription: "", instagram: "", bioLinks: [] };
+export const MARKETING_DEFAULT: MarketingSettings = { metaPixelId: "", tiktokPixelId: "", gtmId: "", seoTitle: "", seoDescription: "", instagram: "", bioLinks: [], metaTestCode: "", tiktokTestCode: "" };
 export const marketingOf = (f: StoreFlags): MarketingSettings => ({ ...MARKETING_DEFAULT, ...(f.marketing ?? {}) });
 
 export interface FinanceSettings {

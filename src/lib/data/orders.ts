@@ -1,6 +1,7 @@
 // Pedidos e clientes gravados no banco. Só no servidor.
 // As telas e rotas passam por aqui; nenhuma fala com o banco direto.
 
+import { queuePurchase } from "./conversions";
 import { ready } from "@/lib/db";
 import { quote } from "@/lib/delivery";
 import { priceLine, type MenuDoc, type MenuPick } from "@/lib/menu-price";
@@ -21,6 +22,19 @@ export interface OrderDraft {
   when?: "agora" | "abertura" | number;
   /** origem do cliente (UTM, anúncio ou site que mandou) */
   utm?: OrderUtm | null;
+  /** cookies e cliques de anúncio, IP e navegador: vão para a API de Conversões do Meta e a Events API do TikTok */
+  ads?: OrderAds | null;
+}
+
+export interface OrderAds { fbp?: string; fbc?: string; ttp?: string; ttclid?: string; url?: string; ip?: string; ua?: string }
+
+export function cleanAds(raw: unknown): OrderAds | null {
+  const a = raw as Record<string, unknown> | null;
+  if (!a || typeof a !== "object") return null;
+  const s = (v: unknown, max = 500) => (typeof v === "string" && v.trim() ? v.trim().slice(0, max) : undefined);
+  const out: OrderAds = { fbp: s(a.fbp), fbc: s(a.fbc), ttp: s(a.ttp), ttclid: s(a.ttclid), url: s(a.url) };
+  if (out.url && !/^https?:\/\//.test(out.url)) delete out.url;
+  return Object.values(out).some(Boolean) ? out : null;
 }
 
 export interface OrderUtm { source: string; medium: string; campaign?: string; content?: string; term?: string; click?: string }
@@ -76,6 +90,7 @@ export function checkDraft(raw: unknown, menu: Omit<MenuDoc, "categories">, deli
     lines,
     changeForCents: typeof d.changeForCents === "number" ? d.changeForCents : null,
     utm: cleanUtm(d.utm),
+    ads: cleanAds(d.ads),
     subtotalCents,
     feeCents,
     totalCents: subtotalCents + feeCents,
@@ -194,10 +209,10 @@ export async function saveOrder(o: SaveOrder): Promise<boolean> {
   const d = o.order;
   await sql`
     insert into orders (store_slug, code, customer_id, customer_name, customer_phone, type, address, distance_km,
-      delivery_fee_cents, items, total_cents, payment_method, payment_status, change_for_cents, mp_order_id, promised_min, scheduled_for, origin, utm)
+      delivery_fee_cents, items, total_cents, payment_method, payment_status, change_for_cents, mp_order_id, promised_min, scheduled_for, origin, utm, ads)
     values (${o.storeSlug}, ${d.code}, ${o.customerId}, ${o.customerName}, ${digits(o.customerPhone)}, ${d.type}, ${d.address},
       ${d.distanceKm}, ${d.feeCents}, ${sql.json(d.lines)}, ${d.totalCents}, ${o.method}, ${o.paymentStatus},
-      ${d.changeForCents ?? null}, ${o.mpOrderId ?? null}, ${d.etaMin}, ${d.scheduledFor ?? null}, ${o.origin ?? "cardapio"}, ${d.utm ? sql.json(d.utm as never) : null})
+      ${d.changeForCents ?? null}, ${o.mpOrderId ?? null}, ${d.etaMin}, ${d.scheduledFor ?? null}, ${o.origin ?? "cardapio"}, ${d.utm ? sql.json(d.utm as never) : null}, ${d.ads ? sql.json(d.ads as never) : null})
     on conflict (store_slug, code) do update set
       scheduled_for = excluded.scheduled_for,
       payment_method = excluded.payment_method,
@@ -205,6 +220,8 @@ export async function saveOrder(o: SaveOrder): Promise<boolean> {
       mp_order_id = excluded.mp_order_id,
       updated_at = now()
     where orders.payment_status <> 'aprovado'`;
+  // compra confirmada vai para a API de Conversões do Meta e a Events API do TikTok
+  if ((o.origin ?? "cardapio") === "cardapio" && (o.paymentStatus === "aprovado" || o.paymentStatus === "na_entrega")) await queuePurchase(o.storeSlug, d.code);
   return true;
 }
 
@@ -216,6 +233,7 @@ export async function markPaid(storeSlug: string, code: string, mpOrderId: strin
     update orders set payment_status = 'aprovado', updated_at = now(),
       status_log = status_log || jsonb_build_array(jsonb_build_object('status', 'pago', 'at', now()))
     where store_slug = ${storeSlug} and code = ${code} and mp_order_id = ${mpOrderId} and payment_status = 'aguardando'`;
+  await queuePurchase(storeSlug, code);
 }
 
 export async function setOrderStatus(storeSlug: string, code: string, status: OrderStatus, courierId?: string | null) {

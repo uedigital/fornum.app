@@ -8,6 +8,9 @@ import { ordersBySource } from "@/lib/data/orders";
 import { autoDescription, autoTitle } from "@/lib/seo";
 import { bioUrl, menuUrl, storeBase } from "@/lib/store-url";
 import { IntegrationsForm } from "./integrations-form";
+import { ConversionsPanel } from "./conversions-panel";
+import { ensureRetryJob, recentConversions, TOKEN_KEY } from "@/lib/data/conversions";
+import { getSecret, secretsPlace } from "@/lib/data/secrets";
 import { ModeSwitch } from "./mode-switch";
 import { HoursForm } from "./hours-form";
 import { AddressForm } from "./address-form";
@@ -126,9 +129,18 @@ async function Integrations() {
   const [flags, sources, h] = await Promise.all([getFlags(store.slug), ordersBySource(store.slug, 30), headers()]);
   const origin = `${h.get("x-forwarded-proto") ?? "https"}://${h.get("host")}`;
   const city = flags.address?.city ?? store.city;
+  const mk = marketingOf(flags);
+  const [meta, tiktok, rows, retry, place] = await Promise.all([
+    getSecret(store.slug, TOKEN_KEY.meta).then(Boolean, () => false),
+    getSecret(store.slug, TOKEN_KEY.tiktok).then(Boolean, () => false),
+    recentConversions(store.slug),
+    ensureRetryJob(),
+    secretsPlace(),
+  ]);
   return (
     <IntegrationsForm
-      initial={marketingOf(flags)}
+      conversions={<ConversionsPanel meta={meta} tiktok={tiktok} metaPixel={!!mk.metaPixelId} tiktokPixel={!!mk.tiktokPixelId} rows={rows} retry={retry} place={place} />}
+      initial={mk}
       menuUrl={menuUrl(store.slug, origin)}
       bioUrl={bioUrl(store.slug, origin)}
       feedUrl={`${storeBase(store.slug, origin)}/feed/${store.slug}/catalogo.xml`}

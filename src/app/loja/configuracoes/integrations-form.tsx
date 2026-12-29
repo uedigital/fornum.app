@@ -54,7 +54,8 @@ function CopyRow({ label, url, note }: { label: string; url: string; note?: stri
   );
 }
 
-export function IntegrationsForm({ initial, menuUrl, bioUrl, feedUrl, sources, storeName, autoTitle, autoDescription }: {
+export function IntegrationsForm({ initial, menuUrl, bioUrl, feedUrl, sources, storeName, autoTitle, autoDescription, conversions }: {
+  conversions: React.ReactNode;
   initial: MarketingSettings;
   menuUrl: string;
   bioUrl: string;
@@ -133,6 +134,15 @@ export function IntegrationsForm({ initial, menuUrl, bioUrl, feedUrl, sources, s
           </label>
         </div>
 
+        <details className="int-help">
+          <summary>Códigos de teste do envio pelo servidor (opcional)</summary>
+          <p className="muted">Para conferir no Meta (Eventos de teste) e no TikTok (Test events) se as compras estão chegando. Apague depois do teste: com o código, a compra aparece só na tela de teste e não conta nos anúncios.</p>
+          <div className="fin-grid">
+            <label className="field"><span>Código de teste do Meta</span><input className="input" placeholder="TEST12345" value={s.metaTestCode} onChange={(e) => set("metaTestCode", e.target.value)} /></label>
+            <label className="field"><span>Código de teste do TikTok</span><input className="input" placeholder="TEST12345" value={s.tiktokTestCode} onChange={(e) => set("tiktokTestCode", e.target.value)} /></label>
+          </div>
+        </details>
+
         <h3>Link da bio</h3>
         <div className="fin-grid">
           <label className="field">
@@ -175,6 +185,7 @@ export function IntegrationsForm({ initial, menuUrl, bioUrl, feedUrl, sources, s
         <div><button className="btn btn--primary" disabled={busy}>{busy ? "Salvando…" : "Salvar integrações"}</button></div>
       </form>
 
+      {conversions}
       <UtmBuilder menuUrl={menuUrl} storeName={storeName} />
       <Sources rows={sources} />
     </div>

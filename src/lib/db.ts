@@ -275,6 +275,27 @@ export async function ready(): Promise<Sql | null> {
       alter table orders add column if not exists status_log jsonb not null default '[]';
       alter table orders add column if not exists scheduled_for timestamptz;
       alter table orders add column if not exists utm jsonb;
+      alter table orders add column if not exists ads jsonb;
+      create table if not exists store_secrets (name text primary key, value text not null, updated_at timestamptz not null default now());
+      alter table store_secrets enable row level security;
+      create table if not exists conversion_events (
+        id bigserial primary key,
+        store_slug text not null,
+        platform text not null check (platform in ('meta', 'tiktok')),
+        event_name text not null,
+        event_id text not null,
+        payload jsonb not null,
+        status text not null default 'pendente' check (status in ('pendente', 'enviado', 'erro', 'descartado')),
+        attempts integer not null default 0,
+        last_error text,
+        response jsonb,
+        next_try_at timestamptz not null default now(),
+        sent_at timestamptz,
+        created_at timestamptz not null default now(),
+        unique (store_slug, platform, event_name, event_id)
+      );
+      create index if not exists conversion_events_queue on conversion_events (next_try_at) where status = 'pendente';
+      alter table conversion_events enable row level security;
       alter table store_members enable row level security;
       alter table access_log enable row level security;
       alter table customers enable row level security;

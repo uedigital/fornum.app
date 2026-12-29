@@ -36,7 +36,11 @@ export async function PUT(req: NextRequest) {
     seoDescription: txt(b.seoDescription, 170),
     instagram: txt(b.instagram, 40).replace(/^@/, "").replace(/^https?:\/\/(www\.)?instagram\.com\//i, "").replace(/\/.*$/, ""),
     bioLinks: links,
+    metaTestCode: txt(b.metaTestCode, 30).replace(/\s/g, "").toUpperCase(),
+    tiktokTestCode: txt(b.tiktokTestCode, 30).replace(/\s/g, "").toUpperCase(),
   };
+  if (s.metaTestCode && !/^TEST[A-Z0-9]{2,26}$/.test(s.metaTestCode)) return bad(400, "O código de teste do Meta começa com TEST (ex.: TEST12345). Ele aparece em Eventos de teste.");
+  if (s.tiktokTestCode && !/^TEST[A-Z0-9]{2,26}$/.test(s.tiktokTestCode)) return bad(400, "O código de teste do TikTok começa com TEST (ex.: TEST12345). Ele aparece em Test events.");
   if (s.instagram && !/^[a-zA-Z0-9._]{1,30}$/.test(s.instagram)) return bad(400, "O Instagram aceita só o @ (letras, números, ponto e sublinhado).");
   const store = await getCurrentStore();
   await setFlags(store.slug, { marketing: s });

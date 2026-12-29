@@ -78,6 +78,10 @@ export async function readOrder(req: Request): Promise<ReadOrder | Response> {
   if (!store) return fail(404, "Loja não encontrada.");
   const order = await checkIncoming(store, body.pedido);
   if (order instanceof Response) return order;
+  // IP e navegador do cliente: a API de Conversões usa para ligar a compra ao anúncio
+  const ip = (req.headers.get("x-forwarded-for") ?? "").split(",")[0].trim() || req.headers.get("x-real-ip") || undefined;
+  const ua = req.headers.get("user-agent")?.slice(0, 500) || undefined;
+  order.ads = { ...(order.ads ?? {}), ip: ip?.slice(0, 60), ua };
   const customer = readCustomer(body.cliente);
   if (!customer) return fail(400, "Faltam seus dados (nome, WhatsApp e e-mail).");
   const customerId = await saveCustomer(store.slug, customer, optInText(store.name));

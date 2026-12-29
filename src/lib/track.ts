@@ -38,6 +38,11 @@ export function captureUtm(slug: string) {
       }
     }
     if (u) localStorage.setItem(KEY(slug), JSON.stringify(u));
+    // identificadores de clique, para a API de Conversões ligar a compra ao anúncio
+    const ids = { ...readClicks(slug) };
+    if (q.get("fbclid")) ids.fbclid = { v: q.get("fbclid")!.slice(0, 500), at: Date.now() };
+    if (q.get("ttclid")) ids.ttclid = { v: q.get("ttclid")!.slice(0, 500), at: Date.now() };
+    if (q.get("fbclid") || q.get("ttclid")) localStorage.setItem(`fornum:clid:${slug}`, JSON.stringify(ids));
   } catch {
     /* navegador sem armazenamento: segue sem origem */
   }
@@ -52,6 +57,40 @@ export function readUtm(slug: string): Utm | null {
   }
 }
 
+type Clicks = { fbclid?: { v: string; at: number }; ttclid?: { v: string; at: number } };
+function readClicks(slug: string): Clicks {
+  try {
+    const c = JSON.parse(localStorage.getItem(`fornum:clid:${slug}`) ?? "{}") as Clicks;
+    for (const k of ["fbclid", "ttclid"] as const) if (c[k] && Date.now() - c[k]!.at > DAYS_30) delete c[k];
+    return c;
+  } catch {
+    return {};
+  }
+}
+
+const cookie = (n: string) => {
+  const m = document.cookie.match(new RegExp(`(?:^|; )${n}=([^;]*)`));
+  return m ? decodeURIComponent(m[1]).slice(0, 500) : undefined;
+};
+
+export interface AdIds { fbp?: string; fbc?: string; ttp?: string; ttclid?: string; url?: string }
+
+/** Cookies e cliques dos anúncios (Meta e TikTok) para o pedido levar ao servidor. */
+export function readAdIds(slug: string): AdIds {
+  try {
+    const c = readClicks(slug);
+    return {
+      fbp: cookie("_fbp"),
+      fbc: cookie("_fbc") ?? (c.fbclid ? `fb.1.${c.fbclid.at}.${c.fbclid.v}` : undefined),
+      ttp: cookie("_ttp"),
+      ttclid: c.ttclid?.v,
+      url: window.location.href.slice(0, 500),
+    };
+  } catch {
+    return {};
+  }
+}
+
 type W = typeof window & { fbq?: (...a: unknown[]) => void; ttq?: { track: (e: string, d?: object, o?: object) => void }; dataLayer?: object[] };
 
 export interface TrackItem { id: string; name: string; priceCents: number; qty?: number }
@@ -63,7 +102,7 @@ export function track(event: "view_item" | "add_to_cart" | "begin_checkout" | "p
   const value = Math.round(d.valueCents) / 100;
   const items = d.items ?? [];
   const meta = { view_item: "ViewContent", add_to_cart: "AddToCart", begin_checkout: "InitiateCheckout", purchase: "Purchase" }[event];
-  const tiktok = { view_item: "ViewContent", add_to_cart: "AddToCart", begin_checkout: "InitiateCheckout", purchase: "CompletePayment" }[event];
+  const tiktok = { view_item: "ViewContent", add_to_cart: "AddToCart", begin_checkout: "InitiateCheckout", purchase: "Purchase" }[event];
   const ids = items.map((i) => i.id);
   try {
     w.fbq?.("track", meta, { value, currency: "BRL", content_ids: ids, content_type: "product", contents: items.map((i) => ({ id: i.id, quantity: i.qty ?? 1 })), num_items: items.reduce((t, i) => t + (i.qty ?? 1), 0) || undefined }, d.orderId ? { eventID: d.orderId } : undefined);

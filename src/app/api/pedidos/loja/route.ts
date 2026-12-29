@@ -1,4 +1,5 @@
 import { connection, type NextRequest } from "next/server";
+import { flushOnPoll } from "@/lib/data/conversions";
 import { getStoreBySlug } from "@/lib/data";
 import { getFlags, setFlags } from "@/lib/data/flags";
 import { storeClock } from "@/lib/data/schedule";
@@ -12,6 +13,8 @@ export async function GET(req: NextRequest) {
   await connection();
   const store = await getStoreBySlug(req.nextUrl.searchParams.get("loja") ?? "");
   if (!store) return Response.json({ erro: "Loja não encontrada." }, { status: 404 });
+  // quadro aberto: aproveita para reenviar conversão que ficou pendente
+  flushOnPoll(store.slug);
   return Response.json(await storeClock(store.slug), { headers: { "Cache-Control": "no-store" } });
 }
 

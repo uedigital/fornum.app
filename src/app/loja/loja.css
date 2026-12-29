@@ -606,3 +606,11 @@ dialog.new-order { width: min(1080px, calc(100vw - 24px)); }
 .serp-url { font-size: var(--t-xs); color: var(--muted); overflow-wrap: anywhere; }
 .serp-title { color: #1a0dab; font-size: 18px; overflow-wrap: anywhere; }
 .serp-desc { font-size: var(--t-sm); color: #4d5156; overflow-wrap: anywhere; }
+.conv-token { display: grid; gap: 6px; padding: var(--s-md); border-radius: var(--r-card); background: var(--paper-2); min-width: 0; }
+.conv-token-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-sm); }
+.conv-token-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-sm); }
+.conv-token-row .field { flex: 1 1 260px; min-width: 0; }
+.conv-list-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-sm); }
+.conv-list { list-style: none; margin: 0; padding: 0; display: grid; }
+.conv-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 4px var(--s-md); align-items: center; padding: var(--s-sm) 0; border-bottom: 1px solid var(--line, rgba(34,28,25,.1)); }
+.conv-err { grid-column: 1 / -1; overflow-wrap: anywhere; }
