@@ -61,7 +61,6 @@ export default function Privacidade() {
         documentos não são interpretados: o atendente avisa que vai chamar uma pessoa. Não envie dados de cartão na conversa: o pagamento é feito só pelo app ou na
         entrega, e números de cartão digitados por engano são apagados antes de a mensagem ser guardada.
       </p>
-      </p>
       <h3>Equipe da loja</h3>
       <ul>
         <li>E-mail, nome e nível de acesso (Administrador, Gerente ou Cozinha).</li>
