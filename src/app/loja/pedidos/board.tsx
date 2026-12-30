@@ -441,9 +441,10 @@ export function Board({ initial, products, menu, bands, settings, whatsapp, stor
   useEffect(() => {
     preloadVoices();
     const unlock = () => void unlockSound().then(setSoundOk);
-    window.addEventListener("pointerdown", unlock);
+    // no "click", nunca no "pointerdown": destravar some com o aviso e sobe o quadro; entre apertar e soltar, o botão fugiria do cursor
+    window.addEventListener("click", unlock, true);
     window.addEventListener("keydown", unlock);
-    return () => { window.removeEventListener("pointerdown", unlock); window.removeEventListener("keydown", unlock); };
+    return () => { window.removeEventListener("click", unlock, true); window.removeEventListener("keydown", unlock); };
   }, []);
   useEffect(() => {
     soundOnRef.current = soundOn;
