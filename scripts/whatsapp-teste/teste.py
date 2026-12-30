@@ -256,7 +256,8 @@ with sync_playwright() as p:
     panel.get_by_label("Resposta para Ana Teste").fill("Chega em 10 minutos.")
     panel.get_by_role("button", name="Enviar").click()
     expect(panel.get_by_text("Chega em 10 minutos.")).to_be_visible()
-    ok(any(b.get("text", {}).get("body") == "Chega em 10 minutos." for b in sent()), "responder dentro de 24 h envia")
+    wait(lambda: any(b.get("text", {}).get("body") == "Chega em 10 minutos." for b in sent()), "resposta no Graph")  # o texto também está no campo antes de sair
+    ok(True, "responder dentro de 24 h envia")
     overflow(page, "pedidos-conversa")
     panel.get_by_role("tab", name="Cadastro").click()
     expect(panel.get_by_text("Pedidos recentes")).to_be_visible()
