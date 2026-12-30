@@ -2,9 +2,10 @@
 
 import Link from "next/link";
 import { useLayoutEffect, useRef, useState } from "react";
+import { AreaIcon, type AreaIconName } from "./area-icons";
 import { useDismiss } from "./use-dismiss";
 
-type Item = { href: string; label: string };
+type Item = { href: string; label: string; icon: AreaIconName };
 
 /**
  * Menu do topo numa linha só: o que não couber vai para o botão "Mais"
@@ -46,6 +47,7 @@ export function TopNav({ items, path }: { items: readonly Item[]; path: string }
     <nav className="topnav" aria-label="Seções" ref={nav} data-ready={fit === null ? undefined : ""}>
       {items.map((s, i) => (
         <Link key={s.href} href={s.href} className={i < n ? undefined : "topnav-over"} aria-current={current(s.href)}>
+          <AreaIcon name={s.icon} active={!!current(s.href)} />
           {s.label}
         </Link>
       ))}
@@ -58,14 +60,17 @@ export function TopNav({ items, path }: { items: readonly Item[]; path: string }
           aria-controls="topnav-panel"
           onClick={() => setOpen(!open)}
         >
-          {n === 0 ? "Menu" : "Mais"}
-          <span aria-hidden="true">▾</span>
+          <AreaIcon name="mais" active={open} />
+          <span>
+            {n === 0 ? "Menu" : "Mais"} <span aria-hidden="true">▾</span>
+          </span>
         </button>
         {open && (
           <ul id="topnav-panel" className="topnav-panel">
             {rest.map((s) => (
               <li key={s.href}>
                 <Link href={s.href} aria-current={current(s.href)} onClick={() => setOpen(false)}>
+                  <AreaIcon name={s.icon} active={!!current(s.href)} />
                   {s.label}
                 </Link>
               </li>

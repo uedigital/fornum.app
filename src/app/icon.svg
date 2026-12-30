@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16">
+  <!-- favicon: só a cloche, simplificada e alinhada à grade de 16 px -->
+  <rect width="16" height="16" rx="3" fill="#FAF6F0"/>
+  <path fill="#8C2A15" d="M2 11a6 6 0 0 1 12 0h-3a3 3 0 0 0-6 0zM7 2h2a1 1 0 0 1 1 1v.5a1 1 0 0 1-1 1v1H7v-1a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1zM1.5 12h13a.5.5 0 0 1 .5.5v1a.5.5 0 0 1-.5.5h-13a.5.5 0 0 1-.5-.5v-1a.5.5 0 0 1 .5-.5z"/>
+</svg>

@@ -51,7 +51,7 @@ npm run test:e2e                           # abre o app contra um Fornum de test
 xvfb-run -a npm run test:e2e -- --no-sandbox   # Linux sem tela, como root
 ```
 
-Ícones: ficam prontos em `build/`. Para refazer a partir de `build/fornum-simbolo-500.png`, `npm run icons` (precisa do ImageMagick).
+Ícones: ficam prontos em `build/`. Para refazer a partir de `build/fornum-app.svg`, `npm run icons` (precisa do ImageMagick e do `npm install` na raiz).
 
 ## Gerar o instalador
 

@@ -46,7 +46,7 @@
 .cx-made { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: var(--s-xl) 0 var(--s-md); }
 .cx-made > a { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: var(--t-xs); text-decoration: none; }
 .cx-made a:hover { color: var(--ink); }
-.cx-made svg { color: var(--tijolo); }
+.cx-made svg { color: var(--marca-terracota); }
 
 .cx-bagbar, .cx-sticky { position: fixed; left: 50%; translate: -50% 0; bottom: 0; width: min(480px, 100%); padding: 12px var(--s-md) calc(12px + env(safe-area-inset-bottom)); background: linear-gradient(to top, var(--surface) 70%, transparent); z-index: 10; }
 .cx-cta { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; min-height: 52px; padding: 0 18px; border: 0; border-radius: 12px; background: var(--store-accent); color: var(--store-accent-ink); font: 600 var(--t-md)/1 var(--font-body); text-decoration: none; cursor: pointer; transition: filter var(--dur) var(--ease), transform 120ms var(--ease); }

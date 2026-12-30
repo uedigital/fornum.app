@@ -1,18 +1,18 @@
 /* ---------- casca da loja ---------- */
 .shell { min-height: 100vh; display: flex; flex-direction: column; }
-.topbar { position: sticky; top: 0; z-index: var(--z-sticky); display: flex; align-items: center; gap: var(--s-md); padding: 12px var(--s-lg); border-bottom: 1px solid var(--rule); background: var(--surface); }
+.topbar { position: sticky; top: 0; z-index: var(--z-sticky); display: flex; align-items: center; gap: var(--s-md); padding: 5px var(--s-lg); border-bottom: 1px solid var(--rule); background: var(--surface); }
 .topbar > * { flex: none; }
 /* o menu ocupa o que sobra; o que não cabe vai para o "Mais" (top-nav.tsx) */
 .topbar > .topnav { position: relative; flex: 1 1 0; min-width: 0; display: flex; gap: 2px; }
 .topnav:not([data-ready]) { overflow: hidden; }
-.topnav a, .topnav-btn { display: inline-flex; flex: none; align-items: center; min-height: 36px; padding: 0 12px; border-radius: var(--r-input); font-size: var(--t-sm); font-weight: 500; color: var(--ink-2); white-space: nowrap; text-decoration: none; transition: background-color var(--dur) var(--ease); }
+.topnav a, .topnav-btn { display: inline-flex; flex: none; flex-direction: column; justify-content: center; align-items: center; gap: 2px; min-height: 50px; padding: 0 12px; line-height: 1.25; border-radius: var(--r-input); font-size: var(--t-sm); font-weight: 500; color: var(--ink-2); white-space: nowrap; text-decoration: none; transition: background-color var(--dur) var(--ease); }
 .topnav a:hover, .topnav-btn:hover { background: var(--paper-2); color: var(--ink); }
 .topnav a[aria-current="page"], .topnav-btn--current { background: var(--accent-soft); color: var(--ink); font-weight: 600; }
-.topnav-btn { gap: var(--s-2xs); border: 0; background: none; cursor: pointer; }
+.topnav-btn { border: 0; background: none; cursor: pointer; }
 .topnav-more { position: relative; flex: none; }
 .topnav > .topnav-over { position: absolute; top: 0; left: 0; visibility: hidden; }
 .topnav-panel { position: absolute; top: calc(100% + 10px); left: 0; z-index: 50; min-width: 200px; max-height: calc(100dvh - var(--topbar) - 24px); overflow-y: auto; margin: 0; padding: var(--s-xs); list-style: none; background: var(--surface); border: 1px solid var(--rule); border-radius: var(--r-card); box-shadow: 0 12px 32px rgba(0,0,0,.14); }
-.topnav-panel a { display: flex; min-height: 40px; }
+.topnav-panel a { display: flex; flex-direction: row; justify-content: flex-start; gap: var(--s-xs); min-height: 40px; }
 .topbar-store { display: flex; flex-direction: column; line-height: 1.25; border-left: 1px solid var(--rule); }
 .topbar-store strong { font-size: var(--t-sm); font-weight: 600; }
 .topbar-store span { font-size: var(--t-xs); color: var(--muted); }

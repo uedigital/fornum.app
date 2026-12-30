@@ -9,6 +9,16 @@
   --farinha: #F6F1EA;
   --manjericao: #2F6B3A;
 
+  /* identidade: só logo, favicon e ícones das áreas */
+  --marca-terracota: #8C2A15;
+  --marca-argila: #D97E5D;
+  --marca-cacau: #3E1C13;
+  --marca-travertino: #FAF6F0;
+  --ic-line: var(--marca-cacau);
+  --ic-a: var(--marca-terracota);
+  --ic-b: var(--marca-argila);
+  --ic-c: color-mix(in srgb, var(--marca-argila) 25%, var(--marca-travertino));
+
   /* superfícies e texto */
   --paper: var(--farinha);
   --paper-2: #EFE7DC;
@@ -169,9 +179,17 @@ dialog.modal::backdrop { background: var(--scrim); }
 /* ---------- marca ---------- */
 .brand { display: inline-flex; align-items: center; gap: var(--s-xs); color: var(--ink); text-decoration: none; }
 .brand:hover { color: var(--ink); }
-.brand svg { color: var(--accent); }
-.wordmark { font-family: var(--font-display); font-weight: 700; letter-spacing: -0.02em; line-height: 1; }
-.wordmark .rn { margin-left: 0.04em; }
+.brand svg { color: var(--marca-terracota); }
+.wordmark { flex: none; }
+
+/* ícones das áreas (components/area-icons.tsx) */
+.area-icon { flex: none; overflow: visible; fill: none; stroke: var(--ic-line); stroke-width: 3.4; stroke-linecap: round; stroke-linejoin: round; }
+.area-icon--big { stroke-width: 2.2; }
+.area-icon .ic-a { fill: var(--ic-a); }
+.area-icon .ic-b { fill: var(--ic-b); }
+.area-icon .ic-c { fill: var(--ic-c); }
+.area-icon .ic-fio { stroke: var(--ic-a); }
+.area-icon .ic-sem-linha { stroke: none; }
 
 /* código de entrega */
 .code-form { display: flex; flex-direction: column; gap: 6px; padding: 10px; border: 1px solid var(--rule); border-radius: var(--r-card); background: var(--surface); }

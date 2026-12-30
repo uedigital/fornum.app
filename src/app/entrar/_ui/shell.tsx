@@ -10,6 +10,7 @@ export function AuthShell({ title, lead, step, children }: { title: string; lead
           <FornumSymbol size={30} />
           <Wordmark size={22} />
         </span>
+        <p className="login-tagline">Sistema de gestão para restaurantes</p>
         <div className="login-head">
           {step && <p className="login-step">{step}</p>}
           <h1>{title}</h1>

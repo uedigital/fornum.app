@@ -1,10 +1,9 @@
 #!/usr/bin/env bash
-# Gera os ícones a partir do símbolo (precisa do ImageMagick). Os arquivos gerados ficam no git.
+# Gera os ícones do app (a partir de fornum-app.svg) e os selos. Precisa do ImageMagick
+# e das dependências da raiz (npm install). Os arquivos gerados ficam no git.
 set -euo pipefail
 cd "$(dirname "$0")"
-convert -size 512x512 xc:none -fill white -draw "roundrectangle 0,0 511,511 96,96" \
-  \( fornum-simbolo-500.png -trim +repage -resize 400x400 \) -gravity center -composite icon.png
-convert icon.png -define icon:auto-resize=256,128,64,48,32,24,16 icon.ico
+(cd ../.. && node scripts/icones.mjs)
 # selos de mensagens não lidas (ícone sobreposto na barra de tarefas do Windows)
 for n in 1 2 3 4 5 6 7 8 9 mais; do
   t=$n; [ "$n" = mais ] && t="9+"

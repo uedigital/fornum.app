@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { AreaIcon } from "@/components/area-icons";
 import type { Role } from "@/lib/roles";
 import { sectionsFor } from "@/lib/sections";
 import { useDiningSettings } from "@/lib/store-settings";
@@ -14,6 +15,7 @@ export function HomeCards({ role, dining }: { role: Role; dining: DiningSettings
       {sectionsFor(role, d.enabled).map((s) => (
         <li key={s.href}>
           <Link href={s.href} className="int-card inicio-card">
+            <AreaIcon name={s.icon} size={56} />
             <h2>{s.label}</h2>
             <p>{s.text}</p>
           </Link>

@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- ícone de app: cloche terracota em quadrado arredondado travertino -->
+  <rect width="512" height="512" rx="112" fill="#FAF6F0"/>
+  <g transform="translate(76 98) scale(3) translate(0 -10)" fill="#8C2A15">
+    <rect x="52" y="11" width="16" height="11" rx="5"/>
+    <rect x="55" y="17" width="10" height="10"/>
+    <path d="M10 74A50 50 0 0 1 110 74H90A30 29 0 0 0 30 74Z"/>
+    <rect y="82" width="120" height="15" rx="4"/>
+  </g>
+</svg>

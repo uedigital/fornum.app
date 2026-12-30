@@ -1,6 +1,6 @@
 /* App do motoboy: celular, uma mão, sol na tela. Botões grandes, texto forte. */
 .mb { max-width: 480px; margin: 0 auto; min-height: 100vh; padding: 0 var(--s-md) var(--s-xl); background: var(--surface); box-shadow: 0 0 0 1px var(--rule); display: flex; flex-direction: column; gap: var(--s-sm); --store-accent: var(--tijolo); }
-.mb-head { display: flex; align-items: center; gap: 10px; padding: 14px 0; border-bottom: 1px solid var(--rule); color: var(--tijolo); }
+.mb-head { display: flex; align-items: center; gap: 10px; padding: 14px 0; border-bottom: 1px solid var(--rule); color: var(--marca-terracota); }
 .mb-head div { display: flex; flex-direction: column; line-height: 1.3; color: var(--ink); }
 .mb-head span { font-size: var(--t-xs); color: var(--muted); }
 .mb-sum { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
