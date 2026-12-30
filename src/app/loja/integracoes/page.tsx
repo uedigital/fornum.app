@@ -67,18 +67,37 @@ async function WhatsApp() {
   return <WhatsAppPanel enabled={on} simulate={esSimulated()} appId={process.env.META_APP_ID ?? ""} configId={process.env.WHATSAPP_ES_CONFIG_ID ?? ""} account={account} notices={notices} />;
 }
 
+/** Espera no máximo `ms`; se falhar ou demorar, segue com o valor reserva e registra no log. */
+function safe<T>(label: string, p: Promise<T>, fallback: T, ms = 6000): Promise<T> {
+  return Promise.race([
+    p.catch((e) => {
+      console.error(`[integracoes] ${label}`, e instanceof Error ? e.message : e);
+      return fallback;
+    }),
+    new Promise<T>((r) => setTimeout(() => {
+      console.error(`[integracoes] ${label}: passou de ${ms} ms`);
+      r(fallback);
+    }, ms)),
+  ]);
+}
+
 async function Marketing() {
   await connection();
   const store = await getCurrentStore();
-  const [flags, sources, menu, h] = await Promise.all([getFlags(store.slug), ordersBySource(store.slug, 30), getMenu(store.slug), headers()]);
+  const [flags, sources, menu, h] = await Promise.all([
+    getFlags(store.slug),
+    safe("origens", ordersBySource(store.slug, 30), [] as Awaited<ReturnType<typeof ordersBySource>>),
+    safe("cardápio", getMenu(store.slug), { products: [] } as unknown as Awaited<ReturnType<typeof getMenu>>),
+    headers(),
+  ]);
   const origin = `${h.get("x-forwarded-proto") ?? "https"}://${h.get("host")}`;
   const city = flags.address?.city ?? store.city;
   const [meta, tiktok, rows, retry, place] = await Promise.all([
-    getSecret(store.slug, TOKEN_KEY.meta).then(Boolean, () => false),
-    getSecret(store.slug, TOKEN_KEY.tiktok).then(Boolean, () => false),
-    recentConversions(store.slug),
-    ensureRetryJob(),
-    secretsPlace(),
+    safe("token meta", getSecret(store.slug, TOKEN_KEY.meta).then(Boolean), false),
+    safe("token tiktok", getSecret(store.slug, TOKEN_KEY.tiktok).then(Boolean), false),
+    safe("conversões", recentConversions(store.slug), [] as Awaited<ReturnType<typeof recentConversions>>),
+    safe("reenvio automático", ensureRetryJob(), { on: false, why: "não respondeu a tempo; tente recarregar" }),
+    safe("cofre", secretsPlace(), "tabela" as Awaited<ReturnType<typeof secretsPlace>>),
   ]);
   return (
     <IntegrationsForm
