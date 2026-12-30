@@ -245,7 +245,7 @@ export interface SavedAddress {
   source: "cardapio" | "conversa" | "loja";
 }
 
-export type CustomerSegment = "recorrente" | "primeiro" | "sumido" | "novo_contato";
+export type CustomerSegment = "recorrente" | "primeiro" | "sumido" | "novo_contato" | "importado";
 
 export interface Customer {
   id: string;
@@ -264,7 +264,10 @@ export interface Customer {
   registered: boolean;
   email?: string;
   /** de onde veio o cadastro */
-  source?: "cardapio" | "whatsapp" | "loja";
+  source?: "cardapio" | "whatsapp" | "loja" | "brendi" | "planilha";
+  tags?: string[];
+  /** histórico de antes do Fornum, vindo de importação; não conta nos pedidos do Fornum */
+  before?: { orders: number | null; lastOrder: string | null; segment: string | null; products: string | null };
   /** aceitou receber promoções da loja (LGPD: só com aceite explícito) */
   marketingOptIn: boolean;
   /** quando aceitou e o texto que leu, para comprovar o consentimento */

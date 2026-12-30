@@ -22,7 +22,7 @@ async function post(body: object) {
   return b;
 }
 
-export function Campaigns({ templates, campaigns }: { templates: TemplateRow[]; campaigns: CampaignRow[] }) {
+export function Campaigns({ templates, campaigns, tags }: { templates: TemplateRow[]; campaigns: CampaignRow[]; tags: string[] }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ at?: "modelo" | "campanha"; ok?: string; erro?: string }>({});
@@ -31,6 +31,7 @@ export function Campaigns({ templates, campaigns }: { templates: TemplateRow[]; 
   const [model, setModel] = useState("");
   const [filter, setFilter] = useState("todos");
   const [days, setDays] = useState("30");
+  const [tag, setTag] = useState(tags[0] ?? "");
   const [later, setLater] = useState(false);
   const [at, setAt] = useState("");
   const [count, setCount] = useState<{ key: string; total: number } | null>(null);
@@ -38,16 +39,16 @@ export function Campaigns({ templates, campaigns }: { templates: TemplateRow[]; 
 
   const approved = templates.filter((t) => t.status === "APPROVED");
   const chosen = approved.find((t) => t.name === model) ?? approved[0] ?? null;
-  const key = `${filter}:${days}`;
+  const key = `${filter}:${days}:${tag}`;
   const total = count?.key === key ? count.total : null;
 
   useEffect(() => {
     let stop = false;
-    post({ acao: "publico", publico: filter, dias: Number(days) })
-      .then((b) => { if (!stop) setCount({ key: `${filter}:${days}`, total: b.total ?? 0 }); })
+    post({ acao: "publico", publico: filter, dias: Number(days), etiqueta: tag })
+      .then((b) => { if (!stop) setCount({ key: `${filter}:${days}:${tag}`, total: b.total ?? 0 }); })
       .catch(() => undefined);
     return () => { stop = true; };
-  }, [filter, days, campaigns]);
+  }, [filter, days, tag, campaigns]);
 
   // acompanha o envio sem precisar recarregar
   const sending = campaigns.some((c) => c.status === "enviando");
@@ -141,9 +142,19 @@ export function Campaigns({ templates, campaigns }: { templates: TemplateRow[]; 
                 <option value="todos">Todos que aceitam promoções</option>
                 <option value="sem_pedir">Sem pedir há X dias</option>
                 <option value="pediram">Pediram nos últimos X dias</option>
+                {tags.length > 0 && <option value="etiqueta">Com uma etiqueta</option>}
               </select>
             </label>
-            {filter !== "todos" && (
+            {filter === "etiqueta" && (
+              <label className="field">
+                <span>Etiqueta</span>
+                <select className="input" value={tag} onChange={(e) => setTag(e.target.value)}>
+                  {tags.map((t) => <option key={t} value={t}>{t}</option>)}
+                </select>
+                <small className="muted">Só recebe quem tem a etiqueta e aceitou promoções.</small>
+              </label>
+            )}
+            {(filter === "sem_pedir" || filter === "pediram") && (
               <label className="field">
                 <span>Dias</span>
                 <input className="input num" type="number" min={1} max={365} value={days} onChange={(e) => setDays(e.target.value)} />
@@ -165,7 +176,7 @@ export function Campaigns({ templates, campaigns }: { templates: TemplateRow[]; 
                 <span>{later ? "Agendar" : "Enviar agora"} para {people(total)}?</span>
                 <button type="button" className="btn btn--primary" disabled={busy} onClick={() => void send(
                   "campanha",
-                  { acao: "campanha", nome: name, modelo: chosen.name, publico: filter, dias: Number(days), quando: later ? new Date(at).toISOString() : null },
+                  { acao: "campanha", nome: name, modelo: chosen.name, publico: filter, dias: Number(days), etiqueta: tag, quando: later ? new Date(at).toISOString() : null },
                   later ? "Campanha agendada." : "Campanha na fila de envio.",
                   () => { setConfirming(false); setName(""); },
                 )}>Confirmar</button>

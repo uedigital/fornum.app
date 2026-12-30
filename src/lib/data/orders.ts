@@ -169,29 +169,32 @@ export async function listSignups(storeSlug: string): Promise<Customer[]> {
     id: string; phone: string; first_name: string; last_name: string; email: string; source: string;
     marketing_opt_in: boolean; opt_in_at: Date | null; opt_in_text: string | null;
     n: number; total: number; last: Date | null;
+    ext_source: string | null; ext_orders: number | null; ext_day: string | null; ext_segment: string | null; ext_products: string | null; tags: string[];
   }[]>`
-    select c.*, count(o.id)::int as n, coalesce(sum(o.total_cents), 0)::int as total, max(o.created_at) as last
+    select c.*, to_char(c.ext_last_order, 'DD/MM/YYYY') as ext_day, count(o.id)::int as n, coalesce(sum(o.total_cents), 0)::int as total, max(o.created_at) as last
     from customers c
     left join orders o on o.customer_id = c.id and o.payment_status in ('aprovado', 'na_entrega') and o.status <> 'cancelado'
     where c.store_slug = ${storeSlug}
     group by c.id
-    order by c.updated_at desc`;
+    order by c.updated_at desc, c.ext_last_order desc nulls last`;
   return rows.map((r) => ({
     id: r.id,
-    name: `${r.first_name} ${r.last_name}`,
+    name: `${r.first_name} ${r.last_name}`.trim(),
     phone: fmtPhone(r.phone),
     email: r.email,
     orders: r.n,
     lastOrder: r.last ? r.last.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", timeZone: "America/Sao_Paulo" }) : null,
     avgTicketCents: r.n ? Math.round(r.total / r.n) : 0,
     totalCents: r.total,
-    segment: r.n === 0 ? "novo_contato" : r.n === 1 ? "primeiro" : "recorrente",
+    segment: r.n === 0 ? (r.ext_source || r.source === "planilha" ? "importado" : "novo_contato") : r.n === 1 ? "primeiro" : "recorrente",
     addresses: [],
     registered: true,
     source: r.source as Customer["source"],
     marketingOptIn: r.marketing_opt_in,
     optInAt: r.opt_in_at?.toISOString(),
     optInText: r.opt_in_text ?? undefined,
+    tags: r.tags,
+    before: r.ext_source ? { orders: r.ext_orders, lastOrder: r.ext_day, segment: r.ext_segment, products: r.ext_products } : undefined,
   }));
 }
 

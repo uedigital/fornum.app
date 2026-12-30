@@ -1,10 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
-import { IconSearch } from "@/components/icons";
+import { useRouter, useSearchParams } from "next/navigation";
+import { IconSearch, IconX } from "@/components/icons";
 import { money } from "@/lib/money";
+import { cleanTag, reservedTag } from "@/lib/customer-tags";
 import type { Customer, CustomerSegment } from "@/lib/types";
 
 const SEG: Record<CustomerSegment, { label: string; cls: string }> = {
@@ -12,6 +13,7 @@ const SEG: Record<CustomerSegment, { label: string; cls: string }> = {
   primeiro: { label: "Primeiro pedido", cls: "tag--muted" },
   sumido: { label: "Sumido", cls: "tag--alert" },
   novo_contato: { label: "Novo contato", cls: "tag--accent" },
+  importado: { label: "Importado", cls: "tag--muted" },
 };
 
 type FilterId = "todos" | "promocoes" | CustomerSegment;
@@ -23,16 +25,115 @@ const FILTERS: { id: FilterId; label: string }[] = [
   { id: "primeiro", label: "Primeiro pedido" },
   { id: "sumido", label: "Sumidos há 90 dias" },
   { id: "novo_contato", label: "Novos contatos" },
+  { id: "importado", label: "Importados" },
   { id: "promocoes", label: "Aceitam promoções" },
 ];
 
-export function CustomerList({ customers }: { customers: Customer[] }) {
+type Origin = NonNullable<Customer["source"]>;
+const ORIGIN: Record<Origin, string> = { cardapio: "Cardápio", loja: "Balcão ou telefone", whatsapp: "WhatsApp", brendi: "Brendi", planilha: "Planilha" };
+// quem já era cliente e ganhou histórico do Brendi também aparece no filtro Brendi
+const fromOrigin = (c: Customer, o: Origin | "") => !o || c.source === o || (o === "brendi" && !!c.before);
+
+function Detail({ c, onClose }: { c: Customer; onClose: () => void }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => ref.current?.showModal(), []);
+  const b = c.before;
+  return (
+    <dialog ref={ref} className="modal" onClose={onClose} aria-labelledby="cli-title">
+      <div className="modal-head">
+        <h2 id="cli-title">{c.name || "Sem nome"}</h2>
+        <button type="button" className="btn btn--ghost btn--sm" onClick={() => ref.current?.close()} aria-label="Fechar"><IconX size={16} /></button>
+      </div>
+      <div className="modal-body">
+        <dl className="cli-facts">
+          <div><dt>WhatsApp</dt><dd className="num">{c.phone}</dd></div>
+          {c.email && <div><dt>E-mail</dt><dd>{c.email}</dd></div>}
+          {c.source && <div><dt>Origem</dt><dd>{ORIGIN[c.source]}</dd></div>}
+          <div><dt>Promoções</dt><dd>{c.marketingOptIn ? "Aceita" : "Não aceitou"}</dd></div>
+          {!!c.tags?.length && <div><dt>Etiquetas</dt><dd>{c.tags.join(", ")}</dd></div>}
+        </dl>
+        <section>
+          <h3>No Fornum</h3>
+          <dl className="cli-facts">
+            <div><dt>Pedidos</dt><dd>{c.orders}</dd></div>
+            <div><dt>Último pedido</dt><dd>{c.lastOrder ?? "Nenhum"}</dd></div>
+            {c.orders > 0 && <div><dt>Ticket médio</dt><dd>{money(c.avgTicketCents)}</dd></div>}
+            {c.orders > 0 && <div><dt>Total gasto</dt><dd>{money(c.totalCents)}</dd></div>}
+          </dl>
+        </section>
+        {b && (
+          <section>
+            <h3>Antes do Fornum (Brendi)</h3>
+            <dl className="cli-facts">
+              <div><dt>Pedidos</dt><dd>{b.orders ?? "Não informado"}</dd></div>
+              <div><dt>Último pedido</dt><dd>{b.lastOrder ?? "Não informado"}</dd></div>
+              <div><dt>Segmento</dt><dd>{b.segment ?? "Sem segmento"}</dd></div>
+              <div><dt>Produtos favoritos</dt><dd>{b.products ?? "Não informado"}</dd></div>
+            </dl>
+          </section>
+        )}
+      </div>
+    </dialog>
+  );
+}
+
+const PAGE = 100;
+// só cadastro salvo no banco recebe etiqueta (os de exemplo não)
+const saved = (c: Customer) => /^[0-9a-f]{8}-/.test(c.id);
+
+/** Barra do Administrador: põe ou tira etiqueta dos selecionados. */
+function TagBar({ ids, tags, onDone }: { ids: string[]; tags: string[]; onDone: () => void }) {
+  const router = useRouter();
+  const [tag, setTag] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ ok?: string; erro?: string }>({});
+  const name = cleanTag(tag);
+
+  async function send(remove: boolean) {
+    setBusy(true);
+    setMsg({});
+    try {
+      const res = await fetch("/api/clientes/etiquetas", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ids, etiqueta: name, remover: remove }) });
+      const b = (await res.json().catch(() => ({}))) as { erro?: string; total?: number };
+      if (!res.ok) throw new Error(b.erro ?? "Não deu para concluir.");
+      setMsg({ ok: `${remove ? "Etiqueta removida de" : "Etiqueta aplicada a"} ${b.total} ${b.total === 1 ? "cliente" : "clientes"}.` });
+      router.refresh();
+    } catch (e) {
+      setMsg({ erro: e instanceof Error ? e.message : "Não deu para concluir." });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="panel cli-tagbar">
+      <strong className="num">{ids.length} {ids.length === 1 ? "selecionado" : "selecionados"}</strong>
+      <input className="input" list="cli-tags" value={tag} maxLength={40} placeholder="Nome da etiqueta" aria-label="Nome da etiqueta" onChange={(e) => setTag(e.target.value)} />
+      <datalist id="cli-tags">{tags.filter((t) => !reservedTag(t)).map((t) => <option key={t} value={t} />)}</datalist>
+      <button type="button" className="btn btn--primary" disabled={busy || !name} onClick={() => void send(false)}>Aplicar</button>
+      <button type="button" className="btn" disabled={busy || !name} onClick={() => void send(true)}>Tirar</button>
+      <button type="button" className="btn btn--ghost" onClick={onDone}>Limpar seleção</button>
+      {msg.ok && <span role="status">{msg.ok}</span>}
+      {msg.erro && <span className="field-error" role="alert">{msg.erro}</span>}
+    </div>
+  );
+}
+
+export function CustomerList({ customers, admin }: { customers: Customer[]; admin: boolean }) {
   const empty = useSearchParams().get("estado") === "vazio";
   const all = empty ? [] : customers;
   const [q, setQ] = useState("");
   const [seg, setSeg] = useState<(typeof FILTERS)[number]["id"]>("todos");
+  const [origin, setOrigin] = useState<Origin | "">("");
+  const [tag, setTag] = useState("");
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [open, setOpen] = useState<Customer | null>(null);
+  const [limit, setLimit] = useState(PAGE);
   const term = q.trim().toLowerCase();
-  const list = all.filter(
+  const origins = (Object.keys(ORIGIN) as Origin[]).filter((o) => all.some((c) => fromOrigin(c, o)));
+  const tags = [...new Set(all.flatMap((c) => c.tags ?? []))].sort((a, b) => a.localeCompare(b, "pt-BR"));
+  const ofOrigin = all.filter((c) => fromOrigin(c, origin) && (!tag || c.tags?.includes(tag)));
+  const list = ofOrigin.filter(
     (c) => inFilter(c, seg) && (!term || c.name.toLowerCase().includes(term) || c.phone.replace(/\D/g, "").includes(term.replace(/\D/g, "") || "§")),
   );
 
@@ -44,14 +145,33 @@ export function CustomerList({ customers }: { customers: Customer[] }) {
           <IconSearch size={14} />
           <input id="busca-cliente" type="search" className="input" style={{ paddingLeft: 28 }} placeholder="Buscar cliente" value={q} onChange={(e) => setQ(e.target.value)} />
         </span>
-        <div className="seg" role="group" aria-label="Filtrar por situação">
-          {FILTERS.map((f) => (
+        {origins.length > 1 && (
+          <select className="input cli-origin" aria-label="Filtrar por origem" value={origin} onChange={(e) => { setOrigin(e.target.value as Origin | ""); setPicked(new Set()); }}>
+            <option value="">Todas as origens</option>
+            {origins.map((o) => <option key={o} value={o}>{ORIGIN[o]}</option>)}
+          </select>
+        )}
+        {tags.length > 0 && (
+          <select className="input cli-origin" aria-label="Filtrar por etiqueta" value={tag} onChange={(e) => { setTag(e.target.value); setPicked(new Set()); }}>
+            <option value="">Todas as etiquetas</option>
+            {tags.map((t) => <option key={t} value={t}>{t}</option>)}
+          </select>
+        )}
+        <div className="seg cli-seg" role="group" aria-label="Filtrar por situação">
+          {FILTERS.filter((f) => f.id !== "importado" || all.some((c) => c.segment === "importado")).map((f) => (
             <button key={f.id} type="button" className="btn btn--ghost" aria-pressed={seg === f.id} onClick={() => setSeg(f.id)}>
-              {f.label} <span className="muted num">{all.filter((c) => inFilter(c, f.id)).length}</span>
+              {f.label} <span className="muted num">{ofOrigin.filter((c) => inFilter(c, f.id)).length}</span>
             </button>
           ))}
         </div>
       </div>
+
+      {admin && list.some(saved) && (
+        <button type="button" className="link-btn" onClick={() => setPicked(new Set(list.filter(saved).map((c) => c.id)))}>
+          Selecionar os {list.filter(saved).length} desta lista para etiquetar
+        </button>
+      )}
+      {picked.size > 0 && <TagBar ids={[...picked]} tags={tags} onDone={() => setPicked(new Set())} />}
 
       {all.length === 0 ? (
         <div className="panel empty">Ainda não há clientes. Cada pessoa que pedir ou escrever no WhatsApp da loja entra aqui pelo telefone.</div>
@@ -59,7 +179,7 @@ export function CustomerList({ customers }: { customers: Customer[] }) {
         <div className="panel empty">Ninguém encontrado com esse filtro.</div>
       ) : (
         <div className="table-wrap">
-          <table className="table">
+          <table className="table cli-table">
             <thead>
               <tr>
                 <th>Cliente</th>
@@ -74,19 +194,37 @@ export function CustomerList({ customers }: { customers: Customer[] }) {
               </tr>
             </thead>
             <tbody>
-              {list.map((c) => (
+              {list.slice(0, limit).map((c) => (
                 <tr key={c.id}>
                   <td>
-                    <strong>{c.name}</strong>
+                    <span className="cli-name">
+                      {admin && saved(c) && (
+                        <input
+                          type="checkbox"
+                          aria-label={`Selecionar ${c.name || c.phone}`}
+                          checked={picked.has(c.id)}
+                          onChange={() => setPicked((p) => { const next = new Set(p); if (!next.delete(c.id)) next.add(c.id); return next; })}
+                        />
+                      )}
+                      <button type="button" className="cell-link" onClick={() => setOpen(c)}><strong>{c.name || "Sem nome"}</strong></button>
+                    </span>
                     {c.email && <small className="cell-sub">{c.email}</small>}
                     {c.source === "cardapio" && <small className="cell-sub">Cadastro no cardápio</small>}
+                    {c.before && <small className="cell-sub">Veio do Brendi</small>}
+                    {!!c.tags?.length && <span className="cli-tags">{c.tags.map((t) => <span key={t} className="tag tag--muted">{t}</span>)}</span>}
                   </td>
                   <td className="num">{c.phone}</td>
-                  <td className="r">{c.orders}</td>
-                  <td className="r">{c.lastOrder ?? <span className="muted">nunca pediu</span>}</td>
-                  <td className="r">{c.orders ? money(c.avgTicketCents) : "—"}</td>
-                  <td className="r">{c.orders ? money(c.totalCents) : "—"}</td>
-                  <td>
+                  <td className="r" data-label="Pedidos">
+                    {c.orders}
+                    {!!c.before?.orders && <small className="cell-sub">antes: {c.before.orders}</small>}
+                  </td>
+                  <td className="r" data-label="Último pedido">
+                    {c.lastOrder ?? <span className="muted">{c.segment === "importado" ? "nenhum no Fornum" : "nunca pediu"}</span>}
+                    {!c.lastOrder && c.before?.lastOrder && <small className="cell-sub">antes: {c.before.lastOrder}</small>}
+                  </td>
+                  <td className="r" data-label="Ticket médio">{c.orders ? money(c.avgTicketCents) : "—"}</td>
+                  <td className="r" data-label="Total gasto">{c.orders ? money(c.totalCents) : "—"}</td>
+                  <td data-label="Promoções">
                     {c.marketingOptIn ? (
                       <span className="tag tag--ok" title={c.optInAt ? `Aceitou em ${new Date(c.optInAt).toLocaleString("pt-BR")}: ${c.optInText ?? ""}` : undefined}>Aceita</span>
                     ) : (
@@ -94,13 +232,18 @@ export function CustomerList({ customers }: { customers: Customer[] }) {
                     )}
                   </td>
                   <td><span className={`tag ${SEG[c.segment].cls}`}>{SEG[c.segment].label}</span></td>
-                  <td><Link href="/loja/pedidos" aria-label={`Abrir conversa com ${c.name}`}>Conversa</Link></td>
+                  <td><Link href="/loja/pedidos" aria-label={`Abrir conversa com ${c.name || c.phone}`}>Conversa</Link></td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
       )}
+
+      {list.length > limit && (
+        <button type="button" className="btn cli-more" onClick={() => setLimit(limit + PAGE)}>Mostrar mais ({list.length - limit} restantes)</button>
+      )}
+      {open && <Detail c={open} onClose={() => setOpen(null)} />}
 
       <section className="notes">
         <p className="notice"><span><strong>Sumido</strong> é quem pediu antes e está há mais de 90 dias sem pedir. É a lista para chamar de volta, uma pessoa por vez, pela conversa do WhatsApp.</span></p>

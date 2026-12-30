@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { connection } from "next/server";
 import { getCurrentStore } from "@/lib/data";
+import { listTags } from "@/lib/data/customer-tags";
 import { getRole } from "@/lib/role-header";
 import { getAccount } from "@/lib/whatsapp/account";
 import { listCampaigns } from "@/lib/whatsapp/campaigns";
@@ -20,8 +21,8 @@ async function Loaded() {
   if (!account || account.status === "desconectado") {
     return <p className="panel empty">Conecte o WhatsApp da loja em <Link href="/loja/integracoes#whatsapp">Integrações</Link> para criar campanhas.</p>;
   }
-  const [templates, campaigns] = await Promise.all([listTemplates(store.slug), listCampaigns(store.slug)]);
-  return <Campaigns templates={templates.filter((t) => t.kind === "marketing")} campaigns={campaigns} />;
+  const [templates, campaigns, tags] = await Promise.all([listTemplates(store.slug), listCampaigns(store.slug), listTags(store.slug)]);
+  return <Campaigns templates={templates.filter((t) => t.kind === "marketing")} campaigns={campaigns} tags={tags} />;
 }
 
 export default function CampanhasPage() {

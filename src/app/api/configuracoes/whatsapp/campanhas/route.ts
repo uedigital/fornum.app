@@ -3,6 +3,7 @@ import { headers } from "next/headers";
 import { getCurrentStore } from "@/lib/data";
 import { H_EMAIL, H_ROLE, isRole } from "@/lib/roles";
 import { menuUrl } from "@/lib/store-url";
+import { cleanTag } from "@/lib/customer-tags";
 import { audience, cancelCampaign, createCampaign, createMarketingTemplate, type Audience } from "@/lib/whatsapp/campaigns";
 import { GraphError, waOn } from "@/lib/whatsapp/graph";
 import { refreshTemplates } from "@/lib/whatsapp/templates";
@@ -18,10 +19,10 @@ export async function POST(req: NextRequest) {
   if (!waOn()) return bad(409, "A integração com o WhatsApp ainda não está ligada no servidor.");
   const b = (await req.json().catch(() => null)) as Record<string, unknown> | null;
   const store = (await getCurrentStore()).slug;
-  const filter = (["todos", "sem_pedir", "pediram"].includes(str(b?.publico)) ? str(b?.publico) : "todos") as Audience;
+  const filter = (["todos", "sem_pedir", "pediram", "etiqueta"].includes(str(b?.publico)) ? str(b?.publico) : "todos") as Audience;
   const days = Math.min(365, Math.max(1, Math.round(Number(b?.dias)) || 30));
   try {
-    if (b?.acao === "publico") return Response.json({ total: (await audience(store, filter, days)).length });
+    if (b?.acao === "publico") return Response.json({ total: (await audience(store, filter, days, cleanTag(b.etiqueta))).length });
     if (b?.acao === "modelo") {
       const h = await headers();
       const menu = menuUrl(store, `${h.get("x-forwarded-proto") ?? "https"}://${h.get("host")}`);
@@ -29,7 +30,7 @@ export async function POST(req: NextRequest) {
       if (err) return bad(400, err);
     } else if (b?.acao === "atualizar") await refreshTemplates(store);
     else if (b?.acao === "campanha") {
-      const err = await createCampaign(store, { name: str(b.nome), template: str(b.modelo), audience: filter, days, at: str(b.quando) || null }, req.headers.get(H_EMAIL));
+      const err = await createCampaign(store, { name: str(b.nome), template: str(b.modelo), audience: filter, days, tag: cleanTag(b.etiqueta), at: str(b.quando) || null }, req.headers.get(H_EMAIL));
       if (err) return bad(400, err);
     } else if (b?.acao === "cancelar" && Number.isInteger(Number(b.id))) await cancelCampaign(store, Number(b.id));
     else return bad(400, "Ação inválida.");

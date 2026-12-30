@@ -6,12 +6,12 @@ import { waNumber } from "./phone";
 import { createTemplate } from "./templates";
 import type { CampaignRow } from "./types";
 
-export type Audience = "todos" | "sem_pedir" | "pediram";
-const audienceLabel = (a: string, days: number | null) =>
-  a === "sem_pedir" ? `Sem pedir há ${days} dias ou mais` : a === "pediram" ? `Pediram nos últimos ${days} dias` : "Todos que aceitam promoções";
+export type Audience = "todos" | "sem_pedir" | "pediram" | "etiqueta";
+const audienceLabel = (a: string, days: number | null, tag: string | null) =>
+  a === "etiqueta" ? `Etiqueta “${tag}” (quem aceita promoções)` : a === "sem_pedir" ? `Sem pedir há ${days} dias ou mais` : a === "pediram" ? `Pediram nos últimos ${days} dias` : "Todos que aceitam promoções";
 
 /** Só quem aceitou promoções, não pediu para sair e tem telefone válido. */
-export async function audience(store: string, filter: Audience, days: number) {
+export async function audience(store: string, filter: Audience, days: number, tag = "") {
   const sql = (await ready())!;
   const paid = sql`o.customer_id = c.id and o.payment_status in ('aprovado', 'na_entrega') and o.status <> 'cancelado'`;
   const rows = [...(await sql<{ id: string; phone: string; first_name: string }[]>`
@@ -20,6 +20,7 @@ export async function audience(store: string, filter: Audience, days: number) {
       and not exists (select 1 from wa_contacts w where w.store_slug = c.store_slug and w.opted_out_at is not null and w.phone_key = left(c.phone, 2) || right(c.phone, 8))
       ${filter === "sem_pedir" ? sql`and not exists (select 1 from orders o where ${paid} and o.created_at > now() - make_interval(days => ${days}))` : sql``}
       ${filter === "pediram" ? sql`and exists (select 1 from orders o where ${paid} and o.created_at > now() - make_interval(days => ${days}))` : sql``}
+      ${filter === "etiqueta" ? sql`and ${tag} = any(c.tags)` : sql``}
     order by c.id`)];
   return rows.flatMap((r) => {
     const phone = waNumber(r.phone);
@@ -48,19 +49,19 @@ export async function createMarketingTemplate(store: string, input: { name: stri
   return null;
 }
 
-export async function createCampaign(store: string, input: { name: string; template: string; audience: Audience; days: number; at: string | null }, by: string | null): Promise<string | null> {
+export async function createCampaign(store: string, input: { name: string; template: string; audience: Audience; days: number; tag?: string; at: string | null }, by: string | null): Promise<string | null> {
   const sql = (await ready())!;
   const [t] = await sql<{ body: string }[]>`select body from wa_templates where store_slug = ${store} and name = ${input.template} and kind = 'marketing' and status = 'APPROVED'`;
   if (!t) return "Escolha um modelo aprovado pela Meta.";
   const at = input.at ? new Date(input.at) : new Date();
   if (Number.isNaN(at.getTime())) return "Data inválida.";
   if (input.at && (at.getTime() < Date.now() || at.getTime() > Date.now() + 60 * 86_400_000)) return "Agende para uma data futura, em até 60 dias.";
-  const list = await audience(store, input.audience, input.days);
+  const list = await audience(store, input.audience, input.days, input.tag);
   if (!list.length) return "Ninguém nesse público aceita promoções.";
   await sql.begin(async (tx) => {
     const [c] = await tx<{ id: string }[]>`
-      insert into wa_campaigns (store_slug, name, template_name, audience, days, total, scheduled_at, created_by)
-      values (${store}, ${input.name.trim().slice(0, 60) || input.template}, ${input.template}, ${input.audience}, ${input.audience === "todos" ? null : input.days}, ${list.length}, ${at}, ${by})
+      insert into wa_campaigns (store_slug, name, template_name, audience, days, tag, total, scheduled_at, created_by)
+      values (${store}, ${input.name.trim().slice(0, 60) || input.template}, ${input.template}, ${input.audience}, ${input.audience === "sem_pedir" || input.audience === "pediram" ? input.days : null}, ${input.audience === "etiqueta" ? input.tag ?? "" : null}, ${list.length}, ${at}, ${by})
       returning id`;
     for (const p of list) {
       await tx`
@@ -83,7 +84,7 @@ export async function cancelCampaign(store: string, id: number) {
 export async function listCampaigns(store: string): Promise<CampaignRow[]> {
   const sql = await ready();
   if (!sql) return [];
-  const rows = [...(await sql<{ id: string; name: string; template_name: string; audience: string; days: number | null; total: number; scheduled_at: Date; canceled_at: Date | null; future: boolean; pending: number; sent: number; delivered: number; read: number; errors: number; skipped: number }[]>`
+  const rows = [...(await sql<{ id: string; name: string; template_name: string; audience: string; days: number | null; tag: string | null; total: number; scheduled_at: Date; canceled_at: Date | null; future: boolean; pending: number; sent: number; delivered: number; read: number; errors: number; skipped: number }[]>`
     select c.*, c.scheduled_at > now() as future,
       count(*) filter (where o.status = 'pendente')::int as pending,
       count(*) filter (where o.status = 'enviado' and coalesce(m.status, '') <> 'failed')::int as sent,
@@ -97,7 +98,7 @@ export async function listCampaigns(store: string): Promise<CampaignRow[]> {
     where c.store_slug = ${store}
     group by c.id order by c.created_at desc limit 30`)];
   return rows.map((r) => ({
-    id: Number(r.id), name: r.name, template: r.template_name, audience: audienceLabel(r.audience, r.days), at: r.scheduled_at.toISOString(),
+    id: Number(r.id), name: r.name, template: r.template_name, audience: audienceLabel(r.audience, r.days, r.tag), at: r.scheduled_at.toISOString(),
     status: r.canceled_at ? "cancelada" : r.future ? "agendada" : r.pending ? "enviando" : "enviada",
     total: r.total, pending: r.pending, sent: r.sent, delivered: r.delivered, read: r.read, errors: r.errors, skipped: r.skipped,
   }));

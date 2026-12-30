@@ -750,3 +750,44 @@ dialog.new-order { width: min(1080px, calc(100vw - 24px)); }
 .ct .tag--alert { align-self: flex-start; }
 .live-needs { justify-content: space-between; background: var(--alert-soft); color: var(--alert-ink); font-size: var(--t-sm); }
 .strip-n--needs { background: var(--alert-soft); color: var(--alert-ink); }
+
+/* ---------- clientes: origem, detalhe e importação ---------- */
+.cli-origin { width: auto; }
+.cli-seg { flex-wrap: wrap; max-width: 100%; }
+.cli-more { align-self: center; }
+.cli-table .cell-link:hover { text-decoration: underline; }
+.modal-body section h3 { font-size: var(--t-xs); font-weight: 600; color: var(--muted); margin-bottom: 6px; }
+.cli-facts { margin: 0; display: flex; flex-direction: column; gap: 4px; font-size: var(--t-sm); }
+.cli-facts div { display: grid; grid-template-columns: 130px minmax(0, 1fr); gap: var(--s-xs); }
+.cli-facts dt { color: var(--muted); }
+.cli-facts dd { margin: 0; overflow-wrap: anywhere; }
+dialog.modal--import { width: min(600px, calc(100vw - 32px)); }
+.modal--import .modal-body { font-size: var(--t-sm); overflow-wrap: anywhere; }
+.imp-format { display: flex; flex-wrap: wrap; gap: var(--s-xs); align-items: center; }
+.imp-totals { margin: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s-xs); }
+.imp-totals div { display: flex; flex-direction: column-reverse; justify-content: flex-end; padding: var(--s-xs) var(--s-sm); border: 1px solid var(--rule); border-radius: var(--r-input); }
+.imp-totals dt { font-size: var(--t-xs); color: var(--ink-2); }
+.imp-totals dd { margin: 0; font-size: var(--t-lg); font-weight: 600; font-variant-numeric: tabular-nums; }
+.imp-list { list-style: none; margin: 0 0 6px; padding: 0; }
+.imp-list li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px var(--s-sm); padding: 6px 0; border-bottom: 1px solid var(--rule); }
+.imp-list li:last-child { border-bottom: 0; }
+@media (max-width: 500px) { .imp-totals { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+/* no celular e em tela estreita a tabela de clientes vira uma lista */
+@media (max-width: 900px) {
+  .cli-table thead { display: none; }
+  .cli-table tbody tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 12px; padding: 12px 14px; border-bottom: 1px solid var(--rule); }
+  .cli-table tbody tr:last-child { border-bottom: 0; }
+  .cli-table td { padding: 0; border: 0; }
+  .cli-table .r { text-align: left; }
+  .cli-table td[data-label]::before { content: attr(data-label); display: block; font-size: var(--t-xs); color: var(--muted); }
+  .cli-table .cell-link { padding: 0; }
+}
+.cli-origin { max-width: 100%; }
+.cli-name { display: flex; align-items: center; gap: var(--s-xs); }
+.cli-name input { flex: none; width: 16px; height: 16px; }
+.cli-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.cli-tags .tag { white-space: normal; max-width: 100%; }
+.cli-tagbar { display: flex; flex-wrap: wrap; gap: var(--s-xs); align-items: center; font-size: var(--t-sm); }
+.cli-tagbar .input { width: auto; max-width: 100%; }
+.imp-who { margin: 0; padding: 0; border: 0; display: flex; flex-direction: column; gap: 6px; }
+.imp-who legend { font-weight: 600; margin-bottom: 4px; padding: 0; }

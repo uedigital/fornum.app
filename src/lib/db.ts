@@ -279,6 +279,32 @@ export async function ready(): Promise<Sql | null> {
       -- chave do link de acompanhamento; pedidos antigos ficam sem e abrem sem dados pessoais
       alter table orders add column if not exists access_token text;
       alter table customers add column if not exists ads_opt_out boolean not null default false;
+      -- histórico de antes do Fornum (importação de planilha), separado dos pedidos do Fornum
+      alter table customers add column if not exists ext_source text;
+      alter table customers add column if not exists ext_orders integer;
+      alter table customers add column if not exists ext_last_order date;
+      alter table customers add column if not exists ext_segment text;
+      alter table customers add column if not exists ext_products text;
+      alter table customers add column if not exists tags text[] not null default '{}';
+      create table if not exists customer_tag_log (
+        id bigint generated always as identity primary key,
+        store_slug text not null,
+        created_by text,
+        tag text not null,
+        removed boolean not null,
+        total integer not null,
+        created_at timestamptz not null default now()
+      );
+      alter table customer_tag_log enable row level security;
+      create table if not exists customer_imports (
+        id bigint generated always as identity primary key,
+        store_slug text not null,
+        created_by text,
+        format text not null,
+        totals jsonb not null,
+        created_at timestamptz not null default now()
+      );
+      alter table customer_imports enable row level security;
       create table if not exists store_secrets (name text primary key, value text not null, updated_at timestamptz not null default now());
       alter table store_secrets enable row level security;
       create table if not exists conversion_events (
@@ -434,6 +460,7 @@ export async function ready(): Promise<Sql | null> {
         created_at timestamptz not null default now()
       );
       create index if not exists wa_campaigns_store on wa_campaigns (store_slug, created_at desc);
+      alter table wa_campaigns add column if not exists tag text;
       alter table wa_campaigns enable row level security;
       create table if not exists wa_outbox (
         id bigint generated always as identity primary key,
