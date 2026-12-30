@@ -7,7 +7,7 @@ import { captureUtm, getConsent, onConsent, setConsent } from "@/lib/track";
 
 /**
  * Pixels e Tag Manager da loja, só nas páginas do cliente (cardápio, pagamento, pedido, bio).
- * Os códigos vêm de Configurações, Integrações; vazio = o script nem é carregado.
+ * Os códigos vêm da aba Integrações; vazio = o script nem é carregado.
  * Também guarda de onde o cliente veio (UTM), para o pedido sair com a origem.
  */
 export function MarketingTags({ slug, storeName, metaPixelId, tiktokPixelId, gtmId }: { slug: string; storeName: string; metaPixelId: string; tiktokPixelId: string; gtmId: string }) {

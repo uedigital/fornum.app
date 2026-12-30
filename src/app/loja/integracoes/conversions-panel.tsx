@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import type { ConversionRow, Platform } from "@/lib/data/conversions";
+import { Card } from "./card";
 
 const NAME: Record<Platform, string> = { meta: "Meta", tiktok: "TikTok" };
 const STATUS: Record<string, { label: string; cls: string }> = {
@@ -43,7 +44,7 @@ function TokenField({ platform, configured, pixelSet, help }: { platform: Platfo
       <div className="conv-token-head">
         <strong>{platform === "meta" ? "API de Conversões do Meta" : "Events API do TikTok"}</strong>
         {on ? <span className="tag tag--ok">Token guardado</span> : <span className="tag">Sem token</span>}
-        {!pixelSet && <span className="tag tag--alert">Falta o pixel acima</span>}
+        {!pixelSet && <span className="tag tag--alert">Falta o pixel</span>}
       </div>
       <small className="muted">{help}</small>
       {editing ? (
@@ -67,15 +68,15 @@ function TokenField({ platform, configured, pixelSet, help }: { platform: Platfo
   );
 }
 
-export function ConversionsPanel({ meta, tiktok, metaPixel, tiktokPixel, rows, retry, place }: {
+export interface ConversionsData {
   meta: boolean;
   tiktok: boolean;
-  metaPixel: boolean;
-  tiktokPixel: boolean;
   rows: ConversionRow[] | null;
   retry: { on: boolean; why?: string };
   place: "vault" | "tabela" | "sem_banco";
-}) {
+}
+
+export function ConversionsPanel({ meta, tiktok, metaPixel, tiktokPixel, rows, retry, place, children }: ConversionsData & { metaPixel: boolean; tiktokPixel: boolean; children?: React.ReactNode }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
@@ -92,8 +93,7 @@ export function ConversionsPanel({ meta, tiktok, metaPixel, tiktokPixel, rows, r
     }
   };
   return (
-    <div className="int-block">
-      <h3>Envio pelo servidor (API de Conversões)</h3>
+    <Card title="Envio pelo servidor (API de Conversões)" state={(meta && metaPixel) || (tiktok && tiktokPixel) ? "ok" : "falta"}>
       <p className="muted">Além do pixel no navegador, cada compra confirmada vai do servidor direto para o Meta e o TikTok, com e-mail, telefone e nome do cliente criptografados (hash). Assim a venda conta mesmo com bloqueador de anúncio ou no iPhone. O pixel e o servidor mandam o mesmo código do pedido, e a plataforma conta uma vez só. Só vão as compras de quem aceitou os cookies no aviso do cardápio.</p>
       <TokenField platform="meta" configured={meta} pixelSet={metaPixel} help="Gerenciador de Eventos, seu conjunto de dados, Configurações, API de Conversões: Gerar token de acesso." />
       <TokenField platform="tiktok" configured={tiktok} pixelSet={tiktokPixel} help="TikTok Ads, Ferramentas, Eventos, seu pixel, Configurações: Gerar token de acesso (Events API)." />
@@ -122,6 +122,7 @@ export function ConversionsPanel({ meta, tiktok, metaPixel, tiktokPixel, rows, r
           ))}
         </ul>
       )}
-    </div>
+      {children}
+    </Card>
   );
 }

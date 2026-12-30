@@ -1,7 +1,7 @@
 "use client";
 
 // Origem do cliente (UTM) e eventos de conversão para Meta, TikTok e Google (GTM).
-// Os scripts só existem na página quando a loja cadastrou o código em Configurações, Integrações.
+// Os scripts só existem na página quando a loja cadastrou o código na aba Integrações.
 
 export interface Utm {
   source: string;

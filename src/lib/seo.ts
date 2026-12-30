@@ -1,4 +1,4 @@
-// Título e descrição automáticos do cardápio no Google (a loja pode trocar em Configurações, Integrações).
+// Título e descrição automáticos do cardápio no Google (a loja pode trocar na aba Integrações).
 
 import type { StoreAddress } from "@/lib/data/flags";
 

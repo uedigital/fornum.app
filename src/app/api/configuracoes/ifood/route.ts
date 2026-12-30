@@ -1,5 +1,6 @@
 import { connection, type NextRequest } from "next/server";
 import { getCurrentStore } from "@/lib/data";
+import { getFlags, setFlags, type IfoodSteps } from "@/lib/data/flags";
 import { IfoodError, ifoodOn } from "@/lib/ifood/client";
 import { ensureIfoodJob, processPending, runPolling } from "@/lib/ifood/events";
 import { getIfoodLink, ifoodErrors, linkIfood, retryIfoodErrors, setAutoAccept, unlinkIfood } from "@/lib/ifood/stores";
@@ -12,8 +13,10 @@ export async function POST(req: NextRequest) {
   await connection();
   const role = req.headers.get(H_ROLE);
   if ((isRole(role) ? role : "admin") !== "admin") return bad(403, "Só o Administrador mexe nas integrações.");
-  const b = (await req.json().catch(() => null)) as { acao?: string; merchantId?: string; aceite?: boolean } | null;
+  const b = (await req.json().catch(() => null)) as { acao?: string; merchantId?: string; aceite?: boolean; passo?: string } | null;
   const store = await getCurrentStore();
+  // o que o Fornum não confere no iFood, o lojista marca na tela
+  const markStep = async (passo: keyof IfoodSteps, feito: boolean) => setFlags(store.slug, { ifoodSteps: { ...(await getFlags(store.slug)).ifoodSteps, [passo]: feito } });
   try {
     if (b?.acao === "vincular") {
       const id = (b.merchantId ?? "").trim();
@@ -23,8 +26,13 @@ export async function POST(req: NextRequest) {
       await ensureIfoodJob();
     } else if (b?.acao === "aceite") {
       await setAutoAccept(store.slug, b.aceite === true);
+      await markStep("aceite", true);
+    } else if (b?.acao === "passo") {
+      if (b.passo !== "autorizado" && b.passo !== "pdv" && b.passo !== "aceite") return bad(400, "Passo inválido.");
+      await markStep(b.passo, true);
     } else if (b?.acao === "desvincular") {
       await unlinkIfood(store.slug);
+      await markStep("aceite", false);
     } else if (b?.acao === "reprocessar") {
       await retryIfoodErrors(store.slug);
       await processPending();

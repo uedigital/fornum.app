@@ -18,6 +18,7 @@ const sections = [
   { href: "/loja/clientes", label: "Clientes" },
   { href: "/loja/caixa", label: "Caixa" },
   { href: "/loja/financeiro", label: "Financeiro" },
+  { href: "/loja/integracoes", label: "Integrações" },
   { href: "/loja/configuracoes", label: "Configurações" },
 ] as const;
 

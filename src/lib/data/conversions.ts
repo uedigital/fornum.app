@@ -188,7 +188,7 @@ export async function flushConversions(limit = 25, storeSlug?: string): Promise<
 async function sendOne(r: QueueRow): Promise<{ ok: boolean; retry: boolean; error: string; body: unknown }> {
   const mk = marketingOf(await getFlags(r.store_slug));
   const token = await getSecret(r.store_slug, TOKEN_KEY[r.platform]);
-  if (!token) return { ok: false, retry: false, error: "Token não cadastrado em Configurações, Integrações.", body: null };
+  if (!token) return { ok: false, retry: false, error: "Token não cadastrado na aba Integrações.", body: null };
   if (r.platform === "meta") {
     if (!mk.metaPixelId) return { ok: false, retry: false, error: "Pixel do Meta não cadastrado.", body: null };
     const res = await fetch(`${GRAPH()}/${encodeURIComponent(mk.metaPixelId)}/events`, {

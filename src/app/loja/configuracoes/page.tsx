@@ -1,20 +1,9 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
+import Link from "next/link";
 import { connection } from "next/server";
 import { getCurrentStore, getDiningSettings } from "@/lib/data";
-import { coverOf, getFlags, logoOf, marketingOf } from "@/lib/data/flags";
-import { headers } from "next/headers";
-import { ordersBySource } from "@/lib/data/orders";
-import { autoDescription, autoTitle } from "@/lib/seo";
-import { bioUrl, menuUrl, storeBase } from "@/lib/store-url";
-import { IntegrationsForm } from "./integrations-form";
-import { ConversionsPanel } from "./conversions-panel";
-import { IfoodPanel } from "./ifood-panel";
-import { ifoodOn } from "@/lib/ifood/client";
-import { ensureIfoodJob } from "@/lib/ifood/events";
-import { getIfoodLink, ifoodErrors, ifoodStatus } from "@/lib/ifood/stores";
-import { ensureRetryJob, recentConversions, TOKEN_KEY } from "@/lib/data/conversions";
-import { getSecret, secretsPlace } from "@/lib/data/secrets";
+import { coverOf, getFlags, logoOf } from "@/lib/data/flags";
 import { ModeSwitch } from "./mode-switch";
 import { HoursForm } from "./hours-form";
 import { AddressForm } from "./address-form";
@@ -127,43 +116,6 @@ async function Brand() {
   return <BrandForm store={store.slug} cover={coverOf(store.slug, flags)} logo={logoOf(store.slug, flags)} />;
 }
 
-async function Integrations() {
-  await connection();
-  const store = await getCurrentStore();
-  const [flags, sources, h] = await Promise.all([getFlags(store.slug), ordersBySource(store.slug, 30), headers()]);
-  const origin = `${h.get("x-forwarded-proto") ?? "https"}://${h.get("host")}`;
-  const city = flags.address?.city ?? store.city;
-  const mk = marketingOf(flags);
-  const [meta, tiktok, rows, retry, place] = await Promise.all([
-    getSecret(store.slug, TOKEN_KEY.meta).then(Boolean, () => false),
-    getSecret(store.slug, TOKEN_KEY.tiktok).then(Boolean, () => false),
-    recentConversions(store.slug),
-    ensureRetryJob(),
-    secretsPlace(),
-  ]);
-  return (
-    <IntegrationsForm
-      conversions={<ConversionsPanel meta={meta} tiktok={tiktok} metaPixel={!!mk.metaPixelId} tiktokPixel={!!mk.tiktokPixelId} rows={rows} retry={retry} place={place} />}
-      initial={mk}
-      menuUrl={menuUrl(store.slug, origin)}
-      bioUrl={bioUrl(store.slug, origin)}
-      feedUrl={`${storeBase(store.slug, origin)}/feed/${store.slug}/catalogo.xml`}
-      sources={sources}
-      storeName={store.name}
-      autoTitle={autoTitle(store.name, city)}
-      autoDescription={autoDescription(store.name, city, flags.address)}
-    />
-  );
-}
-
-async function Ifood() {
-  await connection();
-  const store = await getCurrentStore();
-  const link = await getIfoodLink(store.slug);
-  const [status, errors, job] = await Promise.all([link ? ifoodStatus(link.merchantId) : null, ifoodErrors(store.slug), ensureIfoodJob()]);
-  return <IfoodPanel credentials={ifoodOn()} link={link} status={status} errors={errors} job={job} />;
-}
-
 async function StoreData() {
   await connection();
   const { address, origin } = await getFlags((await getCurrentStore()).slug);
@@ -208,14 +160,8 @@ export default async function ConfiguracoesPage() {
       </section>
 
       <section className="panel settings-section" aria-labelledby="int-t" id="integracoes">
-        <h2 id="int-t">Integrações do cardápio</h2>
-        <p>Catálogo em XML, pixels do Meta e do TikTok, Tag Manager, link da bio, links com UTM e o que aparece no Google.</p>
-        <Suspense fallback={<p className="muted">Carregando…</p>}>
-          <Integrations />
-        </Suspense>
-        <Suspense fallback={<p className="muted">Carregando o iFood…</p>}>
-          <Ifood />
-        </Suspense>
+        <h2 id="int-t">Integrações</h2>
+        <p>iFood, pixels, Tag Manager, catálogo, links e Google agora ficam na aba <Link href="/loja/integracoes">Integrações</Link>.</p>
       </section>
 
       <section className="panel settings-section" aria-labelledby="horario">
