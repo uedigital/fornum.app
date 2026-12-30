@@ -496,8 +496,8 @@ export function Board({ initial, products, menu, bands, settings, whatsapp, wa, 
     const now = new Map(unreadKey ? unreadKey.split(",").map((p) => { const [id, n] = p.split(":"); return [id, Number(n)] as [string, number]; }) : []);
     const before = unreadSeen.current;
     unreadSeen.current = now;
-    if (before && soundOnRef.current && [...now].some(([id, n]) => n > (before.get(id) ?? 0))) void playVoice("whatsapp-chegou");
-  }, [unreadKey]);
+    if (before && soundOnRef.current && inbox.connected && [...now].some(([id, n]) => n > (before.get(id) ?? 0))) void playVoice("whatsapp-chegou");
+  }, [unreadKey, inbox.connected]);
   const say = (v: "loja-aberta" | "loja-fechada") => { if (soundOnRef.current) void announce(v); };
   const [finalOpen, setFinalOpen] = useState(false);
   const [sent, setSent] = useState<{ orderId: string; courierId: string } | null>(null);
