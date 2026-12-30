@@ -54,4 +54,5 @@ Fontes: trechos oficiais de developer.ifood.com.br vistos pela busca (o site rec
 - N minutos depois do aceite (padrão 8, de 3 a 60, em `ifood_stores.ready_min`), o ciclo do polling marca o pedido como pronto e chama `readyToPickup`. Marcação manual antes, ou cancelamento, impede.
 - Agendado: conta a partir de `preparationStartDateTime` (sem ele, 40 min antes do horário).
 - Se o `readyToPickup` falhar, o pedido fica em Pronto com "Não avisado ao iFood" e há até 5 novas tentativas, uma por ciclo.
-- Entrega pelo iFood não passa por Em entrega: o DSP deixa o pedido em Pronto ("Saiu com o entregador") até o CON.
+- Entrega pelo iFood: o DSP leva a Em entrega ("Entregador do iFood", sem motoboy, fora do acerto) e o CON finaliza.
+- Sem pg_cron, o quadro ou a cozinha abertos puxam o ciclo (`GET /api/pedidos`, no máximo 1 vez a cada 30 s por servidor).

@@ -490,7 +490,7 @@ export function Board({ initial, products, menu, bands, settings, whatsapp, stor
       if (o?.ifood) {
         if (a.t === "reject") return setCancelFor(o.code);
         if (a.t === "accept") return void ifoodAct(o, "aceitar");
-        const to = a.t === "move" ? a.to : o.status === "pronto" ? (o.type === "delivery" && !o.ifood.dispatched ? "entrega" : "finalizado") : NEXT[o.status];
+        const to = a.t === "move" ? a.to : o.status === "pronto" ? (o.type === "delivery" ? "entrega" : "finalizado") : NEXT[o.status];
         const courier = a.courierId;
         if (o.status === "analise" && to === "preparo") return void ifoodAct(o, "aceitar");
         if (ORDER_RANK[to] < ORDER_RANK[o.status]) return setToast(`${o.code} é do iFood: não volta de etapa.`);
@@ -976,14 +976,7 @@ export function Board({ initial, products, menu, bands, settings, whatsapp, stor
               <div key={o.id} className="card-wrap" {...dragProps(o)}>
                 <OrderCard o={o} now={s.now} selected={s.selOrder === o.id} onPick={() => dispatch({ t: "pickOrder", id: o.id })} courier="" />
                 {o.ifood?.deliveredBy === "IFOOD" ? (
-                  <>
-                    <IfoodPickup code={o.ifood.pickupCode} />
-                    {o.ifood.dispatched && s.selOrder === o.id && (
-                      <button type="button" className="btn btn--sm btn--block" onClick={() => dispatch({ t: "advance", id: o.id })}>
-                        <IconCheck size={14} /> Marcar como entregue
-                      </button>
-                    )}
-                  </>
+                  <IfoodPickup code={o.ifood.pickupCode} />
                 ) : o.type === "delivery" ? (
                   <Dispatch
                     couriers={couriersFor(o)}
@@ -1011,7 +1004,7 @@ export function Board({ initial, products, menu, bands, settings, whatsapp, stor
               <div key={o.id} className="card-wrap" {...dragProps(o)}>
                 <OrderCard o={o} now={s.now} selected={s.selOrder === o.id} onPick={() => dispatch({ t: "pickOrder", id: o.id })} courier={courierName(o.courierId)} />
                 {s.selOrder === o.id && !o.ifood && <DeliveryCodeForm compact expected={codeOf(o)} onDone={(how) => finish(o, how)} />}
-                {s.selOrder === o.id && o.ifood && (
+                {s.selOrder === o.id && o.ifood && o.ifood.deliveredBy !== "IFOOD" && (
                   <button type="button" className="btn btn--sm btn--block" onClick={() => dispatch({ t: "advance", id: o.id })}>
                     <IconCheck size={14} /> Marcar como entregue
                   </button>
@@ -1190,7 +1183,7 @@ function OrderCard({ o, now, selected, onPick, courier }: { o: Order; now: numbe
         ) : x?.deliveredBy === "IFOOD" ? (
           <>
             <dt>Entrega</dt>
-            <dd>pelo iFood</dd>
+            <dd>{o.status === "entrega" ? "Entregador do iFood" : "pelo iFood"}</dd>
           </>
         ) : (
           <>
@@ -1237,7 +1230,6 @@ function OrderCard({ o, now, selected, onPick, courier }: { o: Order; now: numbe
         {x?.waiting && <span className="tag tag--muted">Aguardando o iFood</span>}
         {o.status === "preparo" && x?.autoReadyAt && <AutoReady at={x.autoReadyAt} className="tag tag--muted" />}
         {x?.ready?.failed && <span className="tag tag--alert">Não avisado ao iFood</span>}
-        {x?.dispatched && <span className="tag">Saiu com o entregador</span>}
         {x?.notice && <span className="tag tag--alert">{x.notice}</span>}
         {o.status === "pronto" && o.customerNotified && <span className="tag">Cliente avisado</span>}
         {o.type === "mesa" ? (
@@ -1571,8 +1563,7 @@ function OrderView({ order: o, now, courier, onAdvance, code, onFinish }: { orde
   const next: Partial<Record<OrderStatus, string>> = {
     preparo: "Marcar como pronto",
     pronto: o.type === "retirada" ? "Cliente retirou" : "",
-    ...(x ? { entrega: "Marcar como entregue" } : {}),
-    ...(x?.dispatched ? { pronto: "Marcar como entregue" } : {}),
+    ...(x && x.deliveredBy !== "IFOOD" ? { entrega: "Marcar como entregue" } : {}),
   };
   return (
     <div className="wa-detail">
@@ -1585,7 +1576,6 @@ function OrderView({ order: o, now, courier, onAdvance, code, onFinish }: { orde
         {x?.waiting && <span className="tag tag--muted">Aguardando o iFood</span>}
         {o.status === "preparo" && x?.autoReadyAt && <AutoReady at={x.autoReadyAt} className="tag tag--muted" />}
         {x?.ready?.failed && <span className="tag tag--alert">Não avisado ao iFood</span>}
-        {x?.dispatched && <span className="tag">Saiu com o entregador</span>}
       </div>
       {x?.notice && <p className="notice notice--alert">{x.notice}</p>}
       {x?.notes && <p className="notice">{x.notes}</p>}
@@ -1633,7 +1623,7 @@ function OrderView({ order: o, now, courier, onAdvance, code, onFinish }: { orde
         {x?.deliveredBy === "IFOOD" ? (
           <>
             <p style={{ fontSize: "var(--t-sm)" }}>{o.address}</p>
-            <IfoodPickup code={x.pickupCode} />
+            {o.status === "entrega" ? <p className="ifood-pickup">Entregador do iFood</p> : <IfoodPickup code={x.pickupCode} />}
           </>
         ) : o.type === "delivery" ? (
           <dl className="kv">

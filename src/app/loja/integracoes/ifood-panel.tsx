@@ -194,7 +194,7 @@ export function IfoodPanel({ credentials, link, status, errors, job, steps, cate
                   </>
                 )}
                 <dt>Busca automática</dt>
-                <dd>{job.on ? <span className="tag tag--ok">Ligada no Supabase, a cada 30 s</span> : <span className="tag ifood-status">Desligada: {job.why}. Com o quadro de pedidos aberto, a busca continua.</span>}</dd>
+                <dd>{job.on ? <span className="tag tag--ok">Ligada no Supabase, a cada 30 s</span> : <span className="tag ifood-status">Desligada: {job.why}. Com o quadro de pedidos ou a cozinha abertos, a busca continua.</span>}</dd>
               </dl>
               {errors.length > 0 && (
                 <>

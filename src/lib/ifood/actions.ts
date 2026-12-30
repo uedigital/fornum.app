@@ -71,7 +71,8 @@ export async function ifoodBoardAction(storeSlug: string, code: string, action: 
       break;
     }
     case "entregue":
-      if (!(o.status === "entrega" || (o.status === "pronto" && (o.type === "retirada" || info.dispatched)))) throw new ActionError("Esse pedido ainda não saiu.");
+      if (info.deliveredBy === "IFOOD") throw new ActionError("Quem conclui essa entrega é o iFood.");
+      if (!(o.status === "entrega" || (o.status === "pronto" && o.type === "retirada"))) throw new ActionError("Esse pedido ainda não saiu.");
       await setOrderStatus(storeSlug, code, "finalizado");
       await sql`update orders set delivered_at = coalesce(delivered_at, now()), delivery_proof = coalesce(delivery_proof, 'pedido iFood')
         where store_slug = ${storeSlug} and code = ${code} and courier_id is not null`;

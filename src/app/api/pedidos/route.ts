@@ -1,6 +1,7 @@
 import type { NextRequest } from "next/server";
 import { getStoreBySlug } from "@/lib/data";
 import { listLiveOrders, saveOrder } from "@/lib/data/orders";
+import { ifoodOnBoardPoll } from "@/lib/ifood/events";
 import { closedIfood } from "@/lib/ifood/info";
 import { fail, readOrder } from "../pagamentos/shared";
 
@@ -20,6 +21,8 @@ export async function POST(req: Request) {
 export async function GET(req: NextRequest) {
   const store = await getStoreBySlug(req.nextUrl.searchParams.get("loja") ?? "");
   if (!store) return fail(404, "Loja não encontrada.");
+  // quadro ou cozinha abertos: reserva do pg_cron para o ciclo do iFood (no máximo 1 vez a cada 30 s por servidor)
+  ifoodOnBoardPoll();
   const orders = await listLiveOrders(store.slug);
   if (!orders) return fail(503, "sem_banco");
   // agora: relógio do servidor, para a contagem do pronto automático não depender do relógio do aparelho

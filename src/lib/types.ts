@@ -172,8 +172,6 @@ export interface IfoodInfo {
   courierId: string | null;
   /** aviso de pronto (readyToPickup): envio em andamento, tentativas e se falhou */
   ready?: IfoodReady | null;
-  /** o entregador do iFood já saiu com o pedido (entrega do iFood não passa por Em entrega) */
-  dispatched?: boolean;
   /** pedido agendado: quando o iFood manda começar o preparo (ISO) */
   prepStartAt?: string | null;
   /** quando o Fornum marca pronto sozinho (ISO, relógio do servidor). Calculado na leitura, não gravado. */

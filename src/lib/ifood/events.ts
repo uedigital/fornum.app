@@ -119,11 +119,8 @@ async function apply(e: Pick<EventRow, "code" | "payload">, o: OrderRef & { stor
     case "DSP":
       await done("dispatch");
       await informed();
-      // Em entrega é só da entrega própria: com o entregador do iFood o pedido fica em Pronto até concluir
-      if (now.external.deliveredBy === "IFOOD") {
-        if (now.status !== "cancelado") await patchInfo(store, o.code, { dispatched: true });
-        await forward("pronto");
-      } else await forward("entrega", now.external.courierId);
+      // com o entregador do iFood não há motoboy da loja: courierId vem vazio e fica fora do acerto
+      await forward("entrega", now.external.courierId);
       return;
     case "CON":
       await informed();
@@ -295,7 +292,7 @@ async function syncEvents(sql: NonNullable<Awaited<ReturnType<typeof ready>>>, m
 }
 
 let lastBoardPoll = 0;
-/** Reserva para quando o pg_cron não está ligado: o quadro de pedidos aberto puxa os eventos (30 s). */
+/** Reserva para quando o pg_cron não está ligado: o quadro ou a cozinha abertos puxam os eventos (30 s). */
 export function ifoodOnBoardPoll() {
   if (!ifoodOn() || Date.now() - lastBoardPoll < pollMinMs(30_000)) return;
   lastBoardPoll = Date.now();
