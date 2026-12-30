@@ -357,6 +357,14 @@ export async function ready(): Promise<Sql | null> {
         connected_at timestamptz not null default now()
       );
       alter table wa_accounts enable row level security;
+      -- validade do token da Meta (null: não vence). Conexão anterior à coluna: 60 dias desde que foi feita
+      do $$ begin
+        if not exists (select 1 from information_schema.columns where table_schema = current_schema() and table_name = 'wa_accounts' and column_name = 'token_expira_em') then
+          alter table wa_accounts add column token_expira_em timestamptz;
+          update wa_accounts set token_expira_em = connected_at + interval '60 days' where status <> 'desconectado';
+        end if;
+      end $$;
+      alter table wa_accounts add column if not exists precisa_reconectar boolean not null default false;
       create table if not exists wa_contacts (
         id bigint generated always as identity primary key,
         store_slug text not null,

@@ -26,7 +26,9 @@ export async function GET(req: NextRequest) {
   whatsappOnPoll(store);
   const id = Number(req.nextUrl.searchParams.get("id"));
   const thread = Number.isInteger(id) && id > 0 ? await getThread(store, id) : null;
-  return Response.json({ connected: true, phone: account.phone, contacts: await listContacts(store), thread }, noStore);
+  // o aviso de reconexão no quadro é só do Administrador (o Gerente não mexe em integrações)
+  const renew = req.headers.get(H_ROLE) !== "gerente" && account.connection !== "ok" ? { state: account.connection, until: account.expiresAt } : undefined;
+  return Response.json({ connected: true, renew, phone: account.phone, contacts: await listContacts(store), thread }, noStore);
 }
 
 export async function POST(req: NextRequest) {
@@ -53,6 +55,7 @@ export async function POST(req: NextRequest) {
     } else return bad(400, "Ação inválida.");
   } catch (e) {
     // 131047: a Meta considera a janela fechada
+    if (e instanceof GraphError && e.code === 190) return bad(409, "A conexão do WhatsApp venceu. O Administrador precisa reconectar em Integrações.");
     if (e instanceof GraphError) return bad(e.code === 131047 ? 409 : 502, e.code === 131047 ? WINDOW_CLOSED : `A Meta não aceitou: ${e.message}`);
     console.error("[whatsapp] conversa", e);
     return bad(500, "Não deu para concluir. Tente de novo.");

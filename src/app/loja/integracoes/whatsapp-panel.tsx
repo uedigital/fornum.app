@@ -1,7 +1,7 @@
 "use client";
 
 import { money } from "@/lib/money";
-import { MARKETING_CENTS, SERVICE_CENTS, SERVICE_FREE_PER_MONTH } from "@/lib/whatsapp/types";
+import { longDay, MARKETING_CENTS, renewText, SERVICE_CENTS, SERVICE_FREE_PER_MONTH } from "@/lib/whatsapp/types";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -60,7 +60,8 @@ export function WhatsAppPanel({ enabled, simulate, appId, configId, account, not
 }) {
   const router = useRouter();
   const connected = !!account && account.status !== "desconectado";
-  const sdk = useFacebookSdk(appId, enabled && !connected && !simulate);
+  const expiry = connected ? account.connection : "ok";
+  const sdk = useFacebookSdk(appId, enabled && (!connected || expiry !== "ok") && !simulate);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok?: string; erro?: string }>({});
   const [leaving, setLeaving] = useState(false);
@@ -90,7 +91,7 @@ export function WhatsAppPanel({ enabled, simulate, appId, configId, account, not
     const f = flow.current;
     if (!f.code || !f.wabaId) return;
     flow.current = {};
-    void send({ acao: "conectar", ...f }, "WhatsApp conectado.");
+    void send({ acao: "conectar", ...f }, connected ? "WhatsApp reconectado." : "WhatsApp conectado.");
   };
   const finishRef = useRef(finish);
   useEffect(() => {
@@ -156,7 +157,7 @@ export function WhatsAppPanel({ enabled, simulate, appId, configId, account, not
   );
 
   return (
-    <Card title="WhatsApp da loja" brands={["whatsapp"]} state={connected && account.status !== "erro" ? "ok" : "falta"}>
+    <Card title="WhatsApp da loja" brands={["whatsapp"]} state={expiry === "vencida" ? "vencida" : connected && account.status !== "erro" ? "ok" : "falta"}>
       <p className="muted">Ligue o número da loja pela API oficial da Meta. O WhatsApp Business continua funcionando no celular, e no Fornum você responde as conversas, avisa o andamento do pedido e faz campanhas.</p>
       {!enabled ? (
         <p className="notice">A integração com o WhatsApp ainda não está ligada no servidor do Fornum. Quando o app da Meta for configurado, o botão de conectar aparece aqui.</p>
@@ -169,6 +170,16 @@ export function WhatsAppPanel({ enabled, simulate, appId, configId, account, not
         </>
       ) : (
         <>
+          {expiry !== "ok" && (
+            <div className="notice notice--alert wa-renew" role="alert">
+              <span>
+                {expiry === "vencendo" ? <strong>{renewText(account.expiresAt!)}</strong> : (
+                  <><strong>A conexão do WhatsApp venceu.</strong> Os avisos do pedido e o atendente estão parados. Reconecte para voltar a enviar. As conversas continuam aqui.</>
+                )}
+              </span>
+              <button type="button" className="btn btn--sm btn--primary" disabled={busy || (!simulate && !sdk)} onClick={connect}>{busy ? "Reconectando…" : "Reconectar"}</button>
+            </div>
+          )}
           <dl className="kv-list">
             <dt>Número</dt>
             <dd>{account.phone || "Sem número"}</dd>
@@ -176,11 +187,17 @@ export function WhatsAppPanel({ enabled, simulate, appId, configId, account, not
             <dd>{account.name || "Sem nome"}</dd>
             <dt>Estado</dt>
             <dd>
-              <span className={`tag ${account.status === "erro" ? "tag--alert" : account.status === "sincronizando" ? "tag--muted" : "tag--ok"}`}>
-                {account.status === "erro" ? "Com erro" : account.status === "sincronizando" ? `Sincronizando (${account.historyProgress}%)` : "Conectado"}
+              <span className={`tag ${expiry === "vencida" || account.status === "erro" ? "tag--alert" : account.status === "sincronizando" ? "tag--muted" : "tag--ok"}`}>
+                {expiry === "vencida" ? "Conexão vencida" : account.status === "erro" ? "Com erro" : account.status === "sincronizando" ? `Sincronizando (${account.historyProgress}%)` : "Conectado"}
               </span>
               {account.historyDeclined && <><br /><small className="muted">O histórico de conversas não foi compartilhado no celular. As conversas novas aparecem normalmente.</small></>}
             </dd>
+            {account.expiresAt && expiry !== "vencida" && (
+              <>
+                <dt>Validade</dt>
+                <dd>Conexão válida até {longDay(account.expiresAt)}</dd>
+              </>
+            )}
             <dt>Conectado em</dt>
             <dd>{when(account.connectedAt)}{account.connectedBy ? `, por ${account.connectedBy}` : ""}</dd>
           </dl>

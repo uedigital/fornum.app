@@ -18,7 +18,18 @@ Referência usada na integração (consulta em 30/12/2026). O que a documentaç�
 
 `sessionInfoVersion` e `extras` no Embedded Signup v4: a página de versões mostra `extras: {}` com `featureType` opcional, e a de coexistência ainda usa `sessionInfoVersion: "3"`. **Conferir** no primeiro teste real. Existe uma v5 em que a coexistência é o padrão. v2 e v3 saem do ar em 15/10/2026.
 
-**Conferir**: validade do token do negócio (se expirar, o cartão mostra erro e a loja reconecta).
+## Validade do token e reconexão
+
+A configuração do Embedded Signup usada no Fornum gera token de usuário do sistema que **expira em 60 dias**.
+
+- Na troca do code, a validade vem de `expires_in`. Sem ele, de `GET /debug_token?input_token=<token>&access_token=<app_id>|<app_secret>` (`data.expires_at`; 0 = não expira, sem aviso). Se nada responder, 60 dias a partir da conexão. Fica em `wa_accounts.token_expira_em` (nulo = não expira). Conexões anteriores à coluna recebem `connected_at` + 60 dias.
+- O cartão em Integrações mostra "Conexão válida até DD/MM/AAAA". Nos últimos 10 dias, aviso com o botão **Reconectar**; no quadro de pedidos, aviso só para o Administrador.
+- Vencido, ou envio recusado com o **código 190** (`wa_accounts.precisa_reconectar`), o cartão e o quadro mostram o erro.
+- Reconectar abre o mesmo Embedded Signup. Precisa ser a mesma conta e o mesmo número: só o token e a validade mudam, as conversas ficam e a sincronização não é pedida de novo. Para trocar de número, desconectar antes.
+- Mensagem que falhou com 190 não é reenviada depois da reconexão. A resposta do atendente vira conversa para uma pessoa.
+- Não há aviso fora do Fornum (e-mail ou WhatsApp): a loja só vê se abrir o painel.
+
+**Conferir** com a Meta de verdade: se o Embedded Signup em coexistência devolve o `code` e o evento `FINISH` ao refazer a conexão de um número que já está ligado.
 
 ## Limites da coexistência
 

@@ -1,7 +1,9 @@
 "use client";
 
 import { createContext, useContext, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from "react";
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
+import { renewText } from "@/lib/whatsapp/types";
 import { IconAlert, IconCheck, IconInfo, IconPause, IconPlay, IconPlus, IconSearch } from "@/components/icons";
 import { money, km } from "@/lib/money";
 import { quote } from "@/lib/delivery";
@@ -925,6 +927,14 @@ export function Board({ initial, products, menu, bands, settings, whatsapp, wa, 
               <strong>Som ainda bloqueado pelo navegador.</strong> Clique em qualquer lugar desta tela uma vez para liberar o aviso de pedido novo.
             </span>
             <button type="button" className="btn btn--ghost" onClick={() => void unlockSound().then((ok) => { setSoundOk(ok); if (ok) playOrderAlert(); })}>Testar som</button>
+          </div>
+        )}
+
+        {wa.enabled && inbox.renew && (
+          <div className={`notice wa-renew${inbox.renew.state === "vencida" ? " notice--alert" : ""}`} role="status">
+            <IconInfo size={18} />
+            <span>{inbox.renew.state === "vencendo" && inbox.renew.until ? renewText(inbox.renew.until) : "A conexão do WhatsApp venceu: os avisos e o atendente estão parados."}</span>
+            <Link className="btn btn--sm btn--ghost" href="/loja/integracoes#whatsapp">Reconectar</Link>
           </div>
         )}
 

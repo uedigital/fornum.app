@@ -4,10 +4,10 @@ import { ready } from "@/lib/db";
 import { getSecret } from "@/lib/data/secrets";
 import { staffCustomer } from "@/lib/data/orders";
 import { humanoRespondeu } from "./atendente";
-import { graph } from "./graph";
 import { customerPhone, showPhone } from "./phone";
 import { recordOutgoing } from "./outbox";
 import { TOKEN_KEY } from "./templates";
+import { postMessage } from "./token";
 import { WINDOW_CLOSED, type InboxContact, type InboxMessage, type InboxThread } from "./types";
 
 interface Row {
@@ -89,9 +89,7 @@ export async function reply(store: string, id: number, text: string): Promise<st
   const [a] = await sql<{ phone_number_id: string }[]>`select phone_number_id from wa_accounts where store_slug = ${store} and status <> 'desconectado'`;
   const token = await getSecret(store, TOKEN_KEY);
   if (!a || !token) return "O WhatsApp da loja está desconectado.";
-  const res = await graph<{ messages?: { id: string }[] }>(`/${a.phone_number_id}/messages`, {
-    token, body: { messaging_product: "whatsapp", recipient_type: "individual", to: c.wa_id, type: "text", text: { body: text } },
-  });
+  const res = await postMessage(store, token, a.phone_number_id, { to: c.wa_id, type: "text", text: { body: text } });
   await recordOutgoing(store, c.wa_id, { wamid: res.messages?.[0]?.id ?? null, text });
   await humanoRespondeu(store, c.wa_id, text);
   await markRead(store, id);

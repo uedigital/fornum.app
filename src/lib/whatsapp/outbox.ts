@@ -8,9 +8,10 @@ import { ready } from "@/lib/db";
 import { getCurrentStore } from "@/lib/data";
 import { getSecret, secretsPlace, systemSecret } from "@/lib/data/secrets";
 import { preview, touchContact, upsertContact } from "./contacts";
-import { graph, GraphError, retryable, waOn } from "./graph";
+import { GraphError, retryable, waOn } from "./graph";
 import { waNumber } from "./phone";
 import { fill, NOTICES, TOKEN_KEY, type NoticeKind } from "./templates";
+import { postMessage } from "./token";
 
 const MAX_ATTEMPTS = 8;
 const BACKOFF_MIN = [1, 5, 15, 60, 180, 360, 720, 1440];
@@ -170,9 +171,7 @@ async function send(r: Row) {
       template: { name: r.template_name, language: { code: "pt_BR" }, ...(r.params.length ? { components: [{ type: "body", parameters: r.params.map((p) => ({ type: "text", text: p })) }] } : {}) },
     };
   } else body = { type: "text", text: { body: text } };
-  const res = await graph<{ messages?: { id: string }[] }>(`/${a.phone_number_id}/messages`, {
-    token, body: { messaging_product: "whatsapp", recipient_type: "individual", to: r.phone, ...body },
-  });
+  const res = await postMessage(r.store_slug, token, a.phone_number_id, { to: r.phone, ...body });
   const wamid = res.messages?.[0]?.id ?? null;
   await sql`update wa_outbox set status = 'enviado', attempts = attempts + 1, sent_at = now(), wamid = ${wamid}, last_error = null where id = ${r.id}`;
   await recordOutgoing(r.store_slug, r.phone, {

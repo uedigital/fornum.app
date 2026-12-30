@@ -35,7 +35,7 @@ export function useInbox(on: boolean, initiallyConnected: boolean) {
   const unread = data.contacts?.reduce((n, c) => n + (c.id === open ? 0 : c.unread), 0) ?? 0;
   // conversas que o atendente passou para uma pessoa
   const needs = data.contacts?.filter((c) => c.needs).map((c) => c.id);
-  return { needs, connected: data.connected, phone: data.phone, contacts: data.contacts, thread: data.thread?.contact.id === open ? data.thread : null, open, setOpen, refresh, unread };
+  return { needs, renew: data.renew, connected: data.connected, phone: data.phone, contacts: data.contacts, thread: data.thread?.contact.id === open ? data.thread : null, open, setOpen, refresh, unread };
 }
 export type InboxState = ReturnType<typeof useInbox>;
 

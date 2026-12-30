@@ -146,6 +146,9 @@ textarea.input { padding: 8px 10px; min-height: 72px; resize: vertical; }
 .notice--alert { background: var(--alert-soft); color: var(--alert-ink); }
 .notice--alert strong { color: var(--alert-ink); }
 .notice--ok { background: var(--ok-soft); color: var(--ok); }
+/* aviso de reconexão do WhatsApp: o botão desce quando falta largura */
+.wa-renew { flex-wrap: wrap; align-items: center; }
+.wa-renew > span { flex: 1 1 16rem; min-width: 0; }
 .empty { padding: var(--s-lg) var(--s-md); text-align: center; color: var(--muted); font-size: var(--t-sm); }
 
 /* ---------- tabela ---------- */

@@ -11,7 +11,17 @@ export interface InboxThread {
   messages: InboxMessage[];
   customer: { name: string; phone: string; marketingOptIn: boolean; orders: { code: string; status: string; totalCents: number; at: string }[] } | null;
 }
-export interface Inbox { connected: boolean; phone?: string; contacts?: InboxContact[]; thread?: InboxThread | null }
+/** Validade da conexão com a Meta: "vencendo" nos últimos 10 dias. */
+export type ConnectionState = "ok" | "vencendo" | "vencida";
+export function connectionState(expiresAt: Date | null, refused: boolean, now = Date.now()): ConnectionState {
+  if (refused || (expiresAt && expiresAt.getTime() <= now)) return "vencida";
+  return expiresAt && expiresAt.getTime() - now <= 10 * 86_400_000 ? "vencendo" : "ok";
+}
+/** DD/MM/AAAA no horário de Brasília. */
+export const longDay = (iso: string) => new Date(iso).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "America/Sao_Paulo" });
+export const renewText = (iso: string) => `Reconecte o WhatsApp até ${longDay(iso).slice(0, 5)} para não parar os avisos e o atendente`;
+
+export interface Inbox { renew?: { state: ConnectionState; until: string | null }; connected: boolean; phone?: string; contacts?: InboxContact[]; thread?: InboxThread | null }
 
 export const WINDOW_CLOSED = "O cliente não mandou mensagem nas últimas 24 horas. Pelo WhatsApp oficial, só dá para responder dentro desse prazo.";
 

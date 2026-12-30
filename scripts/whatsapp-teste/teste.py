@@ -375,6 +375,109 @@ with sync_playwright() as p:
     expect(page.get_by_text("Conversas no WhatsApp da loja")).to_be_visible()
     overflow(page, "privacidade")
 
+    # ---------- validade do token e reconexão ----------
+    def abrir():
+        # mesmo endereço com âncora não recarrega a página sozinho
+        page.goto(BASE + "/loja/integracoes#whatsapp")
+        page.reload()
+
+    def ctl(**k):
+        http("POST", MOCK + "/_ctl", k)
+
+    def days_left():
+        return sql("select coalesce(round(extract(epoch from token_expira_em - now()) / 86400)::text, 'nunca') from wa_accounts")
+
+    def expire_in(interval):
+        sql(f"update wa_accounts set token_expira_em = now() + interval '{interval}', precisa_reconectar = false")
+
+    def reconnect(token):
+        ctl(token=token)
+        abrir()
+        page.get_by_role("button", name="Reconectar").click()
+        expect(page.get_by_text("WhatsApp reconectado.")).to_be_visible(timeout=20000)
+
+    def card_shots(name):
+        os.makedirs("/tmp/reconectar", exist_ok=True)
+        abrir()
+        card = page.locator(".int-card").filter(has_text="WhatsApp da loja")
+        expect(card.get_by_role("button", name="Reconectar")).to_be_visible()
+        overflow(page, name)
+        for w in (1366, 390):
+            page.set_viewport_size({"width": w, "height": 900})
+            page.wait_for_timeout(500)
+            card.screenshot(path=f"/tmp/reconectar/{name}-{w}.png")
+        page.set_viewport_size({"width": 1366, "height": 900})
+        return card
+
+    def day(expr):
+        return sql(f"select to_char({expr} at time zone 'America/Sao_Paulo', 'DD/MM/YYYY') from wa_accounts")
+
+    ok(days_left() == "60", "sem expires_in nem debug_token: 60 dias")
+    abrir()
+    expect(page.get_by_text("Conexão válida até " + day("token_expira_em"))).to_be_visible()
+    ok(page.get_by_role("button", name="Reconectar").count() == 0, "longe do vencimento: só a validade, sem aviso")
+
+    expire_in("5 days")
+    card = card_shots("cartao-vencendo")
+    until = day("token_expira_em")
+    expect(card).to_contain_text(f"Reconecte o WhatsApp até {until[:5]} para não parar os avisos e o atendente")
+    ok(True, "últimos 10 dias: aviso com a data e botão Reconectar")
+    page.goto(BASE + "/loja/pedidos")
+    expect(page.get_by_text(f"Reconecte o WhatsApp até {until[:5]}")).to_be_visible(timeout=10000)
+    overflow(page, "pedidos-vencendo")
+    ctx = browser.new_context(extra_http_headers=g)
+    pg = ctx.new_page()
+    pg.goto(BASE + "/loja/pedidos")
+    expect(pg.locator("aside.wa").get_by_role("button", name="Diego Perfil")).to_be_visible(timeout=10000)
+    ok(pg.get_by_text("Reconecte o WhatsApp").count() == 0, "Gerente não vê o aviso no quadro")
+    ctx.close()
+
+    contacts, messages = sql("select count(*) from wa_contacts"), sql("select count(*) from wa_messages")
+    syncs = len(calls("/smb_app_data"))
+    ctl(expires_in=30 * 86400)
+    reconnect("token-renovado")
+    ok(days_left() == "30", "reconexão usa o expires_in da troca")
+    ok(sql("select count(*) || status || precisa_reconectar::int from wa_accounts group by status, precisa_reconectar").startswith("1"), "reconectar não duplica a conta")
+    ok(sql("select count(*) from wa_contacts") == contacts and sql("select count(*) from wa_messages") == messages, "conversas preservadas")
+    ok(len(calls("/smb_app_data")) == syncs, "reconexão não pede a sincronização de novo")
+    expect(page.get_by_role("button", name="Reconectar")).to_have_count(0)
+
+    expire_in("-1 day")
+    ctl(expires_in=None, expires_at=int(time.time()) + 45 * 86400)
+    card = card_shots("cartao-vencido")
+    expect(card).to_contain_text("A conexão do WhatsApp venceu.")
+    ok(card.get_by_text("Conexão válida até").count() == 0, "vencido: erro claro, sem 'válida até'")
+    reconnect("token-3")
+    ok(days_left() == "45" and calls("/debug_token"), "sem expires_in: validade vem do debug_token")
+
+    expire_in("5 days")
+    ctl(expires_at=0)
+    reconnect("token-4")
+    ok(days_left() == "nunca", "debug_token 0: não vence")
+    ok(page.get_by_text("Conexão válida até").count() == 0 and page.get_by_role("button", name="Reconectar").count() == 0, "token que não vence: sem aviso")
+
+    ctl(falhar=1, codigo=190, status=401)
+    order("C-190", ana, "51991234567")
+    move("C-190", "preparo")
+    wait(lambda: sql("select precisa_reconectar from wa_accounts") == "t", "conta marcada")
+    ok(sql("select status from wa_outbox where order_code = 'C-190'") == "erro", "erro 190 no aviso: conta marcada como precisa reconectar")
+    card = card_shots("cartao-erro-190")
+    expect(card).to_contain_text("A conexão do WhatsApp venceu.")
+    page.goto(BASE + "/loja/pedidos")
+    expect(page.get_by_text("A conexão do WhatsApp venceu: os avisos")).to_be_visible(timeout=10000)
+    reconnect("token-5")
+    ok(sql("select precisa_reconectar from wa_accounts") == "f", "reconectar limpa a marca")
+
+    # resposta do painel também marca
+    wh.post(BASE, wh.message("5551988887777", "Ainda aí?", name="Diego Perfil"))
+    did = wait(lambda: sql("select id from wa_contacts where phone_key = '5188887777' and last_inbound_at > now() - interval '1 minute'"), "mensagem do Diego")
+    ctl(falhar=1, codigo=190, status=401)
+    st, body = http("POST", BASE + "/api/conversas", {"acao": "enviar", "id": int(did), "texto": "oi"})
+    ok(st == 409 and "reconectar" in body["erro"] and sql("select precisa_reconectar from wa_accounts") == "t", "erro 190 na resposta do painel marca a conta")
+    reconnect("token-do-negocio")
+    ctl(expires_at=None, falhar=0, codigo=2, status=500)
+    page.goto(BASE + "/loja/clientes")
+
     # ---------- desconexão ----------
     wh.post(BASE, wh.payload("account_update", {"event": "PARTNER_REMOVED", "waba_info": {"waba_id": wh.WABA}}))
     wait(lambda: sql("select status from wa_accounts") == "desconectado", "removido pelo app")

@@ -4,11 +4,12 @@ import { useState } from "react";
 import { IconCheck, IconCopy } from "@/components/icons";
 import { BrandMark, type BrandName } from "./brand-mark";
 
-export type CardState = "ok" | "falta" | "breve";
+export type CardState = "ok" | "falta" | "breve" | "vencida";
 const STATE: Record<CardState, { label: string; cls: string }> = {
   ok: { label: "Conectado", cls: "tag--ok" },
   falta: { label: "Falta configurar", cls: "" },
   breve: { label: "Em breve", cls: "tag--muted" },
+  vencida: { label: "Reconectar", cls: "tag--alert" },
 };
 
 /** Cartão de uma integração: nome e estado no topo. */
