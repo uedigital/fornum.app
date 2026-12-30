@@ -22,5 +22,6 @@ export async function GET(req: NextRequest) {
   if (!store) return fail(404, "Loja não encontrada.");
   const orders = await listLiveOrders(store.slug);
   if (!orders) return fail(503, "sem_banco");
-  return Response.json({ orders, ifoodFechados: await closedIfood(store.slug) });
+  // agora: relógio do servidor, para a contagem do pronto automático não depender do relógio do aparelho
+  return Response.json({ orders, ifoodFechados: await closedIfood(store.slug), agora: new Date().toISOString() });
 }

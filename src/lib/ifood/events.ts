@@ -13,6 +13,7 @@ import { mapsOn, routeKm, storeOrigin } from "@/lib/geo";
 import type { IfoodAction, IfoodInfo, OrderStatus } from "@/lib/types";
 import { acknowledge, fetchOrder, ifoodOn, orderAction, pollEvents } from "./client";
 import { mapOrder } from "./map";
+import { autoReady } from "./ready";
 
 /** Cerca de 10 minutos de tentativas com o polling a cada 30 s; depois disso, só pelo botão Reprocessar. */
 const MAX_ATTEMPTS = 20;
@@ -93,6 +94,11 @@ async function apply(e: Pick<EventRow, "code" | "payload">, o: OrderRef & { stor
   const done = async (action: IfoodAction) => {
     if (waiting === action) await patchInfo(store, o.code, { waiting: null });
   };
+  // o iFood já sabe que está pronto: tira o aviso e encerra as tentativas
+  const informed = async () => {
+    const r = now.external.ready;
+    if (r?.failed) await patchInfo(store, o.code, { ready: { ...r, failed: false, sending: false } });
+  };
   const forward = async (to: OrderStatus, courierId?: string | null) => {
     if (now.status === "cancelado" || RANK[now.status] >= RANK[to]) return false;
     await setOrderStatus(store, o.code, to, courierId);
@@ -107,13 +113,20 @@ async function apply(e: Pick<EventRow, "code" | "payload">, o: OrderRef & { stor
     case "RTP":
       await done("confirm");
       await done("readyToPickup");
+      await informed();
       await forward("pronto");
       return;
     case "DSP":
       await done("dispatch");
-      await forward("entrega", now.external.courierId);
+      await informed();
+      // Em entrega é só da entrega própria: com o entregador do iFood o pedido fica em Pronto até concluir
+      if (now.external.deliveredBy === "IFOOD") {
+        if (now.status !== "cancelado") await patchInfo(store, o.code, { dispatched: true });
+        await forward("pronto");
+      } else await forward("entrega", now.external.courierId);
       return;
     case "CON":
+      await informed();
       if (await forward("finalizado")) {
         await patchInfo(store, o.code, { waiting: null });
         await sql`update orders set delivered_at = coalesce(delivered_at, now()), delivery_proof = coalesce(delivery_proof, 'pedido iFood')
@@ -254,6 +267,15 @@ export async function runPolling(): Promise<{ skipped?: string; received?: numbe
     on conflict (key) do update set at = now() where ifood_state.at <= now() - make_interval(secs => ${pollMinMs(25_000) / 1000})
     returning 1`;
   if (!turn.length) return { skipped: "consultado há pouco" };
+  // o pronto automático roda depois dos eventos (cancelamento chega antes) e mesmo se a busca deles falhar
+  try {
+    return await syncEvents(sql, merchants);
+  } finally {
+    await autoReady().catch((e) => console.error("[ifood] pronto automático", e));
+  }
+}
+
+async function syncEvents(sql: NonNullable<Awaited<ReturnType<typeof ready>>>, merchants: string[]) {
   const ids = await recordEvents(await pollEvents(merchants));
   await processPending();
   let acked = 0;

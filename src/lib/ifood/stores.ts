@@ -3,15 +3,15 @@
 import { ready } from "@/lib/db";
 import { ifoodOn, listMerchants, merchantStatus } from "./client";
 
-export interface IfoodLink { merchantId: string; merchantName: string; autoAccept: boolean; linkedBy: string | null; linkedAt: string }
+export interface IfoodLink { merchantId: string; merchantName: string; autoAccept: boolean; readyMin: number; linkedBy: string | null; linkedAt: string }
 export interface IfoodEventError { id: string; code: string; orderId: string | null; attempts: number; error: string; at: string }
 
 export async function getIfoodLink(storeSlug: string): Promise<IfoodLink | null> {
   const sql = await ready();
   if (!sql) return null;
-  const [r] = await sql<{ merchant_id: string; merchant_name: string; auto_accept: boolean; linked_by: string | null; linked_at: Date }[]>`
+  const [r] = await sql<{ merchant_id: string; merchant_name: string; auto_accept: boolean; ready_min: number; linked_by: string | null; linked_at: Date }[]>`
     select * from ifood_stores where store_slug = ${storeSlug}`;
-  return r ? { merchantId: r.merchant_id, merchantName: r.merchant_name, autoAccept: r.auto_accept, linkedBy: r.linked_by, linkedAt: r.linked_at.toISOString() } : null;
+  return r ? { merchantId: r.merchant_id, merchantName: r.merchant_name, autoAccept: r.auto_accept, readyMin: r.ready_min, linkedBy: r.linked_by, linkedAt: r.linked_at.toISOString() } : null;
 }
 
 /** Confere no iFood se o app tem acesso à loja e grava o vínculo. Devolve a mensagem de erro ou null. */
@@ -37,6 +37,11 @@ export async function unlinkIfood(storeSlug: string) {
 export async function setAutoAccept(storeSlug: string, on: boolean) {
   const sql = await ready();
   if (sql) await sql`update ifood_stores set auto_accept = ${on} where store_slug = ${storeSlug}`;
+}
+
+export async function setReadyMin(storeSlug: string, minutes: number) {
+  const sql = await ready();
+  if (sql) await sql`update ifood_stores set ready_min = ${minutes} where store_slug = ${storeSlug}`;
 }
 
 export async function ifoodStatus(merchantId: string): Promise<{ ok: boolean; text: string } | null> {

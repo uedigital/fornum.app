@@ -9,6 +9,7 @@ import { clock, orderPayment } from "@/lib/order-format";
 import { useDiningSettings } from "@/lib/store-settings";
 import { scheduleText } from "@/lib/hours";
 import type { DiningSettings, Order } from "@/lib/types";
+import { AutoReady, setServerNow } from "../loja/pedidos/auto-ready";
 
 type Filter = "todos" | "delivery" | "retirada" | "mesa";
 const TYPE_LABEL = (o: Order) => (o.type === "mesa" ? `Mesa ${o.tableNumber}` : o.type === "retirada" ? "Retirada" : "Delivery");
@@ -46,7 +47,8 @@ export function Kds({ initialOrders, initialNow, dining, storeSlug, account, can
       try {
         const res = await fetch(`/api/pedidos?loja=${storeSlug}`, { cache: "no-store" });
         if (!res.ok) return;
-        const { orders: list, ifoodFechados = [] } = (await res.json()) as { orders: LiveOrder[]; ifoodFechados?: { code: string; status: string }[] };
+        const { orders: list, ifoodFechados = [], agora } = (await res.json()) as { orders: LiveOrder[]; ifoodFechados?: { code: string; status: string }[]; agora?: string };
+        setServerNow(agora);
         if (stop) return;
         setDbOn(true);
         const t = Date.now();
@@ -107,7 +109,9 @@ export function Kds({ initialOrders, initialNow, dining, storeSlug, account, can
     setError(null);
     setSent((l) => [...l, o.id]);
     const res = await fetch(`/api/pedidos/ifood/${encodeURIComponent(o.code)}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ loja: storeSlug, acao: "pronto" }) }).catch(() => null);
-    if (!res?.ok) setError(((await res?.json().catch(() => null)) as { erro?: string } | null)?.erro ?? `Não deu para marcar o ${o.code}. Tente de novo.`);
+    const data = (await res?.json().catch(() => null)) as { erro?: string; naoAvisado?: boolean } | null;
+    if (!res?.ok) setError(data?.erro ?? `Não deu para marcar o ${o.code}. Tente de novo.`);
+    else if (data?.naoAvisado) setError(`${o.code} está pronto, mas o iFood não foi avisado. O Fornum vai tentar de novo.`);
     // a partir daqui quem segura o botão é o "aguardando" do pedido
     window.setTimeout(() => setSent((l) => l.filter((x) => x !== o.id)), 6000);
   };
@@ -184,6 +188,7 @@ export function Kds({ initialOrders, initialNow, dining, storeSlug, account, can
                     <span className="ticket-seal">iFood #{o.ifood.displayId}</span>
                     <span>{o.ifood.deliveredBy === "IFOOD" ? "Entrega iFood" : o.ifood.deliveredBy === "MERCHANT" ? "Entrega própria" : "Retirada na loja"}{o.ifood.pickupCode ? `, coleta ${o.ifood.pickupCode}` : ""}</span>
                     <span>{orderPayment(o).text}</span>
+                    {!canceled && o.ifood.autoReadyAt && <AutoReady at={o.ifood.autoReadyAt} />}
                     {o.ifood.notes && <em>{o.ifood.notes}</em>}
                     {o.ifood.notice && <strong>{o.ifood.notice}</strong>}
                   </div>

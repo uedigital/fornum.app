@@ -170,6 +170,22 @@ export interface IfoodInfo {
   cancelReason: string | null;
   /** motoboy escolhido ao pedir o despacho */
   courierId: string | null;
+  /** aviso de pronto (readyToPickup): envio em andamento, tentativas e se falhou */
+  ready?: IfoodReady | null;
+  /** o entregador do iFood já saiu com o pedido (entrega do iFood não passa por Em entrega) */
+  dispatched?: boolean;
+  /** pedido agendado: quando o iFood manda começar o preparo (ISO) */
+  prepStartAt?: string | null;
+  /** quando o Fornum marca pronto sozinho (ISO, relógio do servidor). Calculado na leitura, não gravado. */
+  autoReadyAt?: string | null;
+}
+
+export interface IfoodReady {
+  /** última tentativa (ms, relógio do servidor) */
+  at: number;
+  sending: boolean;
+  tries: number;
+  failed: boolean;
 }
 
 export interface OrderItem {

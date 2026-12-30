@@ -699,3 +699,7 @@ dialog.new-order { width: min(1080px, calc(100vw - 24px)); }
   .columns { grid-template-columns: minmax(0, 1fr) !important; min-height: 0; }
   .columns .strip { writing-mode: horizontal-tb; justify-content: center; padding: var(--s-sm); }
 }
+
+/* iFood: minutos do pronto automático */
+.int-minutes { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-xs); min-width: 0; }
+.int-minutes .input { width: 72px; flex: none; }

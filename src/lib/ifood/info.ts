@@ -8,6 +8,21 @@ export const WAIT_MS = 90_000;
 
 export const liveIfood = (x: IfoodInfo): IfoodInfo => (x.waiting && Date.now() - x.waiting.at > WAIT_MS ? { ...x, waiting: null } : x);
 
+/** Pedido agendado sem hora de preparo informada: começa a contar 40 min antes do horário. */
+const SCHEDULED_LEAD_MS = 40 * 60_000;
+
+/**
+ * Quando o pedido em preparo vira pronto sozinho: N minutos depois do aceite (entrada 'preparo' do status_log).
+ * Agendado aceito cedo só começa a contar na hora do preparo, para não chamar o entregador horas antes.
+ * null = não há automático (já marcaram pronto, ou o cancelamento está a caminho).
+ */
+export function autoReadyAt(log: { status: string; at: string }[], scheduledFor: Date | null, info: IfoodInfo, minutes: number): Date | null {
+  const accepted = log.findLast((s) => s.status === "preparo");
+  if (!accepted || info.ready || liveIfood(info).waiting?.action === "cancel") return null;
+  const prep = info.prepStartAt ? Date.parse(info.prepStartAt) : scheduledFor ? scheduledFor.getTime() - SCHEDULED_LEAD_MS : 0;
+  return new Date(Math.max(Date.parse(accepted.at), prep) + minutes * 60_000);
+}
+
 export async function isIfoodOrder(storeSlug: string, code: string): Promise<boolean> {
   const sql = await ready();
   if (!sql) return false;

@@ -9,6 +9,7 @@ import type { IfoodInfo, OrderStatus } from "@/lib/types";
 import { cancellationReasons, orderAction, requestCancellation, type CancelReason } from "./client";
 import { markWaiting } from "./events";
 import { liveIfood } from "./info";
+import { claim, sendReady, STALE_MS } from "./ready";
 
 export type BoardAction = "aceitar" | "pronto" | "despachar" | "entregue" | "motivos" | "cancelar";
 export const TARGET: Record<BoardAction, OrderStatus> = { aceitar: "preparo", pronto: "pronto", despachar: "entrega", entregue: "finalizado", motivos: "cancelado", cancelar: "cancelado" };
@@ -19,7 +20,7 @@ export class ActionError extends Error {
   }
 }
 
-export async function ifoodBoardAction(storeSlug: string, code: string, action: BoardAction, extra: { motoboy?: string; cancelamento?: string }): Promise<{ motivos?: CancelReason[] }> {
+export async function ifoodBoardAction(storeSlug: string, code: string, action: BoardAction, extra: { motoboy?: string; cancelamento?: string }): Promise<{ motivos?: CancelReason[]; naoAvisado?: boolean }> {
   const sql = await ready();
   if (!sql) throw new ActionError("Sem banco de dados.", 503);
   const [o] = await sql<{ external_id: string; external: IfoodInfo; status: OrderStatus; type: "delivery" | "retirada" }[]>`
@@ -38,11 +39,24 @@ export async function ifoodBoardAction(storeSlug: string, code: string, action: 
       await orderAction(id, "confirm");
       await markWaiting(storeSlug, code, "confirm");
       break;
-    case "pronto":
+    case "pronto": {
       if (o.status !== "preparo") throw new ActionError(o.status === "analise" ? "Aceite o pedido primeiro." : "Esse pedido já está pronto.");
-      await orderAction(id, "readyToPickup");
-      await markWaiting(storeSlug, code, "readyToPickup");
+      // reserva o envio antes de chamar: o pronto automático não avisa o mesmo pedido de novo
+      const mine = claim();
+      const got = await sql`
+        update orders set external = external || ${sql.json({ ready: mine } as never)}
+        where store_slug = ${storeSlug} and code = ${code} and status = 'preparo'
+          and (external->>'ready' is null or external->'ready'->>'sending' = 'false' or (external->'ready'->>'at')::bigint < ${Date.now() - STALE_MS})
+        returning 1`;
+      if (!got.length) throw new ActionError("Esse pedido já está sendo marcado como pronto.");
+      if (await sendReady(storeSlug, code, id, mine)) await markWaiting(storeSlug, code, "readyToPickup");
+      else {
+        // o iFood não recebeu: a cozinha segue, o polling tenta avisar de novo
+        await setOrderStatus(storeSlug, code, "pronto", null, { from: "preparo" });
+        return { naoAvisado: true };
+      }
       break;
+    }
     case "despachar": {
       if (o.type !== "delivery" || info.deliveredBy !== "MERCHANT") throw new ActionError("Quem entrega esse pedido é o iFood.");
       if (o.status !== "pronto") throw new ActionError("Marque o pedido como pronto antes de sair para entrega.");
@@ -50,12 +64,14 @@ export async function ifoodBoardAction(storeSlug: string, code: string, action: 
       if (!c) throw new ActionError("Escolha um motoboy cadastrado da equipe.", 400);
       // grava o motoboy antes: o evento de saída pode chegar logo em seguida
       await sql`update orders set external = external || ${sql.json({ courierId: c.id } as never)} where store_slug = ${storeSlug} and code = ${code}`;
+      // o iFood ainda não sabe do pronto: avisa antes da saída (se falhar, a saída segue)
+      if (info.ready?.failed) await sendReady(storeSlug, code, id, claim(info.ready.tries));
       await orderAction(id, "dispatch");
       await markWaiting(storeSlug, code, "dispatch");
       break;
     }
     case "entregue":
-      if (!(o.status === "entrega" || (o.status === "pronto" && o.type === "retirada"))) throw new ActionError("Esse pedido ainda não saiu.");
+      if (!(o.status === "entrega" || (o.status === "pronto" && (o.type === "retirada" || info.dispatched)))) throw new ActionError("Esse pedido ainda não saiu.");
       await setOrderStatus(storeSlug, code, "finalizado");
       await sql`update orders set delivered_at = coalesce(delivered_at, now()), delivery_proof = coalesce(delivery_proof, 'pedido iFood')
         where store_slug = ${storeSlug} and code = ${code} and courier_id is not null`;

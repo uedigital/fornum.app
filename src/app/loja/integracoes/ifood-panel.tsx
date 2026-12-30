@@ -77,6 +77,7 @@ export function IfoodPanel({ credentials, link, status, errors, job, steps, cate
   const [leaving, setLeaving] = useState(false);
   // o interruptor responde na hora; o servidor confirma depois
   const [auto, setAuto] = useState<boolean | null>(null);
+  const [minutes, setMinutes] = useState<string | null>(null);
   const send = async (step: number, body: object, ok: string) => {
     setBusy(true);
     setMsg({});
@@ -166,6 +167,15 @@ export function IfoodPanel({ credentials, link, status, errors, job, steps, cate
                 <span>Aceite automático</span>
               </label>
               {!steps.aceite && !link.autoAccept && mark(3, "aceite", "Vou aceitar cada pedido no quadro")}
+              <form className="conv-token-row" noValidate onSubmit={(e) => { e.preventDefault(); void send(3, { acao: "pronto", minutos: (minutes ?? String(link.readyMin)).trim() }, "Tempo salvo."); }}>
+                <label className="int-minutes">
+                  Marcar como pronto automaticamente depois de
+                  <input className="input num" type="number" inputMode="numeric" min={3} max={60} step={1} value={minutes ?? link.readyMin} onChange={(e) => setMinutes(e.target.value)} />
+                  minutos do aceite
+                </label>
+                <button type="submit" className="btn btn--sm" disabled={busy}>Salvar</button>
+              </form>
+              <p className="muted">O iFood chama o entregador e avisa o cliente quando o pedido fica pronto. Se a cozinha terminar antes, marque pronto na cozinha.</p>
             </>
           ) : (
             <p className="muted">Vincule a loja no passo 2 para escolher.</p>

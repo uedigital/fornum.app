@@ -306,6 +306,8 @@ export async function ready(): Promise<Sql | null> {
         linked_by text,
         linked_at timestamptz not null default now()
       );
+      -- minutos do aceite até o "pronto automático" (só iFood)
+      alter table ifood_stores add column if not exists ready_min integer not null default 8 check (ready_min between 3 and 60);
       alter table ifood_stores enable row level security;
       create table if not exists ifood_events (
         id text primary key,

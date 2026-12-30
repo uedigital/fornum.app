@@ -197,6 +197,7 @@ export function mapOrder(raw: unknown, menu: Pick<MenuDoc, "products">, drinkCat
       notice: null,
       cancelReason: null,
       courierId: null,
+      prepStartAt: scheduledFor ? (date(o.preparationStartDateTime)?.toISOString() ?? null) : null,
     },
   };
 }

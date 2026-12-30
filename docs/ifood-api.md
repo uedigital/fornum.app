@@ -49,3 +49,9 @@ Fontes: trechos oficiais de developer.ifood.com.br vistos pela busca (o site rec
 ## Homologação (oficial)
 - Conta profissional com CNPJ, app testado no sandbox, Client ID/Secret de teste, loja de teste no ambiente do iFood.
 - Requisitos funcionais vistos: consumo de eventos (webhook ou polling de 30 s), ACK de todos os eventos, deduplicação, confirmar em 8 min, motivos de cancelamento consultados na API, tratar pagamento, descontos, observações e troco.
+
+## Pronto automático (Fornum, só iFood)
+- N minutos depois do aceite (padrão 8, de 3 a 60, em `ifood_stores.ready_min`), o ciclo do polling marca o pedido como pronto e chama `readyToPickup`. Marcação manual antes, ou cancelamento, impede.
+- Agendado: conta a partir de `preparationStartDateTime` (sem ele, 40 min antes do horário).
+- Se o `readyToPickup` falhar, o pedido fica em Pronto com "Não avisado ao iFood" e há até 5 novas tentativas, uma por ciclo.
+- Entrega pelo iFood não passa por Em entrega: o DSP deixa o pedido em Pronto ("Saiu com o entregador") até o CON.

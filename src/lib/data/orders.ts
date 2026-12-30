@@ -1,6 +1,7 @@
 // Pedidos e clientes gravados no banco. Só no servidor.
 // As telas e rotas passam por aqui; nenhuma fala com o banco direto.
 
+import type { PendingQuery, Row } from "postgres";
 import { isDrinkName } from "@/lib/order-format";
 import { queuePurchase } from "./conversions";
 import { ready } from "@/lib/db";
@@ -8,7 +9,7 @@ import { quote } from "@/lib/delivery";
 import { priceLine, type MenuDoc, type MenuPick } from "@/lib/menu-price";
 import { getFlags } from "./flags";
 import type { Customer, CustomerSignup, DeliverySettings, DistanceBand, IfoodInfo, Order, OrderStatus, PaymentMethod } from "@/lib/types";
-import { liveIfood } from "@/lib/ifood/info";
+import { autoReadyAt, liveIfood } from "@/lib/ifood/info";
 import * as mock from "./mock";
 
 /** O pedido como a tela do cliente manda. O servidor refaz a taxa e o total. */
@@ -240,18 +241,24 @@ export async function markPaid(storeSlug: string, code: string, mpOrderId: strin
   await queuePurchase(storeSlug, code);
 }
 
-export async function setOrderStatus(storeSlug: string, code: string, status: OrderStatus, courierId?: string | null) {
+/** Troca condicional: só muda se o pedido ainda está em `from` (e passa na `guard`). Devolve false se outro chegou antes. */
+export interface OnlyIf { from: OrderStatus; by?: string; patch?: object; guard?: PendingQuery<Row[]> }
+
+export async function setOrderStatus(storeSlug: string, code: string, status: OrderStatus, courierId?: string | null, only?: OnlyIf) {
   const sql = await ready();
   if (!sql) return false;
   // saindo para entrega, grava o motoboy e o repasse pela faixa de km; voltando, solta o motoboy
   const going = status === "entrega" && courierId ? courierId : null;
   const r = await sql`
     update orders set status = ${status}, updated_at = now(),
-      status_log = status_log || jsonb_build_array(jsonb_build_object('status', ${status}::text, 'at', now())),
+      status_log = status_log || jsonb_build_array(jsonb_build_object('status', ${status}::text, 'at', now())${only?.by ? sql` || jsonb_build_object('by', ${only.by}::text)` : sql``}),
+      ${only?.patch ? sql`external = external || ${sql.json(only.patch as never)},` : sql``}
       courier_id = case when ${status}::text = 'entrega' then ${going} when ${status}::text in ('analise', 'preparo', 'pronto', 'cancelado') then null else courier_id end,
       dispatched_at = case when ${status}::text = 'entrega' then now() else dispatched_at end
-    where store_slug = ${storeSlug} and code = ${code} and (status <> ${status} or coalesce(courier_id, '') <> coalesce(${going}, courier_id, ''))`;
+    where store_slug = ${storeSlug} and code = ${code} and (status <> ${status} or coalesce(courier_id, '') <> coalesce(${going}, courier_id, ''))
+      ${only ? sql`and status = ${only.from}` : sql``} ${only?.guard ?? sql``}`;
   if (r.count === 0) {
+    if (only) return false;
     const [same] = await sql`select 1 from orders where store_slug = ${storeSlug} and code = ${code}`;
     return !!same;
   }
@@ -277,7 +284,7 @@ export async function listLiveOrders(storeSlug: string): Promise<LiveOrder[] | n
     address: string | null; distance_km: string | null; delivery_fee_cents: number; items: CheckedOrder["lines"]; total_cents: number;
     payment_method: Order["payment"]["method"]; payment_status: "aprovado" | "na_entrega"; change_for_cents: number | null; status: OrderStatus;
     promised_min: number; created_at: Date; scheduled_for: Date | null; courier_id: string | null; origin: "cardapio" | "telefone" | "balcao" | "ifood" | null;
-    external: IfoodInfo | null;
+    external: IfoodInfo | null; status_log: { status: string; at: string }[];
   }[]>`
     select * from orders
     where store_slug = ${storeSlug}
@@ -286,10 +293,12 @@ export async function listLiveOrders(storeSlug: string): Promise<LiveOrder[] | n
       and (created_at > now() - interval '18 hours' or scheduled_for > now() - interval '6 hours')
     order by coalesce(scheduled_for, created_at)`;
   const { delivery } = await getFlags(storeSlug);
+  const [link] = await sql<{ ready_min: number }[]>`select ready_min from ifood_stores where store_slug = ${storeSlug}`;
   return rows.map((r) => {
     const km = r.distance_km === null ? null : Number(r.distance_km);
     const band = km !== null ? quote(delivery.bands, delivery.settings, km) : null;
-    const ifood = r.origin === "ifood" && r.external ? liveIfood(r.external) : undefined;
+    let ifood = r.origin === "ifood" && r.external ? liveIfood(r.external) : undefined;
+    if (ifood && link && r.status === "preparo") ifood = { ...ifood, autoReadyAt: autoReadyAt(r.status_log, r.scheduled_for, ifood, link.ready_min)?.toISOString() ?? null };
     return {
       id: `db_${r.id}`,
       code: r.code,
