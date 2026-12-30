@@ -6,17 +6,18 @@ import { ready } from "@/lib/db";
 import { getStoreBySlug } from "@/lib/data";
 import { getFlags } from "@/lib/data/flags";
 import { storeClock } from "@/lib/data/schedule";
-import { quote } from "@/lib/delivery";
+import { quote, SEM_ENTREGA } from "@/lib/delivery";
 import { distanceTo, GeoError, mapsOn, storeOrigin, tooManyLookups } from "@/lib/geo";
 import { hoursConfigured, WEEKDAYS, whenLabel } from "@/lib/hours";
 import { priceLine, type MenuPick } from "@/lib/menu-price";
 import { money } from "@/lib/money";
+import { onlinePayOn } from "@/lib/payments/mercadopago";
 import { activeCrusts } from "@/lib/pizza";
 import { linkCodes } from "@/lib/short-link";
 import type { Product } from "@/lib/types";
 import { linksDaLoja } from "./links";
 import { cardapioVisivel, guardarSacola, type ItemSacola } from "./sacola";
-import { chaveTelefone, semAcento } from "./texto";
+import { chaveTelefone, semAcento, tirarCartao } from "./texto";
 
 export interface Contexto {
   slug: string;
@@ -72,6 +73,7 @@ export const FERRAMENTAS: Anthropic.Tool[] = [
           },
         },
         recebimento: { type: "string", enum: ["entrega", "retirada"] },
+        endereco: { ...txt, description: "endereço de entrega (rua, número e bairro), só se o cliente informou na conversa" },
       },
       required: ["itens"],
     },
@@ -148,11 +150,17 @@ async function buscar(ctx: Contexto, texto: string) {
   };
 }
 
+/** Mesmo critério do cardápio: sem Google Maps (ou sem a loja localizada) não há entrega nem taxa. */
+async function entregaDisponivel(slug: string) {
+  return mapsOn() && !!(await storeOrigin(slug).catch(() => null));
+}
+
 async function info(ctx: Contexto) {
   const [flags, clock, store] = await Promise.all([getFlags(ctx.slug), storeClock(ctx.slug), getStoreBySlug(ctx.slug)]);
   const { bands, settings } = flags.delivery;
   const a = flags.address;
   const etas = bands.map((b) => b.etaMin);
+  const [entrega, online] = [await entregaDisponivel(ctx.slug), !!store && onlinePayOn(store)];
   return {
     loja: store?.name,
     telefone: store?.whatsapp,
@@ -164,13 +172,16 @@ async function info(ctx: Contexto) {
       : "horário não cadastrado (se perguntarem, chame alguém da loja)",
     endereco: a ? `${a.street}, ${a.number}${a.complement ? `, ${a.complement}` : ""}, ${a.district}, ${a.city}/${a.state}` : "não cadastrado",
     retirada: "o cliente pode retirar na loja, sem taxa e sem pedido mínimo; o app informa cerca de 30 min",
-    entrega: {
+    entrega: !entrega ? SEM_ENTREGA : {
       pedido_minimo: money(settings.minOrderCents),
       raio_maximo_km: settings.maxRadiusKm,
       gratis_acima_de: settings.freeAboveCents === null ? undefined : money(settings.freeAboveCents),
       tempo: etas.length ? `de ${Math.min(...etas)} a ${Math.max(...etas)} min, conforme a distância` : undefined,
     },
-    pagamento: { pelo_app: ["Pix", "cartão de crédito"], na_entrega_ou_retirada: ["maquininha (crédito ou débito)", "dinheiro"] },
+    pagamento: {
+      pelo_app: online ? ["Pix", "cartão de crédito"] : "não há pagamento pelo app nesta loja",
+      na_entrega_ou_retirada: ["maquininha (crédito ou débito)", "dinheiro"],
+    },
     link_do_cardapio: linksDaLoja(ctx.slug, ctx.origem).cardapio,
   };
 }
@@ -179,11 +190,12 @@ async function taxa(ctx: Contexto, endereco: string) {
   const noApp = { calculado: false, orientacao: "Diga que o valor da entrega aparece no app quando o cliente informar o endereço.", link_do_cardapio: linksDaLoja(ctx.slug, ctx.origem).cardapio };
   const address = endereco.trim().slice(0, 200);
   if (address.length < 5) return { erro: "Peça a rua, o número e o bairro, ou o CEP." };
-  if (!mapsOn()) return noApp;
+  const semEntrega = { calculado: false, entrega: false, mensagem: SEM_ENTREGA, orientacao: "Responda com esta mensagem, sem prometer taxa nem prazo de entrega." };
+  if (!mapsOn()) return semEntrega;
   if (await tooManyLookups(`atendente:${ctx.slug}:${ctx.telefone || ctx.conversaId}`)) return noApp;
   try {
     const origin = await storeOrigin(ctx.slug);
-    if (!origin) return noApp;
+    if (!origin) return semEntrega;
     const [{ delivery, address: loja }, store] = await Promise.all([getFlags(ctx.slug), getStoreBySlug(ctx.slug)]);
     const d = await distanceTo(ctx.slug, origin, address, loja ? `${loja.city}, ${loja.state}` : store!.city);
     const q = quote(delivery.bands, delivery.settings, d.km);
@@ -235,10 +247,15 @@ async function montar(ctx: Contexto, entrada: Record<string, unknown>) {
     resumo.push({ quantidade: qty, item: line.name, detalhe: line.detail, valor: money(qty * line.unitCents) });
   }
   if (erros.length) return { sacola_criada: false, erros };
-  const modo = entrada.recebimento === "retirada" ? "retirada" : entrada.recebimento === "entrega" ? "delivery" : null;
+  const pediu = entrada.recebimento === "retirada" ? "retirada" : entrada.recebimento === "entrega" ? "delivery" : null;
+  const texto = typeof entrada.endereco === "string" ? tirarCartao(entrada.endereco.trim().slice(0, 200)).texto : "";
+  const entrega = await entregaDisponivel(ctx.slug);
+  const modo = !entrega ? "retirada" : pediu ?? (texto.length >= 5 ? "delivery" : null);
+  // só o texto vai com o link: a distância e a taxa são calculadas de novo no app
+  const endereco = modo === "delivery" && texto.length >= 5 ? texto : null;
   const links = linksDaLoja(ctx.slug, ctx.origem);
   if (!links.sacola("x")) return { erro: "O sistema está sem endereço para gerar links. Chame alguém da loja." };
-  const link = links.sacola(await guardarSacola(ctx.slug, ctx.canal, ctx.conversaId, itens, modo))!;
+  const link = links.sacola(await guardarSacola(ctx.slug, ctx.canal, ctx.conversaId, itens, modo, endereco))!;
   ctx.linkSacola = link;
   const subtotal = itens.reduce((t, i) => t + i.qty * i.unitCents, 0);
   const { delivery } = await getFlags(ctx.slug);
@@ -247,7 +264,8 @@ async function montar(ctx: Contexto, entrada: Record<string, unknown>) {
     sacola_criada: true,
     itens: resumo,
     total_dos_itens: money(subtotal),
-    entrega: modo === "retirada" ? "retirada, sem taxa" : "a taxa de entrega é somada no app, pelo endereço",
+    entrega: !entrega ? SEM_ENTREGA : modo === "retirada" ? "retirada, sem taxa" : "a taxa de entrega é somada no app, pelo endereço",
+    ...(endereco ? { endereco_no_link: "o endereço vai preenchido no app e o cliente pode trocar" } : {}),
     ...(falta > 0 ? { aviso: `Para entrega faltam ${money(falta)} para o pedido mínimo. Retirando na loja não há mínimo.` } : {}),
     link,
     validade: "24 horas",

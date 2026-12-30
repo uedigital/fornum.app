@@ -25,7 +25,17 @@ export function SacolaWhatsApp() {
           cart.replace(body.linhas);
           if (body.modo) cart.setMode(body.modo);
         }
-        setNotice({ title: body.linhas.length ? "Sua sacola do WhatsApp está pronta" : "Os itens da sacola do WhatsApp não estão disponíveis", items: body.avisos });
+        const avisos: string[] = body.avisos;
+        if (body.linhas.length && body.endereco) {
+          // o link traz só o texto: a distância e a taxa são calculadas agora, pelo servidor
+          cart.setAddress(null);
+          cart.setAddressDraft(body.endereco);
+          const r = await fetch("/api/distancia", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ loja: cart.store.slug, endereco: body.endereco }) });
+          const d = (await r.json().catch(() => ({}))) as { km?: number; endereco?: string; erro?: string };
+          if (r.ok && typeof d.km === "number") cart.setAddress({ text: body.endereco, km: d.km, found: d.endereco });
+          else avisos.push(`Confira o endereço de entrega. ${d.erro ?? ""}`.trim());
+        }
+        setNotice({ title: body.linhas.length ? "Sua sacola do WhatsApp está pronta" : "Os itens da sacola do WhatsApp não estão disponíveis", items: avisos });
         // recarregar a página não monta a sacola de novo por cima das mudanças do cliente
         url.searchParams.delete("sacola");
         window.history.replaceState(window.history.state, "", url);

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { AtendenteConfig, Exemplo, Resposta } from "@/lib/atendente/config";
 import type { Conversa, MensagemGravada, Numeros } from "@/lib/atendente/dados";
+import { SERVICE_FREE_PER_MONTH } from "@/lib/whatsapp/types";
 
 interface Props {
   admin: boolean;
@@ -22,6 +23,7 @@ async function call(method: "GET" | "PUT" | "POST", body?: object, query = "") {
   return b;
 }
 const message = (e: unknown) => (e instanceof Error ? e.message : "Não deu certo. Tente de novo.");
+const usd = (v: number) => `US$ ${v.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 4 })}`;
 const when = (iso: string) => new Date(iso).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" });
 
 type Tab = "simulador" | "respostas" | "historico" | "ajustes";
@@ -70,9 +72,13 @@ export function Panel(p: Props) {
             <div><dt>Passadas para pessoa</dt><dd>{n.passadas}</dd></div>
             <div><dt>Links de sacola enviados</dt><dd>{n.links}</dd></div>
             <div><dt>Pedidos vindos dos links</dt><dd>{n.pedidos}</dd></div>
-            <div><dt>Custo estimado do modelo</dt><dd>US$ {n.custoUsd.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 4 })}</dd></div>
+            <div><dt>Custo estimado do mês</dt><dd>{usd(n.custoUsd + n.wa.custoUsd)}</dd></div>
           </dl>
           <p className="muted at-small">Neste mês, no WhatsApp. Testes no simulador ({n.testes}) entram só no custo. Modelo: {p.model}.</p>
+          <p className="muted at-small">
+            Custo: IA {usd(n.custoUsd)} mais WhatsApp {usd(n.wa.custoUsd)} ({n.wa.enviadas} mensagens do atendente, {n.wa.acima} acima da franquia de {SERVICE_FREE_PER_MONTH.toLocaleString("pt-BR")} por mês do número).
+            É uma estimativa: quem cobra é a Meta e a Anthropic, e os preços podem mudar.
+          </p>
         </section>
       )}
       <div className="seg at-tabs" role="group" aria-label="Partes do atendente">
@@ -176,7 +182,7 @@ function Simulator({ hasKey }: { hasKey: boolean }) {
         <input className="input" inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="DDD e número" disabled={list.length > 0} />
       </label>
       {list.length > 0 && <Log list={list} />}
-      {handoff && <p className="notice" role="status"><span><strong>Precisa de atendimento:</strong> {handoff}</span></p>}
+      {handoff && <p className="notice" role="status"><span><strong>Precisa de atendimento:</strong> {handoff}. O atendente fica em silêncio nesta conversa até alguém da loja resolver. Para testar de novo, toque em Nova conversa.</span></p>}
       {error && <p className="field-error" role="alert">{error}</p>}
       <form className="at-compose" onSubmit={send}>
         <label className="sr-only" htmlFor="sim-msg">Mensagem do cliente</label>

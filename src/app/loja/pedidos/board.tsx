@@ -7,7 +7,7 @@ import { money, km } from "@/lib/money";
 import { quote } from "@/lib/delivery";
 import type { MenuDoc } from "@/lib/menu-price";
 import { NewOrderDialog } from "./new-order";
-import { announce, playOrderAlert, preloadVoices, startOrderLoop, stopOrderLoop, unlockSound } from "@/lib/chime";
+import { announce, playHandoff, playOrderAlert, preloadVoices, startOrderLoop, stopOrderLoop, unlockSound } from "@/lib/chime";
 import { hhmm } from "@/lib/hours";
 import type { StoreClock } from "@/lib/data/schedule";
 import { detectAddress } from "@/lib/address-detect";
@@ -476,6 +476,16 @@ export function Board({ initial, products, menu, bands, settings, whatsapp, wa, 
   }, [soundOn]);
   // pedido novo: com aceite automático, um aviso só; sem ele, o alarme em repetição fica por conta da fila Em análise
   const ring = () => { if (soundOnRef.current && stateRef.current.auto) void playOrderAlert(); };
+  // conversa que passou a precisar de uma pessoa: aviso curto, com a mesma chave de som (não é o alarme de pedido)
+  const needsKey = inbox.needs?.join(",");
+  const needsSeen = useRef<Set<string> | null>(null);
+  useEffect(() => {
+    if (needsKey === undefined) return;
+    const ids = needsKey ? needsKey.split(",") : [];
+    const before = needsSeen.current;
+    needsSeen.current = new Set(ids);
+    if (before && soundOnRef.current && ids.some((id) => !before.has(id))) playHandoff();
+  }, [needsKey]);
   const say = (v: "loja-aberta" | "loja-fechada") => { if (soundOnRef.current) void announce(v); };
   const [finalOpen, setFinalOpen] = useState(false);
   const [sent, setSent] = useState<{ orderId: string; courierId: string } | null>(null);
@@ -770,6 +780,7 @@ export function Board({ initial, products, menu, bands, settings, whatsapp, wa, 
   }, [soundOn, soundOk, waiting]);
   useEffect(() => () => stopOrderLoop(), []);
   const finalizedCount = s.finalizedBase + s.finalized.length;
+  const needs = wa.enabled ? inbox.needs?.length ?? 0 : 0;
   const thread = s.threads.find((t) => t.id === s.selThread) ?? null;
   const courierName = (id: string | null) => initial.couriers.find((c) => c.id === id)?.name ?? "";
   // pedido real só sai com motoboy real; pedido de exemplo, com qualquer um
@@ -1103,8 +1114,9 @@ export function Board({ initial, products, menu, bands, settings, whatsapp, wa, 
           onAddAddress={(customerId, address) => dispatch({ t: "addAddress", customerId, address })}
         />
       ) : (
-        <button type="button" className="strip strip--wa" onClick={() => setWaOpen(true)} aria-label="Abrir o WhatsApp da loja">
+        <button type="button" className={`strip strip--wa${needs ? " strip--needs" : ""}`} onClick={() => setWaOpen(true)} aria-label={needs ? `Abrir o WhatsApp da loja. ${needsLabel(needs)}` : "Abrir o WhatsApp da loja"}>
           WhatsApp da loja
+          {needs > 0 && <span className="strip-n strip-n--needs num">{needs}</span>}
           {(wa.enabled ? inbox.unread > 0 : s.threads.some((t) => t.unread)) && <span className="strip-n num">{wa.enabled ? inbox.unread : s.threads.reduce((n, t) => n + t.unread, 0)}</span>}
         </button>
       )}
@@ -1860,6 +1872,11 @@ function WebPanel(props: {
         {props.modeSwitch}
         <button type="button" className="btn btn--ghost btn--sm" onClick={props.onClose}>Recolher</button>
       </div>
+      {!!inbox?.needs?.length && (
+        <button type="button" className="wa-needs" onClick={() => { inbox.setOpen(null); setView("conversas"); }}>
+          <IconAlert size={16} /> {needsLabel(inbox.needs.length)}
+        </button>
+      )}
       <div className="wa-chat">
         <div className="wa-chat-head">
           {current === "conversas" ? null : order ? (
@@ -1928,6 +1945,8 @@ function WebPanel(props: {
     </aside>
   );
 }
+
+const needsLabel = (n: number) => (n === 1 ? "1 conversa precisa de atendimento" : `${n} conversas precisam de atendimento`);
 
 function storeLabel(c: StoreClock) {
   if (c.manual?.state === "closed" && !c.open) return "Loja pausada";

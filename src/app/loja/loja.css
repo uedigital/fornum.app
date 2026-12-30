@@ -743,3 +743,10 @@ dialog.new-order { width: min(1080px, calc(100vw - 24px)); }
 .ct--unread { background: var(--ok-soft); }
 .ct-top strong { min-width: 0; overflow-wrap: anywhere; font-weight: 600; }
 .live-day { align-self: center; font-size: var(--t-xs); color: var(--muted); }
+
+/* conversa que o atendente passou para uma pessoa */
+.wa-needs { display: flex; align-items: center; gap: var(--s-xs); width: 100%; padding: var(--s-xs) var(--s-md); border: 0; border-bottom: 1px solid var(--rule); background: var(--alert-soft); color: var(--alert-ink); font: 600 var(--t-sm)/1.3 var(--font-body); text-align: left; cursor: pointer; }
+.ct.ct--needs { box-shadow: inset 3px 0 0 var(--alert-ink); }
+.ct .tag--alert { align-self: flex-start; }
+.live-needs { justify-content: space-between; background: var(--alert-soft); color: var(--alert-ink); font-size: var(--t-sm); }
+.strip-n--needs { background: var(--alert-soft); color: var(--alert-ink); }

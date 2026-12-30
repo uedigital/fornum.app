@@ -1,6 +1,6 @@
 # Atendente do WhatsApp
 
-Motor em `src/lib/atendente/`. Ele não envia nada: recebe a mensagem e devolve os textos.
+Motor em `src/lib/atendente/`. Ele não envia nada: recebe a mensagem e devolve os textos. Quem liga com o WhatsApp é `src/lib/whatsapp/atendente.ts`.
 
 ## Variáveis
 
@@ -11,32 +11,21 @@ Motor em `src/lib/atendente/`. Ele não envia nada: recebe a mensagem e devolve 
 | `FORNUM_DOMAIN` | Com ele os links saem como `loja.dominio/s/<id>`. |
 | `FORNUM_URL` | Sem domínio, endereço base dos links (na Vercel cai em `VERCEL_PROJECT_PRODUCTION_URL`). |
 
-## Ligar ao webhook
+## No WhatsApp
 
-```ts
-import { historicoDaConversa, pausarPorRespostaHumana, responderMensagem } from "@/lib/atendente";
+- O webhook grava a mensagem e marca como pendente (`wa_messages.atendente_pendente`). O atendente roda depois da resposta (`after()`), também chamado pelo cron e pelo quadro aberto.
+- Uma resposta por vez por contato (trava em `wa_contacts.atendente_trava`). Ele espera 3 s (`ATENDENTE_ESPERA_MS`) e responde junto o que chegar em sequência. Repetição é descartada pelo `wamid`.
+- Só responde com o atendente ligado, a chave configurada, o número conectado e dentro da janela de 24 h.
+- A resposta sai pela fila `wa_outbox` (tipo `atendente`), em ordem, e aparece na conversa com a origem "atendente automático".
+- Áudio, foto, localização, documento, vídeo e contato: não são interpretados. Avisa que vai chamar alguém e faz o handoff. Figurinha e reação são ignoradas.
+- SAIR, PARAR e CANCELAR ficam só com o tratamento de descadastro.
+- Resposta de uma pessoa (painel do Fornum ou app do celular) pausa o atendente pelas horas dos Ajustes.
+- Depois do handoff ele fica em silêncio até alguém marcar como resolvida (quadro ou aba Atendente), ou até alguém responder e o prazo de silêncio passar.
+- Pix e cartão pelo app só são citados com `MP_ACCESS_TOKEN` e `NEXT_PUBLIC_MP_PUBLIC_KEY`. Sem Google Maps, a resposta sobre entrega é a mesma do cardápio.
+- O endereço informado na conversa vai guardado com a sacola (nunca no link). O cardápio preenche o campo e calcula a distância e a taxa de novo.
+- Custo no painel: IA mais as mensagens do atendente acima de 1.000 por mês (preços em `src/lib/whatsapp/types.ts`).
 
-// mensagem de texto do cliente
-const historico = await historicoDaConversa(storeSlug, waId); // ou o histórico do próprio webhook, sem a mensagem atual
-const { mensagens, handoff } = await responderMensagem({ storeSlug, contato: { waId, nome }, historico, texto });
-for (const m of mensagens) await enviar(waId, m); // na ordem
-if (handoff) avisarEquipe(waId, handoff.motivo); // a conversa já fica marcada no painel
-
-// alguém da loja respondeu (pelo Fornum ou pelo celular)
-await pausarPorRespostaHumana(storeSlug, waId, textoDaLoja);
-```
-
-`responderMensagem` já confere se o atendente está ligado e se a conversa está pausada: nesses casos devolve `mensagens: []`. Com a conversa pausada, a mensagem do cliente é guardada no histórico.
-
-## O que quem liga o WhatsApp precisa cuidar
-
-- `waId` é o número como a Meta manda (`55` + DDD + número). É por ele, e nunca pelo texto, que o cliente vê os próprios pedidos.
-- Responder `200` ao webhook logo e processar depois (`after()` do Next): a resposta leva alguns segundos.
-- Descartar entregas repetidas pelo id da mensagem.
-- Processar uma mensagem por vez por contato (e, se possível, juntar as que chegam em sequência).
-- Só chamar para texto. Para áudio, foto ou localização, chamar alguém da loja.
-- Eco das mensagens enviadas pelo próprio atendente não pode chegar em `pausarPorRespostaHumana`.
-- Responder dentro da janela de 24 horas do WhatsApp.
+Testes de ponta a ponta: `scripts/whatsapp-teste/rodar-atendente.sh` (depois de `npm run build`, sem as variáveis do Mercado Pago).
 
 ## Limites e guarda
 

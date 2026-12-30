@@ -4,9 +4,11 @@
 
 import { createHash } from "node:crypto";
 import { after } from "next/server";
+import { tirarCartao } from "@/lib/atendente/texto";
 import { ready } from "@/lib/db";
 import { getCurrentStore } from "@/lib/data";
 import { dropConnection } from "./account";
+import { atender, humanoRespondeu } from "./atendente";
 import { preview, touchContact, upsertContact } from "./contacts";
 import { waOn } from "./graph";
 import { flushWhatsApp, soon } from "./outbox";
@@ -50,6 +52,8 @@ export async function processEvents(limit = 50) {
       await sql`update wa_events set attempts = attempts + 1, claimed_until = null, error = ${msg} where id = ${id}`;
     }
   }
+  // depois de gravar tudo, o atendente responde o que ficou pendente
+  await atender();
 }
 
 async function handle(payload: unknown, late: boolean) {
@@ -127,16 +131,17 @@ function content(m: Obj): { type: string; text: string | null; media: string | n
   else if (type === "location") text = `Localização: ${[str(part.name), str(part.address)].filter(Boolean).join(", ") || `${str(part.latitude)}, ${str(part.longitude)}`}`;
   else if (type === "reaction") text = str(part.emoji) ? `Reagiu com ${str(part.emoji)}` : null;
   else if (media) text = str(part.caption);
-  return { type, text, media };
+  // número de cartão não é guardado
+  return { type, text: text && tirarCartao(text).texto, media };
 }
 
 /** Grava a mensagem; devolve false se ela já estava lá. */
-async function insert(store: string, contact: number, m: Obj, dir: "in" | "out", source: "cliente" | "celular", state: string | null) {
+async function insert(store: string, contact: number, m: Obj, dir: "in" | "out", source: "cliente" | "celular", state: string | null, pendente = false) {
   const sql = (await ready())!;
   const c = content(m);
   const r = await sql`
-    insert into wa_messages (store_slug, contact_id, wamid, direction, source, type, text, media_id, status, at)
-    values (${store}, ${contact}, ${str(m.id)}, ${dir}, ${source}, ${c.type}, ${c.text}, ${c.media}, ${state}, ${when(m.timestamp)})
+    insert into wa_messages (store_slug, contact_id, wamid, direction, source, type, text, media_id, status, at, atendente_pendente)
+    values (${store}, ${contact}, ${str(m.id)}, ${dir}, ${source}, ${c.type}, ${c.text}, ${c.media}, ${state}, ${when(m.timestamp)}, ${pendente})
     on conflict (wamid) do nothing`;
   // histórico: a mídia chega num segundo aviso, depois do "media_placeholder"
   if (!r.count && c.media) await sql`update wa_messages set type = ${c.type}, media_id = ${c.media}, text = coalesce(text, ${c.text}) where wamid = ${str(m.id)} and type = 'media_placeholder'`;
@@ -150,8 +155,10 @@ async function incoming(store: string, from: string, profile: string | null, m: 
   if (!str(m.id)) return;
   const contact = await upsertContact(store, from, { profile });
   const c = content(m);
-  if (await insert(store, contact, m, "in", "cliente", null)) await touchContact(contact, { at: when(m.timestamp), preview: preview(c.type, c.text), inbound: true, unread: "mais" });
-  if (c.text && OPT_OUT.test(plain(c.text))) await optOut(store, contact, from, str(m.id)!);
+  const sair = !!c.text && OPT_OUT.test(plain(c.text));
+  // SAIR, PARAR e CANCELAR têm o tratamento próprio e não vão para o atendente
+  if (await insert(store, contact, m, "in", "cliente", null, !sair && c.type !== "reaction")) await touchContact(contact, { at: when(m.timestamp), preview: preview(c.type, c.text), inbound: true, unread: "mais" });
+  if (sair) await optOut(store, contact, from, str(m.id)!);
 }
 
 /** Sai das campanhas e desliga o aceite de promoções. A data do pedido de saída fica no contato. `reply` confirma na conversa. */
@@ -211,7 +218,13 @@ async function echo(store: string, to: string, m: Obj) {
   if (!str(m.id)) return;
   const contact = await upsertContact(store, to);
   const c = content(m);
-  if (await insert(store, contact, m, "out", "celular", "sent")) await touchContact(contact, { at: when(m.timestamp), preview: preview(c.type, c.text), inbound: false, unread: "zera" });
+  // só o que é novo: o que o próprio Fornum ou o atendente mandou já está gravado e não conta como pessoa
+  if (await insert(store, contact, m, "out", "celular", "sent")) {
+    await touchContact(contact, { at: when(m.timestamp), preview: preview(c.type, c.text), inbound: false, unread: "zera" });
+    if (c.type === "reaction" || Date.now() - when(m.timestamp).getTime() > 86_400_000) return;
+    const [w] = await sql<{ wa_id: string }[]>`select wa_id from wa_contacts where id = ${contact}`;
+    await humanoRespondeu(store, w.wa_id, preview(c.type, c.text));
+  }
 }
 
 /** Coexistência: conversas dos últimos meses, mandadas pelo app do celular depois da conexão. */

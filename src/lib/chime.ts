@@ -52,6 +52,16 @@ export function playChime(volume = 0.5) {
   return true;
 }
 
+/** Conversa do WhatsApp pedindo uma pessoa: dois toques curtos e mais baixos, sem confundir com o de pedido. */
+export function playHandoff(volume = 0.3) {
+  const c = context();
+  if (!c || c.state !== "running") return false;
+  const t = c.currentTime + 0.02;
+  note(c, 660, t, 0.18, volume);
+  note(c, 880, t + 0.2, 0.28, volume);
+  return true;
+}
+
 /** Campainha de telefone dos anos 80: martelinho batendo no sino (~20 batidas por segundo). */
 export function playRing(seconds = 1.8, volume = 0.45, start?: number) {
   const c = context();

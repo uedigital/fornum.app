@@ -1,6 +1,7 @@
 // Conversas, registros de execução e números do atendente. Só no servidor.
 
 import { ready } from "@/lib/db";
+import { SERVICE_FREE_PER_MONTH, SERVICE_USD } from "@/lib/whatsapp/types";
 
 export interface Mensagem {
   de: "cliente" | "agente" | "loja";
@@ -81,6 +82,19 @@ export async function resolverConversa(slug: string, id: number) {
   await sql`update atendente_conversas set precisa_atendimento = false where id = ${id} and store_slug = ${slug}`;
 }
 
+export async function temConversa(slug: string, waId: string) {
+  const sql = await ready();
+  if (!sql) return false;
+  const [r] = await sql`select 1 from atendente_conversas where store_slug = ${slug} and canal = 'whatsapp' and wa_id = ${waId}`;
+  return !!r;
+}
+
+/** "Marcar como resolvida" a partir do quadro, onde a conversa é conhecida pelo número. */
+export async function resolverPorNumero(slug: string, waId: string) {
+  const sql = (await ready())!;
+  await sql`update atendente_conversas set precisa_atendimento = false where store_slug = ${slug} and canal = 'whatsapp' and wa_id = ${waId}`;
+}
+
 export async function estaPausada(slug: string, waId: string, canal: Canal = "whatsapp") {
   const sql = await ready();
   if (!sql) return false;
@@ -151,12 +165,14 @@ export interface Numeros {
   pedidos: number;
   custoUsd: number;
   testes: number;
+  /** mensagens do atendente no mês, quantas passaram da franquia da Meta e o custo estimado delas */
+  wa: { enviadas: number; acima: number; custoUsd: number };
 }
 
 /** Números do mês (horário de Brasília). Os testes do simulador só entram no custo. */
 export async function numeros(slug: string): Promise<Numeros> {
   const sql = await ready();
-  if (!sql) return { conversas: 0, passadas: 0, links: 0, pedidos: 0, custoUsd: 0, testes: 0 };
+  if (!sql) return { conversas: 0, passadas: 0, links: 0, pedidos: 0, custoUsd: 0, testes: 0, wa: { enviadas: 0, acima: 0, custoUsd: 0 } };
   const [{ mes }] = await sql<{ mes: Date }[]>`select date_trunc('month', now() at time zone 'America/Sao_Paulo') at time zone 'America/Sao_Paulo' as mes`;
   const [r] = await sql<{ conversas: number; passadas: number; links: number; pedidos: number; custo: string; testes: number }[]>`
     select
@@ -167,7 +183,15 @@ export async function numeros(slug: string): Promise<Numeros> {
          and payment_status in ('aprovado', 'na_entrega') and status <> 'cancelado') as pedidos,
       (select coalesce(sum(custo_usd), 0)::text from atendente_execucoes where store_slug = ${slug} and criada_em >= ${mes}) as custo,
       (select count(*)::int from atendente_conversas where store_slug = ${slug} and canal = 'simulador' and ultima_em >= ${mes}) as testes`;
-  return { conversas: r.conversas, passadas: r.passadas, links: r.links, pedidos: r.pedidos, custoUsd: Number(r.custo), testes: r.testes };
+  // a franquia é por número e vale para toda resposta na conversa enviada pelo Fornum (modelos e o app do celular não entram)
+  const [w] = await sql<{ atendente: number; todas: number }[]>`
+    select count(*) filter (where source = 'atendente')::int as atendente, count(*)::int as todas from wa_messages
+    where store_slug = ${slug} and direction = 'out' and source in ('atendente', 'fornum') and type = 'text' and coalesce(status, '') <> 'failed' and at >= ${mes}`;
+  const acima = Math.min(w.atendente, Math.max(0, w.todas - SERVICE_FREE_PER_MONTH));
+  return {
+    conversas: r.conversas, passadas: r.passadas, links: r.links, pedidos: r.pedidos, custoUsd: Number(r.custo), testes: r.testes,
+    wa: { enviadas: w.atendente, acima, custoUsd: acima * SERVICE_USD },
+  };
 }
 
 export async function registrarExecucao(e: {

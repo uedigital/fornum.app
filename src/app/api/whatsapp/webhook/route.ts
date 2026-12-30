@@ -5,6 +5,9 @@ import { waOn } from "@/lib/whatsapp/graph";
 
 const same = (a: Buffer, b: Buffer) => a.length === b.length && timingSafeEqual(a, b);
 
+// depois de responder, o atendente ainda espera o modelo
+export const maxDuration = 60;
+
 /** Verificação do endereço, feita pela Meta ao cadastrar o webhook. */
 export async function GET(req: NextRequest) {
   const p = req.nextUrl.searchParams;

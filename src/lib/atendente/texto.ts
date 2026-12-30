@@ -2,6 +2,8 @@
 
 export const semAcento = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 
+const SEM_CARTAO = "[número de cartão removido]";
+
 /** Número de cartão (13 a 19 dígitos que passam no Luhn) não vai para o modelo nem para o banco. */
 export function tirarCartao(texto: string): { texto: string; tinha: boolean } {
   let tinha = false;
@@ -15,9 +17,10 @@ export function tirarCartao(texto: string): { texto: string; tinha: boolean } {
     }
     if (soma % 10) return m;
     tinha = true;
-    return "[número de cartão removido]";
+    return SEM_CARTAO;
   });
-  return { texto: limpo, tinha };
+  // o webhook já apaga o número antes de gravar: a marca também conta como "veio cartão"
+  return { texto: limpo, tinha: tinha || limpo.includes(SEM_CARTAO) };
 }
 
 /** Aplica as regras de escrita na resposta do modelo e separa em mensagens curtas. */

@@ -1,5 +1,7 @@
 "use client";
 
+import { money } from "@/lib/money";
+import { MARKETING_CENTS, SERVICE_CENTS, SERVICE_FREE_PER_MONTH } from "@/lib/whatsapp/types";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -215,7 +217,7 @@ export function WhatsAppPanel({ enabled, simulate, appId, configId, account, not
             })}
           </ul>
           <p className="notice">
-            A Meta cobra da loja por mensagem entregue: aviso cerca de R$ 0,04 e campanha cerca de R$ 0,32. Respostas na conversa têm 1.000 grátis por mês e depois cerca de R$ 0,04 cada.
+            A Meta cobra da loja por mensagem entregue: aviso cerca de {money(SERVICE_CENTS)} e campanha cerca de {money(MARKETING_CENTS)}. Respostas na conversa (suas e do atendente) têm {SERVICE_FREE_PER_MONTH.toLocaleString("pt-BR")} grátis por mês e depois cerca de {money(SERVICE_CENTS)} cada.
             Valores estimados. Cadastre a forma de pagamento no Gerenciador do WhatsApp, senão os envios param.
           </p>
           <div className="conv-token-row">

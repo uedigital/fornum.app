@@ -208,7 +208,7 @@ export function Menu({ categories, products, complements, pizzaRules, clock, cov
         <Totals />
       </Sheet>
 
-      <AddressSheet open={addrOpen} onClose={() => setAddrOpen(false)} />
+      <AddressSheet key={cart.addressDraft} open={addrOpen} onClose={() => setAddrOpen(false)} />
     </>
   );
 }
@@ -493,7 +493,7 @@ function ComboSheet({ product, complements, doc, onClose }: { product: Product; 
 
 function AddressSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   const cart = useCart();
-  const [text, setText] = useState(cart.address?.text ?? "");
+  const [text, setText] = useState(cart.address?.text ?? cart.addressDraft);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   return (

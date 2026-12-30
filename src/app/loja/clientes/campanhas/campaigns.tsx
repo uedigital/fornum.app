@@ -157,7 +157,7 @@ export function Campaigns({ templates, campaigns }: { templates: TemplateRow[]; 
             </fieldset>
             <p className="notice" role="status" data-testid="estimativa">
               {total === null ? "Contando o público…" : (
-                <span><strong className="num">{people(total)}</strong>. Custo estimado: <strong className="num">{money(total * MARKETING_CENTS)}</strong> (cerca de R$ 0,32 por mensagem entregue). É uma estimativa: quem cobra é a Meta.</span>
+                <span><strong className="num">{people(total)}</strong>. Custo estimado: <strong className="num">{money(total * MARKETING_CENTS)}</strong> (cerca de {money(MARKETING_CENTS)} por mensagem entregue). É uma estimativa: quem cobra é a Meta.</span>
               )}
             </p>
             {confirming && total ? (

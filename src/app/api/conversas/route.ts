@@ -2,10 +2,14 @@ import { connection, type NextRequest } from "next/server";
 import { getCurrentStore } from "@/lib/data";
 import { H_ROLE } from "@/lib/roles";
 import { getAccount } from "@/lib/whatsapp/account";
+import { resolverPeloQuadro } from "@/lib/whatsapp/atendente";
 import { whatsappOnPoll } from "@/lib/whatsapp/events";
 import { GraphError, waOn } from "@/lib/whatsapp/graph";
 import { getThread, listContacts, markRead, registerContact, reply } from "@/lib/whatsapp/inbox";
 import { WINDOW_CLOSED } from "@/lib/whatsapp/types";
+
+// o ciclo depois da resposta pode incluir o atendente, que espera o modelo
+export const maxDuration = 60;
 
 const bad = (status: number, erro: string) => Response.json({ erro }, { status });
 const noStore = { headers: { "Cache-Control": "no-store" } };
@@ -35,7 +39,10 @@ export async function POST(req: NextRequest) {
   const store = (await getCurrentStore()).slug;
   try {
     if (b.acao === "lida") await markRead(store, id);
-    else if (b.acao === "cadastrar") {
+    else if (b.acao === "resolver") {
+      const err = await resolverPeloQuadro(store, id);
+      if (err) return bad(404, err);
+    } else if (b.acao === "cadastrar") {
       const err = await registerContact(store, id);
       if (err) return bad(400, err);
     } else if (b.acao === "enviar") {

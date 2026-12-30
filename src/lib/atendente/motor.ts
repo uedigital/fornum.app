@@ -14,6 +14,7 @@ import { FERRAMENTAS, usar, type Contexto } from "./ferramentas";
 import { linksDaLoja, origemPadrao } from "./links";
 import { promptFixo } from "./prompt";
 import { emMensagens, tirarCartao } from "./texto";
+import { onlinePayOn } from "@/lib/payments/mercadopago";
 
 export interface Entrada {
   storeSlug: string;
@@ -49,7 +50,8 @@ const MAX_POR_DIA = 60;
 const PRECOS: Record<string, [number, number]> = { "claude-haiku-5-5": [0.1, 0.5], "claude-sonnet-5-6": [2, 10] };
 
 const AVISO_PESSOA = "Vou chamar alguém da loja para continuar com você por aqui.";
-const AVISO_CARTAO = "Por segurança, não envie dados de cartão por aqui. O pagamento é feito só pelo app ou na entrega.";
+const AVISO_ANEXO = "Por aqui eu só consigo ler mensagens de texto. Vou chamar alguém da loja para continuar com você.";
+const avisoCartao = (online: boolean) => `Por segurança, não envie dados de cartão por aqui. O pagamento é feito ${online ? "só pelo app ou na entrega" : "na entrega ou na retirada"}.`;
 
 function paraOModelo(historico: Mensagem[], texto: string): Anthropic.MessageParam[] {
   const out: { role: "user" | "assistant"; content: string }[] = [];
@@ -79,7 +81,9 @@ export async function responderMensagem(entrada: Entrada, opcoes: Opcoes = {}): 
   const conversa = await dados.abrirConversa(slug, canal, contato.waId, contato.nome.slice(0, 80));
   const primeira = !(await dados.falouHoje(conversa.id));
   await dados.gravarMensagem(conversa.id, "cliente", texto);
-  if (conversa.pausada) return { mensagens: [] };
+  // loja atendendo, ou conversa passada para uma pessoa e ainda não resolvida: só guarda a mensagem
+  if (conversa.pausada || conversa.precisa) return { mensagens: [] };
+  const online = onlinePayOn(store);
 
   const origem = opcoes.origem ?? origemPadrao();
   const ctx: Contexto = { slug, canal, telefone: canal === "simulador" ? opcoes.telefoneTeste ?? "" : contato.waId, origem, conversaId: conversa.id };
@@ -92,7 +96,7 @@ export async function responderMensagem(entrada: Entrada, opcoes: Opcoes = {}): 
     return { mensagens, ...(ctx.handoff ? { handoff: ctx.handoff } : {}) };
   };
 
-  if (tinha) return entregar([AVISO_CARTAO]);
+  if (tinha) return entregar([avisoCartao(online)]);
 
   // fora do horário, quando a loja quer o atendente só com ela aberta: resposta fixa, sem chamar o modelo
   if (canal === "whatsapp" && config.quando === "aberta") {
@@ -109,7 +113,6 @@ export async function responderMensagem(entrada: Entrada, opcoes: Opcoes = {}): 
   }
 
   if ((await dados.execucoesHoje(conversa.id)) >= MAX_POR_DIA) {
-    if (conversa.precisa) return { mensagens: [] };
     ctx.handoff = { motivo: "Muitas mensagens na mesma conversa" };
     return entregar([AVISO_PESSOA]);
   }
@@ -123,8 +126,8 @@ export async function responderMensagem(entrada: Entrada, opcoes: Opcoes = {}): 
     const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY, timeout: 30_000, maxRetries: 1 });
     const agora = new Date().toLocaleString("pt-BR", { weekday: "long", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" });
     const system: Anthropic.TextBlockParam[] = [
-      { type: "text", text: promptFixo(store, config, respostas, exemplos), cache_control: { type: "ephemeral" } },
-      { type: "text", text: `Agora: ${agora} (Brasília). Nome do cliente no WhatsApp: ${JSON.stringify(contato.nome.slice(0, 60))}.${conversa.precisa ? " Esta conversa já foi passada para uma pessoa da loja, que ainda não respondeu." : ""}` },
+      { type: "text", text: promptFixo(store, config, respostas, exemplos, online), cache_control: { type: "ephemeral" } },
+      { type: "text", text: `Agora: ${agora} (Brasília). Nome do cliente no WhatsApp: ${JSON.stringify(contato.nome.slice(0, 60))}.` },
     ];
     const messages = paraOModelo(entrada.historico, texto);
     for (let volta = 1; volta <= MAX_CHAMADAS; volta++) {
@@ -183,4 +186,24 @@ export async function responderMensagem(entrada: Entrada, opcoes: Opcoes = {}): 
   // alguém da loja pode ter respondido enquanto o modelo pensava
   if (await dados.estaPausada(slug, contato.waId, canal)) return { mensagens: [] };
   return entregar(corpo, usadas);
+}
+
+/**
+ * O cliente mandou áudio, foto, localização ou documento: nada é interpretado. Avisa uma vez que vai chamar
+ * alguém e passa a conversa (depois disso o atendente fica em silêncio até a loja resolver).
+ */
+export async function passarParaPessoa(slug: string, contato: Entrada["contato"], anexo: string, texto: string): Promise<Saida> {
+  const store = await getStoreBySlug(slug);
+  if (!store || !(await ready())) return { mensagens: [] };
+  const { config } = atendenteDe((await getFlags(slug)).atendente);
+  if (!temChave() || !config.ligado) return { mensagens: [] };
+  const conversa = await dados.abrirConversa(slug, "whatsapp", contato.waId, contato.nome.slice(0, 80));
+  const primeira = !(await dados.falouHoje(conversa.id));
+  await dados.gravarMensagem(conversa.id, "cliente", [`[${anexo}]`, tirarCartao(texto.slice(0, MAX_TEXTO)).texto].filter(Boolean).join("\n"));
+  if (conversa.pausada || conversa.precisa) return { mensagens: [] };
+  const mensagens = [...(primeira ? [`Oi! Aqui é o atendente automático da ${store.name}.`] : []), AVISO_ANEXO];
+  for (const m of mensagens) await dados.gravarMensagem(conversa.id, "agente", m);
+  const handoff = { motivo: `Cliente mandou ${anexo.toLowerCase()}` };
+  await dados.marcarHandoff(conversa.id, handoff.motivo);
+  return { mensagens, handoff };
 }

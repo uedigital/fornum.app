@@ -27,12 +27,12 @@ export async function cardapioVisivel(slug: string): Promise<MenuDoc> {
 const ALFABETO = "abcdefghjkmnpqrstuvwxyz23456789";
 const novoId = () => [...randomBytes(10)].map((b) => ALFABETO[b % ALFABETO.length]).join("");
 
-export async function guardarSacola(slug: string, canal: string, conversaId: number | null, itens: ItemSacola[], modo: "delivery" | "retirada" | null): Promise<string> {
+export async function guardarSacola(slug: string, canal: string, conversaId: number | null, itens: ItemSacola[], modo: "delivery" | "retirada" | null, endereco: string | null): Promise<string> {
   const sql = (await ready())!;
   const id = novoId();
   await sql`
-    insert into atendente_sacolas (id, store_slug, canal, conversa_id, itens, modo, expira_em)
-    values (${id}, ${slug}, ${canal}, ${conversaId}, ${sql.json(itens as never)}, ${modo}, now() + interval '24 hours')`;
+    insert into atendente_sacolas (id, store_slug, canal, conversa_id, itens, modo, endereco, expira_em)
+    values (${id}, ${slug}, ${canal}, ${conversaId}, ${sql.json(itens as never)}, ${modo}, ${endereco}, now() + interval '24 hours')`;
   return id;
 }
 
@@ -40,8 +40,8 @@ export async function guardarSacola(slug: string, canal: string, conversaId: num
 export async function abrirSacola(slug: string, id: string) {
   const sql = await ready();
   if (!sql || !/^[a-z0-9]{6,20}$/.test(id)) return null;
-  const [row] = await sql<{ itens: ItemSacola[]; modo: "delivery" | "retirada" | null }[]>`
-    select itens, modo from atendente_sacolas where id = ${id} and store_slug = ${slug} and expira_em > now()`;
+  const [row] = await sql<{ itens: ItemSacola[]; modo: "delivery" | "retirada" | null; endereco: string | null }[]>`
+    select itens, modo, endereco from atendente_sacolas where id = ${id} and store_slug = ${slug} and expira_em > now()`;
   if (!row) return null;
   const menu = await cardapioVisivel(slug);
   const linhas: { name: string; detail?: string; qty: number; unitCents: number; pick: MenuPick }[] = [];
@@ -55,5 +55,5 @@ export async function abrirSacola(slug: string, id: string) {
     if (p.unitCents !== item.unitCents) avisos.push(`O preço de ${p.name} mudou para ${money(p.unitCents)}.`);
     linhas.push({ name: p.name, detail: p.detail, qty: item.qty, unitCents: p.unitCents, pick: item.pick });
   }
-  return { linhas, avisos, modo: row.modo };
+  return { linhas, avisos, modo: row.modo, endereco: row.endereco };
 }

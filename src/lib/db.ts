@@ -522,6 +522,21 @@ export async function ready(): Promise<Sql | null> {
       );
       create index if not exists atendente_sacolas_loja on atendente_sacolas (store_slug, criada_em);
       alter table atendente_sacolas enable row level security;
+      alter table atendente_sacolas add column if not exists endereco text;
+      -- atendente ligado ao WhatsApp: mensagem aguardando resposta, trava de uma resposta por vez e a origem 'atendente'
+      alter table wa_messages add column if not exists atendente_pendente boolean not null default false;
+      create index if not exists wa_messages_atendente on wa_messages (contact_id) where atendente_pendente;
+      alter table wa_contacts add column if not exists atendente_trava timestamptz;
+      do $$ begin
+        if not exists (select 1 from pg_constraint where conname = 'wa_messages_source_check' and conrelid = 'wa_messages'::regclass and pg_get_constraintdef(oid) like '%atendente%') then
+          alter table wa_messages drop constraint if exists wa_messages_source_check;
+          alter table wa_messages add constraint wa_messages_source_check check (source in ('cliente', 'fornum', 'celular', 'atendente'));
+        end if;
+        if not exists (select 1 from pg_constraint where conname = 'wa_outbox_kind_check' and conrelid = 'wa_outbox'::regclass and pg_get_constraintdef(oid) like '%atendente%') then
+          alter table wa_outbox drop constraint if exists wa_outbox_kind_check;
+          alter table wa_outbox add constraint wa_outbox_kind_check check (kind in ('aviso', 'campanha', 'descadastro', 'atendente'));
+        end if;
+      end $$;
       `,
       );
     })

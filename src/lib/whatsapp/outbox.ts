@@ -1,8 +1,9 @@
-// Fila de saída do WhatsApp (avisos do pedido, campanhas e confirmação do descadastro), no mesmo molde
+// Fila de saída do WhatsApp (avisos do pedido, campanhas, atendente e confirmação do descadastro), no mesmo molde
 // da fila de conversões: reserva com "for update skip locked", espera crescente, envio depois da resposta,
 // reforço enquanto o quadro está aberto e pg_cron do Supabase. Só no servidor.
 
 import { after } from "next/server";
+import { marcarHandoff } from "@/lib/atendente/dados";
 import { ready } from "@/lib/db";
 import { getCurrentStore } from "@/lib/data";
 import { getSecret, secretsPlace, systemSecret } from "@/lib/data/secrets";
@@ -64,7 +65,7 @@ export function soon() {
 }
 
 interface Row {
-  id: string; store_slug: string; kind: "aviso" | "campanha" | "descadastro"; phone: string; template_name: string | null; params: string[];
+  id: string; store_slug: string; kind: "aviso" | "campanha" | "descadastro" | "atendente"; phone: string; template_name: string | null; params: string[];
   text: string | null; order_code: string | null; campaign_id: string | null; customer_id: string | null; attempts: number; expired: boolean;
 }
 
@@ -91,15 +92,25 @@ export async function flushWhatsApp(limit = 40, store?: string): Promise<{ sent:
   const rows = [...(await sql<Row[]>`
     update wa_outbox set next_try_at = now() + interval '10 minutes'
     where id in (
-      select id from wa_outbox
+      select id from wa_outbox o
       where status = 'pendente' and next_try_at <= now() ${store ? sql`and store_slug = ${store}` : sql``}
+        -- resposta do atendente sai em ordem: não passa na frente de uma anterior que está saindo ou esperando
+        and not (kind = 'atendente' and exists (select 1 from wa_outbox p where p.store_slug = o.store_slug and p.phone = o.phone
+          and p.kind = 'atendente' and p.status = 'pendente' and p.id < o.id and p.next_try_at > now()))
       order by (kind = 'campanha'), next_try_at, id limit ${limit} for update skip locked)
     returning *, coalesce(expires_at < now(), false) as expired`)];
   let sent = 0;
   let failed = 0;
   // o update devolve sem ordem: avisos primeiro
   rows.sort((a, b) => Number(a.kind === "campanha") - Number(b.kind === "campanha") || Number(a.id) - Number(b.id));
+  // conversa em que uma resposta do atendente falhou: as seguintes esperam
+  const presas = new Map<string, number>();
   for (const [i, r] of rows.entries()) {
+    const atras = r.kind === "atendente" ? presas.get(r.phone) : undefined;
+    if (atras !== undefined) {
+      await sql`update wa_outbox set next_try_at = now() + make_interval(mins => ${atras}) where id = ${r.id} and status = 'pendente'`;
+      continue;
+    }
     if (i) await new Promise((done) => setTimeout(done, pace()));
     try {
       const skip = r.expired ? "Passou do prazo do aviso" : r.kind === "campanha" ? await blocked(r) : null;
@@ -118,9 +129,20 @@ export async function flushWhatsApp(limit = 40, store?: string): Promise<{ sent:
       const wait = BACKOFF_MIN[Math.min(attempts - 1, BACKOFF_MIN.length - 1)];
       await sql`update wa_outbox set status = ${give ? "erro" : "pendente"}, attempts = ${attempts}, last_error = ${(e instanceof Error ? e.message : String(e)).slice(0, 400)},
         next_try_at = now() + make_interval(mins => ${wait}) where id = ${r.id}`;
+      if (r.kind === "atendente") {
+        if (!give) presas.set(r.phone, wait);
+        else await semResposta(r).catch((x) => console.error("[whatsapp] atendente", x));
+      }
     }
   }
   return { sent, failed };
+}
+
+/** A resposta do atendente não saiu de jeito nenhum: a conversa vai para uma pessoa. */
+async function semResposta(r: Row) {
+  const sql = (await ready())!;
+  const [c] = await sql<{ id: number }[]>`select id::int as id from atendente_conversas where store_slug = ${r.store_slug} and canal = 'whatsapp' and wa_id = ${r.phone}`;
+  if (c) await marcarHandoff(c.id, "A resposta do atendente não foi entregue pelo WhatsApp");
 }
 
 /** Na hora de enviar a campanha, o aceite é conferido de novo (a pessoa pode ter saído depois do agendamento). */
@@ -153,16 +175,18 @@ async function send(r: Row) {
   });
   const wamid = res.messages?.[0]?.id ?? null;
   await sql`update wa_outbox set status = 'enviado', attempts = attempts + 1, sent_at = now(), wamid = ${wamid}, last_error = null where id = ${r.id}`;
-  await recordOutgoing(r.store_slug, r.phone, { wamid, text, type: r.template_name ? "template" : "text", orderCode: r.order_code, campaignId: r.campaign_id });
+  await recordOutgoing(r.store_slug, r.phone, {
+    wamid, text, type: r.template_name ? "template" : "text", orderCode: r.order_code, campaignId: r.campaign_id, source: r.kind === "atendente" ? "atendente" : "fornum",
+  });
 }
 
-/** Grava na conversa o que o Fornum mandou. */
-export async function recordOutgoing(store: string, phone: string, m: { wamid: string | null; text: string; type?: string; orderCode?: string | null; campaignId?: string | null }) {
+/** Grava na conversa o que o Fornum mandou (uma pessoa, um aviso ou o atendente). */
+export async function recordOutgoing(store: string, phone: string, m: { wamid: string | null; text: string; type?: string; orderCode?: string | null; campaignId?: string | null; source?: "fornum" | "atendente" }) {
   const sql = (await ready())!;
   const contact = await upsertContact(store, phone);
   await sql`
     insert into wa_messages (store_slug, contact_id, wamid, direction, source, type, text, status, order_code, campaign_id)
-    values (${store}, ${contact}, ${m.wamid}, 'out', 'fornum', ${m.type ?? "text"}, ${m.text}, 'sent', ${m.orderCode ?? null}, ${m.campaignId ?? null})
+    values (${store}, ${contact}, ${m.wamid}, 'out', ${m.source ?? "fornum"}, ${m.type ?? "text"}, ${m.text}, 'sent', ${m.orderCode ?? null}, ${m.campaignId ?? null})
     on conflict (wamid) do nothing`;
   await touchContact(contact, { at: new Date(), preview: preview("text", m.text), inbound: false });
 }
@@ -186,7 +210,8 @@ export async function ensureRetryJob(): Promise<{ on: boolean; why?: string }> {
         headers := jsonb_build_object('Content-Type', 'application/json', 'Authorization', 'Bearer ' || (select decrypted_secret from vault.decrypted_secrets where name = 'fornum:_sistema:cron_whatsapp')),
         body := '{}'::jsonb)
       where exists (select 1 from public.wa_outbox where status = 'pendente' and next_try_at <= now())
-         or exists (select 1 from public.wa_events where processed_at is null and attempts < 10)`;
+         or exists (select 1 from public.wa_events where processed_at is null and attempts < 10)
+         or exists (select 1 from public.wa_messages where atendente_pendente and at < now() - interval '2 minutes')`;
     await sql`select cron.schedule('fornum-whatsapp', '* * * * *', ${job})`;
     jobOk = true;
     return { on: true };

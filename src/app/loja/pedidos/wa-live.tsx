@@ -33,7 +33,9 @@ export function useInbox(on: boolean, initiallyConnected: boolean) {
     };
   }, [refresh]);
   const unread = data.contacts?.reduce((n, c) => n + (c.id === open ? 0 : c.unread), 0) ?? 0;
-  return { connected: data.connected, phone: data.phone, contacts: data.contacts, thread: data.thread?.contact.id === open ? data.thread : null, open, setOpen, refresh, unread };
+  // conversas que o atendente passou para uma pessoa
+  const needs = data.contacts?.filter((c) => c.needs).map((c) => c.id);
+  return { needs, connected: data.connected, phone: data.phone, contacts: data.contacts, thread: data.thread?.contact.id === open ? data.thread : null, open, setOpen, refresh, unread };
 }
 export type InboxState = ReturnType<typeof useInbox>;
 
@@ -63,7 +65,7 @@ export function LiveChats({ inbox }: { inbox: InboxState }) {
         <ul className="live-list" aria-label="Conversas">
           {contacts.map((c) => (
             <li key={c.id}>
-              <button type="button" className={`ct${c.unread ? " ct--unread" : ""}`} onClick={() => setOpen(c.id)}>
+              <button type="button" className={`ct${c.unread ? " ct--unread" : ""}${c.needs ? " ct--needs" : ""}`} onClick={() => setOpen(c.id)}>
                 <span className="ct-top">
                   <strong>{c.name}</strong>
                   <span className="num">{short(c.at)}</span>
@@ -72,6 +74,7 @@ export function LiveChats({ inbox }: { inbox: InboxState }) {
                   <span>{c.preview}</span>
                   {c.unread > 0 && <span className="ct-badge num" aria-label={`${c.unread} não lidas`}>{c.unread}</span>}
                 </span>
+                {c.needs && <span className="tag tag--alert">Precisa de atendimento</span>}
               </button>
             </li>
           ))}
@@ -87,6 +90,7 @@ function Bubble({ m, previous }: { m: InboxMessage; previous?: InboxMessage }) {
       {(!previous || day(previous.at) !== day(m.at)) && <span className="live-day num">{day(m.at)}</span>}
       <div className={`bubble bubble--${m.out ? "out" : "in"}`}>
         {m.source === "celular" && <span className="bubble-auto">pelo celular</span>}
+        {m.source === "atendente" && <span className="bubble-auto">atendente automático</span>}
         {m.order && <span className="bubble-auto">Aviso do pedido {m.order}</span>}
         {MEDIA[m.type] && <span className="muted">{MEDIA[m.type]} (veja no celular)</span>}
         {m.text}
@@ -144,6 +148,13 @@ function Thread({ thread, inbox }: { thread: InboxThread; inbox: InboxState }) {
         <div className="live-bar">
           <span className="muted num">Sem cadastro, {contact.phone}</span>
           <button type="button" className="btn btn--sm btn--primary" disabled={busy} onClick={() => void post({ acao: "cadastrar" })}>Cadastrar cliente</button>
+        </div>
+      )}
+
+      {contact.needs && (
+        <div className="live-bar live-needs" role="status">
+          <span><strong>Precisa de atendimento:</strong> {contact.reason}</span>
+          <button type="button" className="btn btn--sm" disabled={busy} onClick={() => void post({ acao: "resolver" })}>Marcar como resolvida</button>
         </div>
       )}
 

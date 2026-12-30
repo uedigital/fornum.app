@@ -4,6 +4,9 @@ import { systemSecret } from "@/lib/data/secrets";
 import { processEvents } from "@/lib/whatsapp/events";
 import { flushWhatsApp } from "@/lib/whatsapp/outbox";
 
+// depois de responder, o atendente ainda espera o modelo
+export const maxDuration = 60;
+
 /** Chamado pelo Supabase (pg_cron) a cada minuto quando há envio pendente. Pede a chave interna. */
 export async function POST(req: NextRequest) {
   const auth = req.headers.get("authorization") ?? "";

@@ -17,6 +17,9 @@ export function mpCredentials(_store: Store): { accessToken: string } | null {
   return accessToken ? { accessToken } : null;
 }
 
+/** Pix e cartão de verdade no cardápio: chave pública (tela) e token da loja (servidor). Sem os dois, só na entrega. */
+export const onlinePayOn = (store: Store) => !!mpCredentials(store) && !!process.env.NEXT_PUBLIC_MP_PUBLIC_KEY;
+
 /** Status que as telas do Fornum entendem. */
 export type PayStatus = "aprovado" | "aguardando" | "recusado" | "vencido";
 

@@ -56,11 +56,11 @@ A Meta mudou a cobrança em **01/10/2026**: mensagens de atendimento (dentro das
 | Utilidade e atendimento | US$ 0,0078 (cerca de R$ 0,04) | cerca de US$ 0,0068 | conferir |
 | Marketing | US$ 0,0718 (R$ 0,32 na estimativa da tela) | US$ 0,0625 (fonte de terceiros) | conferir |
 
-Há cobrança em reais desde 01/07/2026. A loja precisa cadastrar forma de pagamento no WhatsApp Manager; sem isso as mensagens param. O valor da tela é estimativa (`MARKETING_CENTS` em `src/lib/whatsapp/types.ts`).
+Há cobrança em reais desde 01/07/2026. A loja precisa cadastrar forma de pagamento no WhatsApp Manager; sem isso as mensagens param. Os valores das telas são estimativas e ficam num lugar só, `src/lib/whatsapp/types.ts` (`MARKETING_CENTS`, `SERVICE_CENTS`, `SERVICE_USD`, `SERVICE_FREE_PER_MONTH`).
 
 ## Fila e repetição
 
-`wa_outbox` guarda avisos, campanhas e a resposta ao SAIR. Aviso vence em 3 horas. Falha passageira é repetida (1, 5, 15, 60 minutos..., até 8 vezes). Campanha sem resposta da Meta não é repetida, para não mandar duas vezes. Em produção com o Vault, o `pg_cron` do Supabase chama `/api/whatsapp/enviar` a cada minuto; o quadro aberto e os webhooks também adiantam a fila.
+`wa_outbox` guarda avisos, campanhas, as respostas do atendente e a resposta ao SAIR. Aviso vence em 3 horas. Falha passageira é repetida (1, 5, 15, 60 minutos..., até 8 vezes). Campanha sem resposta da Meta não é repetida, para não mandar duas vezes. Em produção com o Vault, o `pg_cron` do Supabase chama `/api/whatsapp/enviar` a cada minuto; o quadro aberto e os webhooks também adiantam a fila.
 
 ## Privacidade
 

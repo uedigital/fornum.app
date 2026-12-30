@@ -43,3 +43,6 @@ export function mockRouteDistance(address: string): number {
   for (const ch of a) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
   return Math.round(((h % 84) / 10 + 0.6) * 10) / 10; // 0,6 a 8,9 km
 }
+
+/** O que o cardápio responde quando a loja ainda não calcula a distância (sem Google Maps). O atendente diz o mesmo. */
+export const SEM_ENTREGA = "A entrega ainda não está disponível nesta loja. Escolha retirar na loja.";
