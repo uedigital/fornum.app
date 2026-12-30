@@ -1,6 +1,6 @@
 // Ações do quadro e da cozinha num pedido do iFood. Só no servidor.
 // A resposta do iFood (202) só marca "aguardando": o estado muda quando o evento chega.
-// A exceção é "entregue", que o iFood não tem: só tira o pedido do quadro da loja.
+// As exceções são "entregue" e "finalizar", que o iFood não tem: só tiram o pedido do quadro da loja.
 
 import { ready } from "@/lib/db";
 import { listCouriers } from "@/lib/data/couriers";
@@ -8,11 +8,11 @@ import { setOrderStatus } from "@/lib/data/orders";
 import type { IfoodInfo, OrderStatus } from "@/lib/types";
 import { cancellationReasons, orderAction, requestCancellation, type CancelReason } from "./client";
 import { markWaiting } from "./events";
-import { liveIfood } from "./info";
+import { liveIfood, stuckOnDelivery } from "./info";
 import { claim, sendReady, STALE_MS } from "./ready";
 
-export type BoardAction = "aceitar" | "pronto" | "despachar" | "entregue" | "motivos" | "cancelar";
-export const TARGET: Record<BoardAction, OrderStatus> = { aceitar: "preparo", pronto: "pronto", despachar: "entrega", entregue: "finalizado", motivos: "cancelado", cancelar: "cancelado" };
+export type BoardAction = "aceitar" | "pronto" | "despachar" | "entregue" | "finalizar" | "motivos" | "cancelar";
+export const TARGET: Record<BoardAction, OrderStatus> = { aceitar: "preparo", pronto: "pronto", despachar: "entrega", entregue: "finalizado", finalizar: "finalizado", motivos: "cancelado", cancelar: "cancelado" };
 
 export class ActionError extends Error {
   constructor(message: string, public status = 409) {
@@ -20,11 +20,11 @@ export class ActionError extends Error {
   }
 }
 
-export async function ifoodBoardAction(storeSlug: string, code: string, action: BoardAction, extra: { motoboy?: string; cancelamento?: string }): Promise<{ motivos?: CancelReason[]; naoAvisado?: boolean }> {
+export async function ifoodBoardAction(storeSlug: string, code: string, action: BoardAction, extra: { motoboy?: string; cancelamento?: string; por?: string }): Promise<{ motivos?: CancelReason[]; naoAvisado?: boolean }> {
   const sql = await ready();
   if (!sql) throw new ActionError("Sem banco de dados.", 503);
-  const [o] = await sql<{ external_id: string; external: IfoodInfo; status: OrderStatus; type: "delivery" | "retirada" }[]>`
-    select external_id, external, status, type from orders where store_slug = ${storeSlug} and code = ${code} and origin = 'ifood'`;
+  const [o] = await sql<{ external_id: string; external: IfoodInfo; status: OrderStatus; type: "delivery" | "retirada"; status_log: { status: string; at: string }[] }[]>`
+    select external_id, external, status, type, status_log from orders where store_slug = ${storeSlug} and code = ${code} and origin = 'ifood'`;
   if (!o) throw new ActionError("Pedido do iFood não encontrado.", 404);
   if (o.status === "cancelado" || o.status === "finalizado") throw new ActionError(`O pedido ${code} já saiu do quadro.`);
   const info = liveIfood(o.external);
@@ -76,6 +76,11 @@ export async function ifoodBoardAction(storeSlug: string, code: string, action: 
       await setOrderStatus(storeSlug, code, "finalizado");
       await sql`update orders set delivered_at = coalesce(delivered_at, now()), delivery_proof = coalesce(delivery_proof, 'pedido iFood')
         where store_slug = ${storeSlug} and code = ${code} and courier_id is not null`;
+      break;
+    case "finalizar":
+      // reserva para o CON que não chega: muda só no Fornum, sem chamada ao iFood
+      if (!stuckOnDelivery(o.status, o.status_log, info)) throw new ActionError("Só dá para finalizar entrega do iFood que está em Em entrega há mais de 60 minutos.");
+      if (!(await setOrderStatus(storeSlug, code, "finalizado", null, { from: "entrega", by: extra.por }))) throw new ActionError(`O pedido ${code} já saiu do quadro.`);
       break;
     case "cancelar": {
       const reason = (await cancellationReasons(id)).find((r) => r.code === extra.cancelamento);

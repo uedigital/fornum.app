@@ -2,7 +2,7 @@ import type { NextRequest } from "next/server";
 import { getStoreBySlug } from "@/lib/data";
 import { ActionError, ifoodBoardAction, TARGET, type BoardAction } from "@/lib/ifood/actions";
 import { IfoodError } from "@/lib/ifood/client";
-import { can, H_ROLE, isRole } from "@/lib/roles";
+import { can, H_EMAIL, H_ROLE, isRole } from "@/lib/roles";
 import { fail } from "../../../pagamentos/shared";
 
 /** Botões do quadro e da cozinha num pedido do iFood (protegida pelo proxy). */
@@ -15,7 +15,7 @@ export async function POST(req: NextRequest, ctx: RouteContext<"/api/pedidos/ifo
   const role = req.headers.get(H_ROLE);
   if (isRole(role) && !can.setOrderStatus(role, TARGET[b.acao])) return fail(403, "A Cozinha só marca pronto ou volta para o preparo.");
   try {
-    return Response.json({ ok: true, ...(await ifoodBoardAction(store.slug, codigo, b.acao, b)) });
+    return Response.json({ ok: true, ...(await ifoodBoardAction(store.slug, codigo, b.acao, { ...b, por: req.headers.get(H_EMAIL) ?? "painel" })) });
   } catch (e) {
     if (e instanceof ActionError) return fail(e.status, e.message);
     if (e instanceof IfoodError) return fail(502, e.message);

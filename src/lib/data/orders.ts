@@ -9,7 +9,7 @@ import { quote } from "@/lib/delivery";
 import { priceLine, type MenuDoc, type MenuPick } from "@/lib/menu-price";
 import { getFlags } from "./flags";
 import type { Customer, CustomerSignup, DeliverySettings, DistanceBand, IfoodInfo, Order, OrderStatus, PaymentMethod } from "@/lib/types";
-import { autoReadyAt, liveIfood } from "@/lib/ifood/info";
+import { autoReadyAt, liveIfood, stuckOnDelivery } from "@/lib/ifood/info";
 import * as mock from "./mock";
 
 /** O pedido como a tela do cliente manda. O servidor refaz a taxa e o total. */
@@ -299,6 +299,7 @@ export async function listLiveOrders(storeSlug: string): Promise<LiveOrder[] | n
     const band = km !== null ? quote(delivery.bands, delivery.settings, km) : null;
     let ifood = r.origin === "ifood" && r.external ? liveIfood(r.external) : undefined;
     if (ifood && link && r.status === "preparo") ifood = { ...ifood, autoReadyAt: autoReadyAt(r.status_log, r.scheduled_for, ifood, link.ready_min)?.toISOString() ?? null };
+    if (ifood && stuckOnDelivery(r.status, r.status_log, ifood)) ifood = { ...ifood, canFinish: true };
     return {
       id: `db_${r.id}`,
       code: r.code,

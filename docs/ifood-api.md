@@ -55,4 +55,7 @@ Fontes: trechos oficiais de developer.ifood.com.br vistos pela busca (o site rec
 - Agendado: conta a partir de `preparationStartDateTime` (sem ele, 40 min antes do horário).
 - Se o `readyToPickup` falhar, o pedido fica em Pronto com "Não avisado ao iFood" e há até 5 novas tentativas, uma por ciclo.
 - Entrega pelo iFood: o DSP leva a Em entrega ("Entregador do iFood", sem motoboy, fora do acerto) e o CON finaliza.
+- Reserva: sem o CON, depois de 60 minutos em Em entrega o quadro mostra "Finalizar" (Administrador e Gerente). Muda só no Fornum.
+- O CON grava `concluded` no pedido ("Concluído no iFood"), mesmo que ele já estivesse finalizado. CAN depois disso ainda cancela.
+- Entrega própria: o motoboy (link) ou a loja finalizam no Fornum, sem chamada ao iFood (não conhecemos ação de concluir na API).
 - Sem pg_cron, o quadro ou a cozinha abertos puxam o ciclo (`GET /api/pedidos`, no máximo 1 vez a cada 30 s por servidor).

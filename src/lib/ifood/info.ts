@@ -23,6 +23,15 @@ export function autoReadyAt(log: { status: string; at: string }[], scheduledFor:
   return new Date(Math.max(Date.parse(accepted.at), prep) + minutes * 60_000);
 }
 
+/** Sem o CON depois disso, a loja pode finalizar só no Fornum. */
+const STUCK_MS = 60 * 60_000;
+
+/** Entrega pelo iFood presa em Em entrega. A entrega própria já tem o "Marcar como entregue". */
+export function stuckOnDelivery(status: string, log: { status: string; at: string }[], info: IfoodInfo): boolean {
+  const left = log.findLast((s) => s.status === "entrega");
+  return status === "entrega" && info.deliveredBy !== "MERCHANT" && !!left && Date.now() - Date.parse(left.at) > STUCK_MS;
+}
+
 export async function isIfoodOrder(storeSlug: string, code: string): Promise<boolean> {
   const sql = await ready();
   if (!sql) return false;
@@ -30,13 +39,13 @@ export async function isIfoodOrder(storeSlug: string, code: string): Promise<boo
   return !!r;
 }
 
-export interface ClosedIfood { code: string; status: "cancelado" | "finalizado"; reason: string | null }
+export interface ClosedIfood { code: string; status: "cancelado" | "finalizado"; reason: string | null; concluded: boolean }
 
 /** Pedidos do iFood que saíram do quadro há pouco, para avisar por quê. */
 export async function closedIfood(storeSlug: string): Promise<ClosedIfood[]> {
   const sql = await ready();
   if (!sql) return [];
   return sql<ClosedIfood[]>`
-    select code, status, external->>'cancelReason' as reason from orders
+    select code, status, external->>'cancelReason' as reason, coalesce(external->>'concluded' = 'true', false) as concluded from orders
     where store_slug = ${storeSlug} and origin = 'ifood' and status in ('cancelado', 'finalizado') and updated_at > now() - interval '18 hours'`;
 }

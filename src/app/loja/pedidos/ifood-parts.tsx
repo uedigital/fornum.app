@@ -74,3 +74,29 @@ export function CancelIfoodDialog({ storeSlug, code, onClose, onSent }: { storeS
     </dialog>
   );
 }
+
+/** Saída de reserva quando o CON não chega: muda só no Fornum. */
+export function FinishIfoodDialog({ code, onClose, onConfirm }: { code: string; onClose: () => void; onConfirm: () => void }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const d = ref.current;
+    if (d && !d.open) d.showModal();
+    return () => {
+      if (d?.open) d.close();
+    };
+  }, []);
+  return (
+    <dialog ref={ref} className="modal" onClose={onClose} aria-labelledby="ifood-finish-title">
+      <div className="modal-head">
+        <h2 id="ifood-finish-title">Finalizar {code}</h2>
+      </div>
+      <div className="modal-body">
+        <p>O iFood ainda não confirmou a entrega. Finalizar só no Fornum?</p>
+      </div>
+      <div className="modal-foot">
+        <button type="button" className="btn" onClick={onClose}>Voltar</button>
+        <button type="button" className="btn btn--primary" onClick={onConfirm}>Finalizar</button>
+      </div>
+    </dialog>
+  );
+}

@@ -16,7 +16,7 @@ import { DeliveryCodeForm } from "@/components/delivery-code-form";
 import { openChannel, type LojaMsg } from "@/lib/channel";
 import { useDiningSettings } from "@/lib/store-settings";
 import { clock, lateBy, orderPayment, realNow } from "@/lib/order-format";
-import { CancelIfoodDialog, IfoodPickup } from "./ifood-parts";
+import { CancelIfoodDialog, FinishIfoodDialog, IfoodPickup } from "./ifood-parts";
 import { PrintComanda } from "./comanda";
 import { AutoReady, setServerNow } from "./auto-ready";
 import { scheduleText } from "@/lib/hours";
@@ -73,9 +73,10 @@ type Action =
   | { t: "dbStatus"; code: string; status: OrderStatus; courierId?: string | null }
   | { t: "gone"; code: string }
   | { t: "drop"; code: string }
-  | { t: "ifoodSync"; order: LiveOrder };
+  | { t: "ifoodSync"; order: LiveOrder }
+  | { t: "ifoodClosed"; list: ClosedIfood[] };
 
-type ClosedIfood = { code: string; status: "cancelado" | "finalizado"; reason: string | null };
+type ClosedIfood = { code: string; status: "cancelado" | "finalizado"; reason: string | null; concluded: boolean };
 
 /** Pedido do cardápio que veio do banco (GET /api/pedidos). */
 type LiveOrder = Order & { customerPhone: string; createdAtIso: string };
@@ -265,6 +266,22 @@ function reducer(s: State, a: Action): State {
     case "ifoodSync":
       // o estado oficial é o do iFood, gravado no banco: o cartão só copia
       return { ...s, orders: s.orders.map((o) => (o.code === a.order.code && o.ifood ? { ...o, ...a.order, createdAt: o.createdAt } : o)) };
+    case "ifoodClosed": {
+      // evento que chegou depois de o pedido estar em Finalizados: CON marca, CAN tira de lá
+      let changed = false;
+      const finalized = s.finalized.flatMap((o) => {
+        const c = o.ifood && a.list.find((x) => x.code === o.code);
+        if (!c) return [o];
+        if (c.status === "cancelado") {
+          changed = true;
+          return [];
+        }
+        if (!c.concluded || o.ifood!.concluded) return [o];
+        changed = true;
+        return [{ ...o, ifood: { ...o.ifood!, concluded: true } }];
+      });
+      return changed ? { ...s, finalized } : s;
+    }
     case "dbStatus":
       // a cozinha marcou pronto (ou desfez) em outro aparelho
       return { ...s, orders: s.orders.map((o) => (o.code === a.code && o.id.startsWith("db_") ? { ...o, status: a.status, courierId: a.courierId ?? o.courierId } : o)) };
@@ -427,6 +444,7 @@ export function Board({ initial, products, menu, bands, settings, whatsapp, stor
     customers: Object.fromEntries(initial.customers.map((c) => [c.id, c])),
   }));
   const [cancelFor, setCancelFor] = useState<string | null>(null);
+  const [finishFor, setFinishFor] = useState<Order | null>(null);
   const [canceled, setCanceled] = useState<{ code: string; reason: string | null }[]>([]);
   const [sim, setSim] = useState(false);
   const [waOpen, setWaOpen] = useState(true);
@@ -467,14 +485,14 @@ export function Board({ initial, products, menu, bands, settings, whatsapp, stor
   // ---------- iFood: nada muda só na tela; a ação vai para o servidor e o quadro segue o banco ----------
   const pullNow = useRef<() => void>(() => {});
   const ifoodBusy = useRef(new Set<string>());
-  const ifoodAct = async (o: Order, acao: "aceitar" | "pronto" | "despachar" | "entregue", motoboy?: string) => {
+  const ifoodAct = async (o: Order, acao: "aceitar" | "pronto" | "despachar" | "entregue" | "finalizar", motoboy?: string) => {
     if (ifoodBusy.current.has(o.code)) return;
     ifoodBusy.current.add(o.code);
     try {
       const res = await fetch(`/api/pedidos/ifood/${encodeURIComponent(o.code)}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ loja: store.slug, acao, motoboy }) });
       if (!res.ok) return setToast(((await res.json().catch(() => ({}))) as { erro?: string }).erro ?? `Não foi possível gravar ${o.code}.`);
       const { naoAvisado } = (await res.json().catch(() => ({}))) as { naoAvisado?: boolean };
-      setToast(naoAvisado ? `${o.code} pronto, mas o iFood não foi avisado. O Fornum vai tentar de novo.` : acao === "entregue" ? `${o.code} finalizado.` : `${o.code}: enviado ao iFood, aguardando a confirmação.`);
+      setToast(naoAvisado ? `${o.code} pronto, mas o iFood não foi avisado. O Fornum vai tentar de novo.` : acao === "entregue" ? `${o.code} finalizado.` : acao === "finalizar" ? `${o.code} finalizado só no Fornum.` : `${o.code}: enviado ao iFood, aguardando a confirmação.`);
       if (acao === "despachar" && motoboy) setSent({ orderId: o.id, courierId: motoboy });
       pullNow.current();
     } catch {
@@ -601,7 +619,7 @@ export function Board({ initial, products, menu, bands, settings, whatsapp, stor
               setCanceled((l) => [...l.filter((c) => c.code !== local.code), { code: local.code, reason: closed.reason }]);
             } else {
               dispatch({ t: "gone", code: local.code });
-              setToast(`${local.code} concluído.`);
+              setToast(closed?.concluded ? `${local.code} concluído no iFood.` : `${local.code} finalizado.`);
             }
             continue;
           }
@@ -612,6 +630,11 @@ export function Board({ initial, products, menu, bands, settings, whatsapp, stor
             setToast(local.type === "delivery" ? `${local.code} finalizado pelo motoboy.` : `${local.code} saiu do quadro em outro aparelho.`);
           }
         }
+        for (const done of stateRef.current.finalized) {
+          const c = done.ifood && ifoodFechados.find((x) => x.code === done.code);
+          if (c?.status === "cancelado") setCanceled((l) => [...l.filter((x) => x.code !== c.code), { code: c.code, reason: c.reason }]);
+        }
+        dispatch({ t: "ifoodClosed", list: ifoodFechados });
         for (const o of orders) {
           if (stop) break;
           if (o.ifood) {
@@ -1009,6 +1032,11 @@ export function Board({ initial, products, menu, bands, settings, whatsapp, stor
                     <IconCheck size={14} /> Marcar como entregue
                   </button>
                 )}
+                {o.ifood?.canFinish && (
+                  <button type="button" className="btn btn--sm btn--block" disabled={!!o.ifood.waiting} onClick={() => setFinishFor(o)}>
+                    Finalizar
+                  </button>
+                )}
                 {backButton(o)}
                 {cancelButton(o)}
               </div>
@@ -1104,6 +1132,16 @@ export function Board({ initial, products, menu, bands, settings, whatsapp, stor
             setToast(`${cancelFor}: cancelamento enviado, aguardando o iFood.`);
             setCancelFor(null);
             pullNow.current();
+          }}
+        />
+      )}
+      {finishFor && (
+        <FinishIfoodDialog
+          code={finishFor.code}
+          onClose={() => setFinishFor(null)}
+          onConfirm={() => {
+            void ifoodAct(finishFor, "finalizar");
+            setFinishFor(null);
           }}
         />
       )}
@@ -2029,6 +2067,7 @@ function FinalizedDialog({ open, onClose, list, base, courierName }: { open: boo
                 <strong className="num">{o.code}</strong> {o.customerName}
                 <span className="muted">{o.type === "retirada" ? "retirada" : o.ifood?.deliveredBy === "IFOOD" ? "entregue pelo iFood" : `entregue por ${courierName(o.courierId)}`}</span>
                 <span className="num">{money(o.totalCents)}</span>
+                {o.ifood?.concluded && <span className="tag tag--ok">Concluído no iFood</span>}
               </li>
             ))}
           </ul>

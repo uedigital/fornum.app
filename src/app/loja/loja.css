@@ -124,6 +124,7 @@
 .fin-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
 .fin-list li { display: grid; grid-template-columns: auto 1fr auto; gap: 4px 12px; padding: 8px 0; border-bottom: 1px solid var(--rule); font-size: var(--t-sm); }
 .fin-list li .muted { grid-column: 2; }
+.fin-list li .tag { grid-column: 2; justify-self: start; }
 
 /* ---------- entrega ---------- */
 .tester { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--s-lg); align-items: stretch; }

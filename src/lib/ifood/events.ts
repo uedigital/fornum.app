@@ -124,6 +124,8 @@ async function apply(e: Pick<EventRow, "code" | "payload">, o: OrderRef & { stor
       return;
     case "CON":
       await informed();
+      // vale também para o que a loja ou o motoboy já tinham finalizado
+      if (now.status !== "cancelado") await patchInfo(store, o.code, { concluded: true });
       if (await forward("finalizado")) {
         await patchInfo(store, o.code, { waiting: null });
         await sql`update orders set delivered_at = coalesce(delivered_at, now()), delivery_proof = coalesce(delivery_proof, 'pedido iFood')

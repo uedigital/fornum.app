@@ -176,6 +176,10 @@ export interface IfoodInfo {
   prepStartAt?: string | null;
   /** quando o Fornum marca pronto sozinho (ISO, relógio do servidor). Calculado na leitura, não gravado. */
   autoReadyAt?: string | null;
+  /** chegou o CON: o pedido foi concluído no iFood */
+  concluded?: boolean;
+  /** preso em Em entrega: a loja pode finalizar só no Fornum. Calculado na leitura, não gravado. */
+  canFinish?: boolean;
 }
 
 export interface IfoodReady {
