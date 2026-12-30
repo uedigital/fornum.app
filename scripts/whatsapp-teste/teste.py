@@ -545,9 +545,10 @@ with sync_playwright() as p:
     expect(page.get_by_text("A escolha expirou.")).to_be_visible()
     ok(sql("select count(*) from wa_accounts") == "0", "sem o acesso temporário: erro claro, nada ligado")
 
+    sem_conta()
     conectar([TESTE])
-    expect(page.get_by_text("WhatsApp conectado.")).to_be_visible(timeout=20000)
-    ok(waba().startswith(TESTE), "só a conta de teste: usa ela")
+    expect(page.get_by_text(NADA)).to_be_visible(timeout=20000)
+    ok(sql("select count(*) from wa_accounts") == "0", "só a conta de teste: não conecta sozinha")
 
     sem_conta()
     conectar([])
