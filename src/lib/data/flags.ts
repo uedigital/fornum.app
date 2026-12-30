@@ -5,6 +5,7 @@ import type { Scheduling, StoreHours } from "@/lib/hours";
 import type { CourierPayRule, DeliverySettings, DistanceBand } from "@/lib/types";
 import * as mock from "./mock";
 import { CARD_TIERS_DEFAULT, type CardTier } from "@/lib/fees";
+import type { AtendenteSettings } from "@/lib/atendente/config";
 
 export { cardFeePct, cardTierFor, CARD_TIERS_DEFAULT, type CardTier } from "@/lib/fees";
 
@@ -38,6 +39,8 @@ export interface StoreFlags {
   finance?: FinanceSettings;
   /** integrações do cardápio: pixels, GTM, SEO e link da bio */
   marketing?: MarketingSettings;
+  /** atendente automático do WhatsApp: ajustes, respostas típicas e exemplos */
+  atendente?: AtendenteSettings;
 }
 
 export interface BioLink { label: string; url: string }

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { FornumSymbol, Wordmark } from "@/components/brand";
 
-export const LEGAL_UPDATED = "29 de dezembro de 2026";
+export const LEGAL_UPDATED = "30 de dezembro de 2026";
 export const LEGAL_CONTACT = "contato@uedigital.com.br";
 
 /** Moldura das páginas de política e termos: texto corrido, largura de leitura. */

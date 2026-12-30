@@ -343,6 +343,63 @@ export async function ready(): Promise<Sql | null> {
       alter table access_log enable row level security;
       alter table customers enable row level security;
       alter table orders enable row level security;
+      -- atendente do WhatsApp: conversas, mensagens, cada execução do modelo e as sacolas enviadas por link
+      create table if not exists atendente_conversas (
+        id bigint generated always as identity primary key,
+        store_slug text not null,
+        canal text not null check (canal in ('whatsapp', 'simulador')),
+        wa_id text not null,
+        nome text not null default '',
+        precisa_atendimento boolean not null default false,
+        handoff_motivo text,
+        handoff_em timestamptz,
+        pausada_ate timestamptz,
+        criada_em timestamptz not null default now(),
+        ultima_em timestamptz not null default now(),
+        unique (store_slug, canal, wa_id)
+      );
+      create index if not exists atendente_conversas_recentes on atendente_conversas (store_slug, ultima_em desc);
+      alter table atendente_conversas enable row level security;
+      create table if not exists atendente_mensagens (
+        id bigint generated always as identity primary key,
+        conversa_id bigint not null references atendente_conversas (id) on delete cascade,
+        de text not null check (de in ('cliente', 'agente', 'loja')),
+        texto text not null,
+        ferramentas jsonb,
+        criada_em timestamptz not null default now()
+      );
+      create index if not exists atendente_mensagens_conversa on atendente_mensagens (conversa_id, id);
+      alter table atendente_mensagens enable row level security;
+      create table if not exists atendente_execucoes (
+        id bigint generated always as identity primary key,
+        store_slug text not null,
+        conversa_id bigint references atendente_conversas (id) on delete set null,
+        entrada text not null,
+        saida jsonb not null,
+        ferramentas jsonb not null,
+        modelo text not null,
+        input_tokens integer not null default 0,
+        output_tokens integer not null default 0,
+        cache_read_tokens integer not null default 0,
+        cache_write_tokens integer not null default 0,
+        custo_usd numeric(12, 6) not null default 0,
+        erro text,
+        criada_em timestamptz not null default now()
+      );
+      create index if not exists atendente_execucoes_loja on atendente_execucoes (store_slug, criada_em);
+      alter table atendente_execucoes enable row level security;
+      create table if not exists atendente_sacolas (
+        id text primary key,
+        store_slug text not null,
+        canal text not null,
+        conversa_id bigint references atendente_conversas (id) on delete set null,
+        itens jsonb not null,
+        modo text check (modo in ('delivery', 'retirada')),
+        criada_em timestamptz not null default now(),
+        expira_em timestamptz not null
+      );
+      create index if not exists atendente_sacolas_loja on atendente_sacolas (store_slug, criada_em);
+      alter table atendente_sacolas enable row level security;
       `,
       );
     })

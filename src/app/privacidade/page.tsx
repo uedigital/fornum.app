@@ -40,6 +40,14 @@ export default function Privacidade() {
       <p>
         Os dados do cartão são digitados direto no formulário seguro do Mercado Pago. O Fornum não recebe nem guarda o número do cartão nem o código de segurança.
       </p>
+      <h3>Atendente automático no WhatsApp</h3>
+      <p>
+        A loja pode ligar um atendente automático no WhatsApp dela. Ele se identifica como automático, responde sobre a loja, o cardápio e os pedidos e passa a
+        conversa para uma pessoa quando precisa. Para isso, o Fornum trata o seu número e nome no WhatsApp, as mensagens da conversa, o endereço que você informar para
+        saber a taxa de entrega e, só para o seu próprio número, os últimos pedidos e a situação deles. As mensagens e esses dados são processados por um provedor de
+        inteligência artificial (Anthropic), que atua como operador e só os usa para gerar a resposta. Não envie dados de cartão na conversa: o pagamento é só pelo app
+        ou na entrega, e números de cartão digitados por engano são apagados antes de a mensagem ser guardada.
+      </p>
       <h3>Equipe da loja</h3>
       <ul>
         <li>E-mail, nome e nível de acesso (Administrador, Gerente ou Cozinha).</li>
@@ -77,6 +85,10 @@ export default function Privacidade() {
           sem o dado aberto), o IP, o navegador e os identificadores de clique. Se você rejeitar os cookies, nada disso é enviado. Você pode mudar a escolha quando quiser (veja o item 7).
         </li>
       </ul>
+      <p>
+        O atendimento automático pelo WhatsApp usa como base a execução de contrato e os procedimentos que você pede antes dele (tirar dúvidas e montar o pedido). O
+        histórico das conversas também serve à loja para conferir e melhorar o atendimento (legítimo interesse).
+      </p>
       <p>Não vendemos dados pessoais. Os dados de medição não são usados pelo Fornum para nenhum outro fim.</p>
 
       <h2>4. Com quem compartilhamos</h2>
@@ -85,6 +97,7 @@ export default function Privacidade() {
         <li><strong>iFood</strong>, só nas lojas que vendem por lá: o Fornum recebe os pedidos e devolve o andamento deles (aceito, pronto, saiu para entrega ou cancelado).</li>
         <li><strong>Mercado Pago</strong>, para processar Pix e cartão (nome, e-mail, telefone e valor do pedido).</li>
         <li><strong>Google</strong> (Maps e login com Google), para calcular a distância até o endereço e permitir a entrada no painel com a conta Google.</li>
+        <li><strong>Anthropic</strong>, só nas lojas que ligam o atendente automático, para processar as mensagens e gerar as respostas.</li>
         <li><strong>WhatsApp</strong>, quando a loja ou o motoboy fala com você por lá, ou quando você toca em um botão de WhatsApp do cardápio.</li>
         <li>
           <strong>Meta, TikTok e Google</strong> (Tag Manager, Google Ads e Analytics), só se você aceitar os cookies e só nas lojas que ligam a medição de anúncios, como
@@ -108,6 +121,10 @@ export default function Privacidade() {
         <li>IP, navegador e cookies de anúncios gravados no pedido, e o registro dos envios ao Meta e ao TikTok: 90 dias.</li>
         <li>Registros de acesso ao painel: no mínimo 6 meses, como exige o Marco Civil da Internet.</li>
         <li>Cadastro do cliente: enquanto a loja usar o Fornum, ou até você pedir a exclusão, quando não houver obrigação legal de guardar.</li>
+        <li>
+          Atendente automático: conversas e registros de execução (mensagem recebida, consultas feitas e resposta) ficam por 90 dias; a sacola montada por link vale 24
+          horas e o registro dela também é apagado em 90 dias. Trechos que a loja salva como exemplo ou resposta típica ficam até ela apagar.
+        </li>
         <li>Localização do motoboy: só a última posição, durante o turno; não é guardada como histórico.</li>
       </ul>
 
