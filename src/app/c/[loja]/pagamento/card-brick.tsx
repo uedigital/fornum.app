@@ -45,9 +45,9 @@ export default function CardBrick({ totalCents, email, onPay }: { totalCents: nu
         style: {
           theme: "default" as const,
           customVariables: {
-            baseColor: token("--accent", "#9C3D1E"),
-            textPrimaryColor: token("--ink", "#221C19"),
-            textSecondaryColor: token("--muted", "#6B605A"),
+            baseColor: token("--accent", "#8C2A15"),
+            textPrimaryColor: token("--ink", "#3E1C13"),
+            textSecondaryColor: token("--muted", "#765D55"),
             formBackgroundColor: token("--surface", "#FFFFFF"),
             inputBackgroundColor: token("--surface", "#FFFFFF"),
             borderRadiusMedium: "8px",

@@ -7,7 +7,7 @@ import { Kds } from "./kds";
 import "./kds.css";
 
 export const metadata: Metadata = { title: "Cozinha" };
-export const viewport: Viewport = { themeColor: "#221C19" };
+export const viewport: Viewport = { themeColor: "#3E1C13" };
 
 type Props = Omit<React.ComponentProps<typeof Kds>, "account" | "canBack">;
 

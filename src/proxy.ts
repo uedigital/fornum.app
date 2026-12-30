@@ -29,7 +29,7 @@ export async function proxy(req: NextRequest) {
     console.error("[proxy]", e);
     if (req.nextUrl.pathname.startsWith("/api/")) return NextResponse.json({ erro: "Instabilidade momentânea. Tente de novo." }, { status: 503 });
     return new NextResponse(
-      `<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Fornum</title><body style="font-family:system-ui,sans-serif;padding:32px;color:#221c19"><h1 style="font-size:20px">Instabilidade momentânea</h1><p>O sistema não respondeu a tempo. Recarregue a página em alguns segundos.</p><p><a href="">Recarregar</a></p></body></html>`,
+      `<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Fornum</title><body style="font-family:system-ui,sans-serif;padding:32px;color:#3e1c13"><h1 style="font-size:20px">Instabilidade momentânea</h1><p>O sistema não respondeu a tempo. Recarregue a página em alguns segundos.</p><p><a href="">Recarregar</a></p></body></html>`,
       { status: 503, headers: { "Content-Type": "text/html; charset=utf-8", "Retry-After": "5" } },
     );
   }

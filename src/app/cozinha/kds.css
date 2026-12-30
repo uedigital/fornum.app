@@ -1,10 +1,10 @@
 /* KDS: tablet na cozinha, de longe, com mão suja. Fundo escuro, letra grande, toque grande. */
 .kds {
   --kds-bg: var(--carvao);
-  --kds-card: #2E2622;
-  --kds-line: #4A403A;
+  --kds-card: #4B2B22;
+  --kds-line: #60433B;
   --kds-text: var(--farinha);
-  --kds-dim: #B9AC9F;
+  --kds-dim: #C5B9B2;
   min-height: 100vh; display: flex; flex-direction: column; background: var(--kds-bg); color: var(--kds-text);
 }
 .kds-bar { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: var(--s-md); flex-wrap: wrap; padding: 10px 16px; border-bottom: 1px solid var(--kds-line); background: var(--kds-bg); }

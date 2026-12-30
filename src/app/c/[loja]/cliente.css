@@ -40,7 +40,7 @@
 .cx-price s { color: var(--muted); font-weight: 400; }
 .cx-price em { font-style: normal; font-size: var(--t-xs); color: var(--alert-ink); }
 .cx-thumb { position: relative; width: 96px; height: 96px; flex: none; display: grid; place-items: center; border-radius: 10px; background: var(--paper-2); color: var(--muted); }
-.cx-add { position: absolute; right: -6px; bottom: -6px; width: 32px; height: 32px; display: grid; place-items: center; border-radius: 50%; background: var(--surface); color: var(--store-accent); box-shadow: 0 1px 4px rgb(34 28 25 / 0.2); }
+.cx-add { position: absolute; right: -6px; bottom: -6px; width: 32px; height: 32px; display: grid; place-items: center; border-radius: 50%; background: var(--surface); color: var(--store-accent); box-shadow: 0 1px 4px rgb(62 28 19 / 0.2); }
 .cx-item:hover:not(:disabled) .cx-add { background: var(--store-accent); color: var(--store-accent-ink); }
 
 .cx-made { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: var(--s-xl) 0 var(--s-md); }
@@ -176,18 +176,18 @@ dialog.sheet::backdrop { background: var(--scrim); }
 .cx-step p { font-size: var(--t-sm); color: var(--ink-2); }
 .cx-check { display: flex; gap: 10px; align-items: flex-start; font-size: var(--t-sm); color: var(--ink-2); cursor: pointer; }
 .cx-check input { flex: none; width: 20px; height: 20px; margin: 1px 0 0; accent-color: var(--store-accent); }
-.cx-closed { margin: 12px 0 0; padding: 10px 12px; border-radius: 10px; background: var(--cx-warn-bg, #fbefdc); color: var(--cx-ink, #221c19); font-size: 14px; line-height: 1.45; }
+.cx-closed { margin: 12px 0 0; padding: 10px 12px; border-radius: 10px; background: var(--cx-warn-bg, #fbefdc); color: var(--cx-ink, #3e1c13); font-size: 14px; line-height: 1.45; }
 .cx-when { display: flex; flex-direction: column; gap: 10px; }
 .cx-when-slots { display: flex; flex-direction: column; gap: 8px; }
 .cx-slots { display: flex; flex-wrap: wrap; gap: 8px; }
-.cx-slot { min-width: 72px; min-height: 44px; padding: 6px 10px; border: 1px solid var(--cx-rule, #e2d8d0); border-radius: 10px; background: #fff; font: inherit; font-variant-numeric: tabular-nums; display: flex; flex-direction: column; align-items: center; justify-content: center; cursor: pointer; }
-.cx-slot small { font-size: 11px; color: var(--cx-muted, #6b5e57); }
+.cx-slot { min-width: 72px; min-height: 44px; padding: 6px 10px; border: 1px solid var(--cx-rule, #e0d4c4); border-radius: 10px; background: #fff; font: inherit; font-variant-numeric: tabular-nums; display: flex; flex-direction: column; align-items: center; justify-content: center; cursor: pointer; }
+.cx-slot small { font-size: 11px; color: var(--cx-muted, #765d55); }
 .cx-slot[aria-checked="true"] { border-color: var(--accent, #8e2a1e); background: var(--accent, #8e2a1e); color: #fff; }
 .cx-slot:disabled { opacity: .45; cursor: not-allowed; }
 .cx-slot:focus-visible { outline: 2px solid var(--accent, #8e2a1e); outline-offset: 2px; }
 .cx-legal { display: flex; justify-content: center; gap: 16px; margin-top: 8px; font-size: 13px; }
-.cx-legal a { color: var(--cx-muted, #6b5e57); }
-.cx-terms { margin: 0; font-size: 13px; color: var(--cx-muted, #6b5e57); line-height: 1.45; }
+.cx-legal a { color: var(--cx-muted, #765d55); }
+.cx-terms { margin: 0; font-size: 13px; color: var(--cx-muted, #765d55); line-height: 1.45; }
 .cx-terms a { color: inherit; text-decoration: underline; }
 
 /* loja pausada: pop-up piscando por 15 s */
@@ -223,12 +223,12 @@ dialog.sheet::backdrop { background: var(--scrim); }
 .cx-cookies { position: fixed; inset: 0; z-index: 80; display: flex; align-items: flex-end; justify-content: center; background: rgb(0 0 0 / .45); }
 .cx-cookies-box { width: 100%; max-width: 480px; max-height: 90vh; overflow-y: auto; display: grid; gap: 12px; padding: 20px 16px calc(16px + env(safe-area-inset-bottom)); border-radius: 18px 18px 0 0; background: var(--surface); box-shadow: 0 -8px 24px rgb(0 0 0 / .2); }
 .cx-cookies-box h2 { margin: 0; font-size: var(--t-lg, 1.25rem); }
-.cx-cookies-box p { margin: 0; color: var(--cx-muted, #6b5e57); line-height: 1.5; overflow-wrap: anywhere; }
+.cx-cookies-box p { margin: 0; color: var(--cx-muted, #765d55); line-height: 1.5; overflow-wrap: anywhere; }
 .cx-cookies-box p a { color: inherit; text-decoration: underline; }
 .cx-cookies-actions { display: grid; gap: 8px; }
 .cx-cookies-reject { min-height: 52px; padding: 0 18px; border-radius: 12px; border: 1px solid var(--rule); background: var(--surface); color: inherit; font: 600 var(--t-md)/1.2 var(--font-body); cursor: pointer; }
 .cx-cookies-reject:focus-visible, .cx-cookies .cx-cta:focus-visible { outline: 2px solid var(--store-accent); outline-offset: 2px; }
-.cx-legal-btn { padding: 0; border: 0; background: none; color: var(--cx-muted, #6b5e57); font: inherit; text-decoration: underline; cursor: pointer; }
+.cx-legal-btn { padding: 0; border: 0; background: none; color: var(--cx-muted, #765d55); font: inherit; text-decoration: underline; cursor: pointer; }
 
 /* aviso da sacola montada pelo atendente do WhatsApp */
 .cx-bag-notice { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; margin: 12px var(--s-md) 0; padding: 10px 12px; border-radius: 10px; background: var(--ok-soft); font-size: var(--t-sm); }

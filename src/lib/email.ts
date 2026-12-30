@@ -27,9 +27,9 @@ export async function sendEmail(to: string, subject: string, text: string, html:
 export function inviteEmail(storeName: string, roleLabel: string, link: string) {
   const subject = `Convite para a equipe da ${storeName} no Fornum`;
   const text = `Oi! Você foi convidado para a equipe da ${storeName} no Fornum, como ${roleLabel}.\n\nCrie seu acesso por este link (vale 7 dias e funciona uma vez):\n${link}\n\nSe você não esperava este convite, ignore este e-mail.`;
-  const html = `<div style="font-family:Arial,sans-serif;font-size:16px;line-height:1.5;color:#221C19">
+  const html = `<div style="font-family:Arial,sans-serif;font-size:16px;line-height:1.5;color:#3E1C13">
 <p>Oi! Você foi convidado para a equipe da <strong>${esc(storeName)}</strong> no Fornum, como <strong>${esc(roleLabel)}</strong>.</p>
-<p><a href="${esc(link)}" style="display:inline-block;background:#9A3412;color:#fff;padding:12px 20px;border-radius:8px;text-decoration:none">Criar meu acesso</a></p>
+<p><a href="${esc(link)}" style="display:inline-block;background:#8C2A15;color:#fff;padding:12px 20px;border-radius:8px;text-decoration:none">Criar meu acesso</a></p>
 <p style="font-size:14px;color:#6B5E57">O link vale 7 dias e funciona uma vez. Se você não esperava este convite, ignore este e-mail.</p>
 </div>`;
   return { subject, text, html };

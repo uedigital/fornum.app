@@ -341,7 +341,7 @@ function createWindow() {
     height: 800,
     minWidth: MIN_FORNUM + DIVIDER + MIN_WHATSAPP,
     minHeight: 560,
-    backgroundColor: "#f6f1ed",
+    backgroundColor: "#faf6f0",
     icon: path.join(__dirname, "..", "build", "icon.png"),
     show: false,
   });

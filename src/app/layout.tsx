@@ -8,7 +8,7 @@ export const metadata: Metadata = {
   description: "Gestão de pedidos, entrega e cardápio para pizzarias.",
 };
 
-export const viewport: Viewport = { themeColor: "#9C3D1E" };
+export const viewport: Viewport = { themeColor: "#8C2A15" };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (

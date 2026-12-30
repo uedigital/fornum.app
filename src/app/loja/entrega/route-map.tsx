@@ -62,7 +62,7 @@ export default function RouteMap({ route, label }: { route: RouteData; label: st
     if (!map) return;
     const layer = L.layerGroup().addTo(map);
     const pts = decode(route.polyline);
-    const line = L.polyline(pts.length ? pts : [[route.from.lat, route.from.lng], [route.to.lat, route.to.lng]], { color: "#9C3D1E", weight: 6, opacity: 0.95 }).addTo(layer);
+    const line = L.polyline(pts.length ? pts : [[route.from.lat, route.from.lng], [route.to.lat, route.to.lng]], { color: "#8C2A15", weight: 6, opacity: 0.95 }).addTo(layer);
     L.marker([route.from.lat, route.from.lng], { icon: pin("L", "map-pin--loja"), title: "Loja", zIndexOffset: 500 })
       .bindTooltip("Loja", { permanent: true, direction: "top", offset: [0, -20], className: "map-tip" })
       .addTo(layer);
