@@ -1,12 +1,14 @@
 // Pedidos e clientes gravados no banco. Só no servidor.
 // As telas e rotas passam por aqui; nenhuma fala com o banco direto.
 
+import { isDrinkName } from "@/lib/order-format";
 import { queuePurchase } from "./conversions";
 import { ready } from "@/lib/db";
 import { quote } from "@/lib/delivery";
 import { priceLine, type MenuDoc, type MenuPick } from "@/lib/menu-price";
 import { getFlags } from "./flags";
-import type { Customer, CustomerSignup, DeliverySettings, DistanceBand, Order, OrderStatus, PaymentMethod } from "@/lib/types";
+import type { Customer, CustomerSignup, DeliverySettings, DistanceBand, IfoodInfo, Order, OrderStatus, PaymentMethod } from "@/lib/types";
+import { liveIfood } from "@/lib/ifood/info";
 import * as mock from "./mock";
 
 /** O pedido como a tela do cliente manda. O servidor refaz a taxa e o total. */
@@ -221,7 +223,7 @@ export async function saveOrder(o: SaveOrder): Promise<boolean> {
       payment_status = excluded.payment_status,
       mp_order_id = excluded.mp_order_id,
       updated_at = now()
-    where orders.payment_status <> 'aprovado'`;
+    where orders.payment_status <> 'aprovado' and orders.origin <> 'ifood'`;
   // compra confirmada vai para a API de Conversões do Meta e a Events API do TikTok
   if ((o.origin ?? "cardapio") === "cardapio" && (o.paymentStatus === "aprovado" || o.paymentStatus === "na_entrega")) await queuePurchase(o.storeSlug, d.code);
   return true;
@@ -262,6 +264,8 @@ export async function setOrderStatus(storeSlug: string, code: string, status: Or
   return true;
 }
 
+const fmt0800 = (d: string) => (/^0800\d{7}$/.test(d) ? `${d.slice(0, 4)} ${d.slice(4, 7)} ${d.slice(7)}` : d);
+
 /** Pedidos do cardápio que a loja precisa ver agora: pagos ou para pagar na entrega, ainda abertos. */
 export type LiveOrder = Order & { customerPhone: string; createdAtIso: string; scheduledForIso: string | null };
 
@@ -271,8 +275,9 @@ export async function listLiveOrders(storeSlug: string): Promise<LiveOrder[] | n
   const rows = await sql<{
     id: string; code: string; customer_id: string; customer_name: string; customer_phone: string; type: "delivery" | "retirada";
     address: string | null; distance_km: string | null; delivery_fee_cents: number; items: CheckedOrder["lines"]; total_cents: number;
-    payment_method: PaymentMethod; payment_status: "aprovado" | "na_entrega"; change_for_cents: number | null; status: OrderStatus;
-    promised_min: number; created_at: Date; scheduled_for: Date | null; courier_id: string | null; origin: "cardapio" | "telefone" | "balcao" | null;
+    payment_method: Order["payment"]["method"]; payment_status: "aprovado" | "na_entrega"; change_for_cents: number | null; status: OrderStatus;
+    promised_min: number; created_at: Date; scheduled_for: Date | null; courier_id: string | null; origin: "cardapio" | "telefone" | "balcao" | "ifood" | null;
+    external: IfoodInfo | null;
   }[]>`
     select * from orders
     where store_slug = ${storeSlug}
@@ -284,18 +289,28 @@ export async function listLiveOrders(storeSlug: string): Promise<LiveOrder[] | n
   return rows.map((r) => {
     const km = r.distance_km === null ? null : Number(r.distance_km);
     const band = km !== null ? quote(delivery.bands, delivery.settings, km) : null;
+    const ifood = r.origin === "ifood" && r.external ? liveIfood(r.external) : undefined;
     return {
       id: `db_${r.id}`,
       code: r.code,
       origin: r.origin ?? "cardapio",
-      channel: "proprio" as const,
+      channel: ifood ? ("ifood" as const) : ("proprio" as const),
+      ...(ifood ? { ifood } : {}),
       status: r.status,
       type: r.type,
-      customerId: `db_${r.customer_id}`,
+      // pedido do iFood não tem cadastro: um id só dele, para não misturar com outros
+      customerId: ifood ? `ifood_${r.id}` : `db_${r.customer_id}`,
       customerName: r.customer_name,
-      customerPhone: r.customer_phone,
+      customerPhone: ifood && r.customer_phone ? fmt0800(r.customer_phone) : r.customer_phone,
       address: r.address,
-      items: r.items.map((l) => ({ qty: l.qty, name: l.detail ? `${l.name} (${l.detail})` : l.name, unitCents: l.unitCents, drink: /600 ?ml|1 ?l\b|lata|refri|coca|guaran|pepsi/i.test(l.name) })),
+      items: (r.items as (CheckedOrder["lines"][number] & { note?: string; unlinked?: boolean; drink?: boolean })[]).map((l) => ({
+        qty: l.qty,
+        name: l.detail ? `${l.name} (${l.detail})` : l.name,
+        unitCents: l.unitCents,
+        drink: l.drink ?? isDrinkName(l.name),
+        ...(l.note ? { note: l.note } : {}),
+        ...(l.unlinked ? { unlinked: true } : {}),
+      })),
       distanceKm: km,
       deliveryFeeCents: r.delivery_fee_cents,
       courierPayoutCents: band && band.ok ? band.payoutCents : 0,
@@ -333,7 +348,7 @@ export async function getTracking(storeSlug: string, code: string): Promise<Trac
   if (!sql) return null;
   const [r] = await sql<{ status: OrderStatus; type: Tracking["type"]; payment_status: Tracking["payment"]; created_at: Date; status_log: Tracking["steps"]; scheduled_for: Date | null }[]>`
     select status, type, payment_status, created_at, status_log, scheduled_for from orders
-    where store_slug = ${storeSlug} and code = ${code} and created_at > now() - interval '2 days'`;
+    where store_slug = ${storeSlug} and code = ${code} and origin <> 'ifood' and created_at > now() - interval '2 days'`;
   if (!r) return null;
   return { status: r.status, type: r.type, payment: r.payment_status, createdAt: r.created_at.toISOString(), steps: r.status_log, scheduledFor: r.scheduled_for?.toISOString() ?? null };
 }
@@ -360,7 +375,7 @@ export async function findByPhone(storeSlug: string, phone: string) {
   if (!sql || p.length < 10) return null;
   const [c] = await sql<{ first_name: string; last_name: string }[]>`select first_name, last_name from customers where store_slug = ${storeSlug} and phone = ${p}`;
   const addrs = await sql<{ address: string }[]>`
-    select address from orders where store_slug = ${storeSlug} and customer_phone = ${p} and address is not null
+    select address from orders where store_slug = ${storeSlug} and customer_phone = ${p} and origin <> 'ifood' and address is not null
     group by address order by max(created_at) desc limit 3`;
   if (!c && addrs.length === 0) return null;
   return { name: c ? `${c.first_name} ${c.last_name}`.trim() : "", addresses: addrs.map((a) => a.address) };

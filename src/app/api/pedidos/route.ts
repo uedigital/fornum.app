@@ -1,6 +1,7 @@
 import type { NextRequest } from "next/server";
 import { getStoreBySlug } from "@/lib/data";
 import { listLiveOrders, saveOrder } from "@/lib/data/orders";
+import { closedIfood } from "@/lib/ifood/info";
 import { fail, readOrder } from "../pagamentos/shared";
 
 /** Pedido com pagamento na entrega (maquininha ou dinheiro): vai direto para o kanban. */
@@ -21,5 +22,5 @@ export async function GET(req: NextRequest) {
   if (!store) return fail(404, "Loja não encontrada.");
   const orders = await listLiveOrders(store.slug);
   if (!orders) return fail(503, "sem_banco");
-  return Response.json({ orders });
+  return Response.json({ orders, ifoodFechados: await closedIfood(store.slug) });
 }

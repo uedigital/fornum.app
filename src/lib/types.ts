@@ -137,7 +137,8 @@ export type OrderType = "delivery" | "retirada" | "mesa";
 export type PaymentMethod = "pix" | "credito" | "maquininha" | "dinheiro";
 
 export interface Payment {
-  method: PaymentMethod;
+  /** ifood = já resolvido pelo iFood (pago no app ou recebido pelo entregador deles) */
+  method: PaymentMethod | "ifood";
   /** online = Mercado Pago; na_entrega = maquininha ou dinheiro */
   channel: "online" | "na_entrega";
   status: "aprovado" | "pendente" | "recusado" | "na_entrega";
@@ -147,11 +148,37 @@ export interface Payment {
   changeForCents?: Cents;
 }
 
+export type IfoodAction = "confirm" | "readyToPickup" | "dispatch" | "cancel";
+
+/** Dados do pedido do iFood guardados junto com o pedido (orders.external). */
+export interface IfoodInfo {
+  displayId: string;
+  orderType: string;
+  /** quem leva: entregador do iFood ou motoboy da loja (null = retirada ou consumo no local) */
+  deliveredBy: "IFOOD" | "MERCHANT" | null;
+  pickupCode: string | null;
+  /** localizador para ligar no 0800 do iFood */
+  localizer: string | null;
+  notes: string | null;
+  payment: { prepaidCents: Cents; pendingCents: Cents; methods: { method: string; type: string; valueCents: Cents; changeForCents: Cents | null; brand: string | null }[] };
+  benefits: { totalCents: Cents; ifoodCents: Cents; merchantCents: Cents };
+  totals: { subTotalCents: Cents; deliveryFeeCents: Cents; benefitsCents: Cents; additionalFeesCents: Cents; orderAmountCents: Cents };
+  /** ação mandada ao iFood, esperando o evento que confirma */
+  waiting: { action: IfoodAction; at: number } | null;
+  /** aviso para a loja (cancelamento recusado, cliente pediu cancelamento...) */
+  notice: string | null;
+  cancelReason: string | null;
+  /** motoboy escolhido ao pedir o despacho */
+  courierId: string | null;
+}
+
 export interface OrderItem {
   qty: number;
   name: string;
   unitCents: Cents;
   note?: string;
+  /** item do iFood sem produto correspondente no cardápio (código PDV não cadastrado) */
+  unlinked?: boolean;
   /** bebida não vai para a tela da cozinha: sai pelo balcão */
   drink?: boolean;
 }
@@ -162,11 +189,15 @@ export interface Order {
   /** de onde veio: cardápio próprio ou marketplace (integração depois que o MVP estiver redondo) */
   channel?: "proprio" | "ifood" | "99food";
   /** quem lançou: o cliente pelo cardápio ou a equipe (balcão, telefone) */
-  origin?: "cardapio" | "telefone" | "balcao";
+  origin?: "cardapio" | "telefone" | "balcao" | "ifood";
+  /** só pedido do iFood */
+  ifood?: IfoodInfo;
   status: OrderStatus;
   type: OrderType;
   customerId: string;
   customerName: string;
+  /** telefone do pedido (no iFood, o 0800 com localizador) */
+  customerPhone?: string;
   /** só consumo local */
   tableNumber?: number;
   /** endereço de entrega copiado no momento do pedido */

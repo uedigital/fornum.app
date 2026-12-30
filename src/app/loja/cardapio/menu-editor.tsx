@@ -354,6 +354,7 @@ export function MenuEditor(props: { categories: Category[]; products: Product[];
               <h2 id="edit-title">{draft.name || "Novo produto"}</h2>
               <span className={`tag ${draft.available ? "tag--ok" : "tag--alert"}`}>{draft.available ? "Disponível" : "Em falta"}</span>
             </div>
+            {codes.get(draft.id) && <PdvCode code={codes.get(draft.id)!} />}
             {!canEdit && (
               <>
                 <p className="notice"><span>Você pode deixar este item <strong>em falta</strong> ou <strong>disponível</strong>. O resto só o Administrador muda.</span></p>
@@ -825,6 +826,29 @@ function ComplementsPanel({ groups, products, onSave }: { groups: ComplementGrou
         {problem && <span className="field-error">{problem}</span>}
       </div>
     </div>
+  );
+}
+
+/** Código para o lojista colar no iFood e na 99Food: é por ele que o item do pedido casa com o produto. */
+function PdvCode({ code }: { code: string }) {
+  const [done, setDone] = useState(false);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(code);
+      setDone(true);
+      window.setTimeout(() => setDone(false), 1800);
+    } catch {
+      /* sem permissão: o código segue visível */
+    }
+  };
+  return (
+    <p className="pdv-code">
+      <span>Código PDV (iFood e 99Food): <strong>{code}</strong></span>
+      <button type="button" className="btn btn--sm" onClick={copy}>
+        {done ? <IconCheck size={14} /> : <IconCopy size={14} />}
+        {done ? "Copiado" : "Copiar"}
+      </button>
+    </p>
   );
 }
 

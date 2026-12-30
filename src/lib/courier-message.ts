@@ -1,4 +1,5 @@
 import { money, km } from "./money";
+import { dueCents } from "./order-format";
 import type { Courier, Order, Store } from "./types";
 
 /**
@@ -27,11 +28,12 @@ export function appleMapsUrl(store: Store, address: string): string {
 /** O que o motoboy cobra na porta. */
 export function collectText(o: Order): string {
   const p = o.payment;
-  if (p.channel === "online") return "Já pago online. Não cobrar.";
-  if (p.method === "maquininha") return `Cobrar ${money(o.totalCents)} na maquininha (${p.cardOnDelivery === "debito" ? "débito" : "crédito"}).`;
+  if (p.channel === "online") return o.ifood ? "Já pago no iFood. Não cobrar." : "Já pago online. Não cobrar.";
+  const due = dueCents(o);
+  if (p.method === "maquininha") return `Cobrar ${money(due)} na maquininha (${p.cardOnDelivery === "debito" ? "débito" : "crédito"}).`;
   return p.changeForCents
-    ? `Cobrar ${money(o.totalCents)} em dinheiro. Levar troco para ${money(p.changeForCents)} (${money(p.changeForCents - o.totalCents)}).`
-    : `Cobrar ${money(o.totalCents)} em dinheiro, sem troco.`;
+    ? `Cobrar ${money(due)} em dinheiro. Levar troco para ${money(p.changeForCents)} (${money(p.changeForCents - due)}).`
+    : `Cobrar ${money(due)} em dinheiro, sem troco.`;
 }
 
 /** Resumo mandado ao motoboy quando o pedido sai. Não leva o telefone do cliente: o código de entrega são os 4 últimos dígitos dele. */
@@ -43,7 +45,9 @@ export function courierMessage(o: Order, courier: Courier, store: Store, appUrl:
     o.distanceKm !== null ? `Distância: ${km(o.distanceKm)}. Seu repasse: ${money(o.courierPayoutCents)}.` : "",
     collectText(o),
     o.address ? `Rota: ${routeUrl(store, o.address)}` : "",
-    `Na entrega, peça ao cliente o código (4 últimos números do celular dele) e finalize aqui: ${appUrl}`,
+    o.ifood?.notes ? `Observação: ${o.ifood.notes}` : "",
+    o.ifood?.localizer ? `Telefone do cliente pelo iFood: ${o.customerPhone ?? "0800 do iFood"}, localizador ${o.ifood.localizer}.` : "",
+    o.ifood ? `Depois de entregar, marque aqui: ${appUrl}` : `Na entrega, peça ao cliente o código (4 últimos números do celular dele) e finalize aqui: ${appUrl}`,
   ]
     .filter(Boolean)
     .join("\n");

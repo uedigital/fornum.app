@@ -297,6 +297,46 @@ export async function ready(): Promise<Sql | null> {
       );
       create index if not exists conversion_events_queue on conversion_events (next_try_at) where status = 'pendente';
       alter table conversion_events enable row level security;
+      -- iFood: loja vinculada, eventos recebidos (dedupe pelo id) e o vínculo do pedido
+      create table if not exists ifood_stores (
+        store_slug text primary key,
+        merchant_id text not null unique,
+        merchant_name text not null default '',
+        auto_accept boolean not null default false,
+        linked_by text,
+        linked_at timestamptz not null default now()
+      );
+      alter table ifood_stores enable row level security;
+      create table if not exists ifood_events (
+        id text primary key,
+        code text not null,
+        order_id text,
+        merchant_id text,
+        payload jsonb not null,
+        event_at timestamptz not null default now(),
+        received_at timestamptz not null default now(),
+        processed_at timestamptz,
+        claimed_until timestamptz,
+        attempts integer not null default 0,
+        error text
+      );
+      create index if not exists ifood_events_pending on ifood_events (event_at) where processed_at is null;
+      create index if not exists ifood_events_order on ifood_events (order_id);
+      create index if not exists ifood_events_received on ifood_events (received_at);
+      alter table ifood_events enable row level security;
+      create table if not exists ifood_state (key text primary key, at timestamptz not null);
+      alter table ifood_state enable row level security;
+      alter table orders add column if not exists external_id text;
+      alter table orders add column if not exists external_display_id text;
+      alter table orders add column if not exists external jsonb;
+      create unique index if not exists orders_external on orders (origin, external_id) where external_id is not null;
+      -- só troca a regra do pagamento quando ainda não aceita 'ifood' (não trava a tabela a cada subida)
+      do $$ begin
+        if not exists (select 1 from pg_constraint where conname = 'orders_payment_method_check' and conrelid = 'orders'::regclass and pg_get_constraintdef(oid) like '%ifood%') then
+          alter table orders drop constraint if exists orders_payment_method_check;
+          alter table orders add constraint orders_payment_method_check check (payment_method in ('pix', 'credito', 'maquininha', 'dinheiro', 'ifood'));
+        end if;
+      end $$;
       alter table store_members enable row level security;
       alter table access_log enable row level security;
       alter table customers enable row level security;

@@ -2,6 +2,7 @@ import type { NextRequest } from "next/server";
 import { getStoreBySlug } from "@/lib/data";
 import { listCouriers } from "@/lib/data/couriers";
 import { setOrderStatus } from "@/lib/data/orders";
+import { isIfoodOrder } from "@/lib/ifood/info";
 import type { OrderStatus } from "@/lib/types";
 import { can, H_ROLE, isRole } from "@/lib/roles";
 import { fail } from "../../pagamentos/shared";
@@ -18,6 +19,8 @@ export async function PATCH(req: NextRequest, ctx: RouteContext<"/api/pedidos/[c
   // o proxy grava o nível; sem login configurado (local) vale como Administrador
   const role = req.headers.get(H_ROLE);
   if (isRole(role) && !can.setOrderStatus(role, b.status)) return fail(403, "A Cozinha só marca pronto ou volta para o preparo.");
+  // no iFood o estado oficial vem do evento: a mudança passa por /api/pedidos/ifood
+  if (await isIfoodOrder(store.slug, codigo)) return fail(409, "Pedido do iFood: use os botões do próprio pedido.");
   // saindo para entrega: só com um motoboy real da equipe (o de exemplo não recebe pedido real)
   let courierId: string | null = null;
   if (b.status === "entrega") {

@@ -9,6 +9,10 @@ import { autoDescription, autoTitle } from "@/lib/seo";
 import { bioUrl, menuUrl, storeBase } from "@/lib/store-url";
 import { IntegrationsForm } from "./integrations-form";
 import { ConversionsPanel } from "./conversions-panel";
+import { IfoodPanel } from "./ifood-panel";
+import { ifoodOn } from "@/lib/ifood/client";
+import { ensureIfoodJob } from "@/lib/ifood/events";
+import { getIfoodLink, ifoodErrors, ifoodStatus } from "@/lib/ifood/stores";
 import { ensureRetryJob, recentConversions, TOKEN_KEY } from "@/lib/data/conversions";
 import { getSecret, secretsPlace } from "@/lib/data/secrets";
 import { ModeSwitch } from "./mode-switch";
@@ -152,6 +156,14 @@ async function Integrations() {
   );
 }
 
+async function Ifood() {
+  await connection();
+  const store = await getCurrentStore();
+  const link = await getIfoodLink(store.slug);
+  const [status, errors, job] = await Promise.all([link ? ifoodStatus(link.merchantId) : null, ifoodErrors(store.slug), ensureIfoodJob()]);
+  return <IfoodPanel credentials={ifoodOn()} link={link} status={status} errors={errors} job={job} />;
+}
+
 async function StoreData() {
   await connection();
   const { address, origin } = await getFlags((await getCurrentStore()).slug);
@@ -200,6 +212,9 @@ export default async function ConfiguracoesPage() {
         <p>Catálogo em XML, pixels do Meta e do TikTok, Tag Manager, link da bio, links com UTM e o que aparece no Google.</p>
         <Suspense fallback={<p className="muted">Carregando…</p>}>
           <Integrations />
+        </Suspense>
+        <Suspense fallback={<p className="muted">Carregando o iFood…</p>}>
+          <Ifood />
         </Suspense>
       </section>
 

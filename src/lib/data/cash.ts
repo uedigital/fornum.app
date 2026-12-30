@@ -35,7 +35,7 @@ export interface CashSession {
 
 export interface Sales {
   /** recebido: online aprovado, ou na entrega com o pedido finalizado */
-  byMethod: { method: "pix" | "credito" | "maquininha" | "dinheiro"; count: number; cents: number }[];
+  byMethod: { method: "pix" | "credito" | "maquininha" | "dinheiro" | "ifood"; count: number; cents: number }[];
   /** pago na entrega, ainda na rua ou na cozinha */
   pendingCount: number;
   pendingCents: number;
@@ -129,7 +129,7 @@ async function withCouriers(storeSlug: string, s: CashSession): Promise<number> 
   if (!sql) return 0;
   const until = s.closedAt ? new Date(s.closedAt) : new Date();
   const [r] = await sql<{ c: number }[]>`
-    select coalesce(sum(total_cents), 0)::int as c from orders
+    select coalesce(sum(coalesce((external->'payment'->>'pendingCents')::int, total_cents)), 0)::int as c from orders
     where store_slug = ${storeSlug} and status = 'finalizado' and courier_id is not null
       and payment_method = 'dinheiro' and payment_status = 'na_entrega'
       and (settlement_id is null or settlement_id in (select id from courier_settlements where settled_at > ${until}))
@@ -141,14 +141,21 @@ async function salesOf(storeSlug: string, s: CashSession): Promise<Sales> {
   const sql = await ready();
   if (!sql) return { byMethod: [], pendingCount: 0, pendingCents: 0 };
   const until = s.closedAt ? new Date(s.closedAt) : new Date();
+  // iFood cobrado na porta: o método leva o que se recebe (pendente); o que o cliente já pagou no app fica em "ifood"
   const rows = await sql<{ method: Sales["byMethod"][number]["method"]; paid: boolean; count: number; cents: number }[]>`
-    select payment_method as method,
-      (payment_status = 'aprovado' or status = 'finalizado') as paid,
-      count(*)::int as count, coalesce(sum(total_cents), 0)::int as cents
-    from orders
-    where store_slug = ${storeSlug} and status <> 'cancelado'
-      and payment_status in ('aprovado', 'na_entrega')
-      and created_at >= ${new Date(s.openedAt)} and created_at <= ${until}
+    with o as (
+      select payment_method, total_cents, (payment_status = 'aprovado' or status = 'finalizado') as paid,
+        case when origin = 'ifood' and payment_method <> 'ifood' then (external->'payment'->>'pendingCents')::int end as due
+      from orders
+      where store_slug = ${storeSlug} and status <> 'cancelado'
+        and payment_status in ('aprovado', 'na_entrega')
+        and created_at >= ${new Date(s.openedAt)} and created_at <= ${until}
+    )
+    select method, paid, sum(n)::int as count, sum(cents)::int as cents from (
+      select payment_method as method, paid, 1 as n, coalesce(due, total_cents) as cents from o
+      union all
+      select 'ifood', paid, 0, total_cents - due from o where due < total_cents
+    ) x
     group by 1, 2`;
   const paid = rows.filter((r) => r.paid);
   const pending = rows.filter((r) => !r.paid);

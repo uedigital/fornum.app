@@ -3,6 +3,7 @@ import { flushOnPoll } from "@/lib/data/conversions";
 import { getStoreBySlug } from "@/lib/data";
 import { getFlags, setFlags } from "@/lib/data/flags";
 import { storeClock } from "@/lib/data/schedule";
+import { ifoodOnBoardPoll } from "@/lib/ifood/events";
 import { currentPeriod, nextBoundary, nextOpening } from "@/lib/hours";
 import { getEmail, getRole } from "@/lib/role-header";
 
@@ -15,6 +16,7 @@ export async function GET(req: NextRequest) {
   if (!store) return Response.json({ erro: "Loja não encontrada." }, { status: 404 });
   // quadro aberto: aproveita para reenviar conversão que ficou pendente
   flushOnPoll(store.slug);
+  ifoodOnBoardPoll();
   return Response.json(await storeClock(store.slug), { headers: { "Cache-Control": "no-store" } });
 }
 

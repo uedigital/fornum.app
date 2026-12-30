@@ -47,3 +47,14 @@
 .account--dark .btn { color: var(--kds-text); }
 .account { display: flex; align-items: center; gap: 8px; padding-left: 12px; border-left: 1px solid var(--kds-line); }
 .account-email { display: flex; flex-direction: column; max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t-xs); }
+
+/* iFood */
+.ticket-ifood { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 6px 14px 0; font-size: var(--t-sm); color: var(--kds-text); overflow-wrap: anywhere; }
+.ticket-ifood em, .ticket-ifood strong { color: #E0B44A; }
+.ticket-seal { padding: 2px 8px; border-radius: 6px; background: var(--tijolo); color: var(--white); font-weight: 700; }
+.ticket-bump:disabled { opacity: 0.6; cursor: progress; }
+.kds-error { margin: 0; padding: 8px 14px; background: var(--alert); color: var(--white); }
+.ticket--canceled ul, .ticket--canceled .ticket-ifood, .ticket--canceled .ticket-name { text-decoration: line-through; opacity: 0.55; }
+.ticket--canceled header strong { text-decoration: line-through; }
+.ticket--canceled ul button { pointer-events: none; text-decoration: line-through; }
+.ticket-canceled { margin: 8px 14px 0; padding: 8px 10px; border-radius: 8px; background: var(--alert); color: var(--white); font-weight: 700; }

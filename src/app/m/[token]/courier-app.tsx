@@ -6,7 +6,7 @@ import { DeliveryCodeForm } from "@/components/delivery-code-form";
 import { IconCheck } from "@/components/icons";
 import { appleMapsUrl, collectText, routeUrl, wazeUrl } from "@/lib/courier-message";
 import { km, money } from "@/lib/money";
-import { paymentLabel } from "@/lib/order-format";
+import { dueCents, orderPayment } from "@/lib/order-format";
 import type { CourierCheck } from "@/lib/data/courier-checks";
 import type { Courier, CourierPayRule, Order, Store } from "@/lib/types";
 
@@ -58,7 +58,12 @@ export function CourierApp(props: {
       {open.length === 0 && <p className="mb-empty">Nenhuma entrega com você agora. Quando a loja mandar um pedido, ele aparece aqui e no seu WhatsApp.</p>}
 
       {open.map(({ order: o, code }) => {
-        const market = o.channel && o.channel !== "proprio";
+        const market = o.channel && o.channel !== "proprio" && !o.ifood;
+        // tira da lista e soma o repasse depois de finalizar
+        const finished = (how: string) => {
+          setOpen(open.filter((x) => x.order.id !== o.id));
+          setDone([{ orderCode: o.code, payoutCents: o.courierPayoutCents, how }, ...done]);
+        };
         return (
           <article key={o.id} className="mb-card">
             <div className="mb-card-top">
@@ -87,7 +92,10 @@ export function CourierApp(props: {
             {market && (
               <p className="mb-hint">Retirada no {CHANNEL[o.channel!]} já confirmada pela loja. Você só precisa do código que aparece no app do cliente.</p>
             )}
-            {checked && <DeliveryCodeForm
+            {o.ifood?.localizer && <p className="mb-hint">Telefone do cliente pelo iFood: {o.customerPhone}, localizador {o.ifood.localizer}.</p>}
+            {o.ifood?.notes && <p className="mb-hint">Observação: {o.ifood.notes}</p>}
+            {checked && o.ifood && <IfoodDelivered token={props.token} code={o.code} onDone={() => finished("iFood")} />}
+            {checked && !o.ifood && <DeliveryCodeForm
               expected={code}
               verify={
                 code === null
@@ -100,10 +108,7 @@ export function CourierApp(props: {
               }
               allowWithout={!market}
               help={market ? `O código que aparece no app do ${CHANNEL[o.channel!]} do cliente.` : undefined}
-              onDone={(how) => {
-                setOpen(open.filter((x) => x.order.id !== o.id));
-                setDone([{ orderCode: o.code, payoutCents: o.courierPayoutCents, how: how.code ? "código" : `sem código: ${how.reason}` }, ...done]);
-              }}
+              onDone={(how) => finished(how.code ? "código" : `sem código: ${how.reason}`)}
             />}
             {market && <small className="mb-hint">Pedido de marketplace só finaliza com o código, como no app do {CHANNEL[o.channel!]}. Problema na entrega: ligue para a loja.</small>}
           </article>
@@ -126,6 +131,29 @@ export function CourierApp(props: {
   );
 }
 
+/** Pedido do iFood com entrega própria: finaliza sem código. Se a chamada falhar, avisa o motoboy. */
+function IfoodDelivered({ token, code, onDone }: { token: string; code: string; onDone: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const send = async () => {
+    setBusy(true);
+    setError(null);
+    const res = await fetch("/api/motoboy/entrega", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token, pedido: code, reason: "iFood" }) }).catch(() => null);
+    if (res?.ok) return onDone();
+    const body = (await res?.json().catch(() => null)) as { erro?: string } | null | undefined;
+    setError(body?.erro ?? (res ? "Não foi possível finalizar. Tente de novo." : "Sem conexão. Tente de novo."));
+    setBusy(false);
+  };
+  return (
+    <>
+      {error && <p className="cx-alert" role="alert">{error}</p>}
+      <button type="button" className="btn btn--block" disabled={busy} onClick={() => void send()}>
+        <IconCheck size={14} /> {busy ? "Registrando…" : "Marcar como entregue"}
+      </button>
+    </>
+  );
+}
+
 const hhmm = (iso: string) => new Date(iso).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" });
 
 /** Total de itens para conferir na bag, separando bebidas (saem do balcão, não da cozinha). */
@@ -145,8 +173,8 @@ function Checklist({ token, orders, checked, check, onChecked }: { token: string
   const cash = orders.filter((o) => o.payment.channel !== "online" && o.payment.method === "dinheiro");
   const card = orders.filter((o) => o.payment.channel !== "online" && o.payment.method === "maquininha");
   const paid = orders.filter((o) => o.payment.channel === "online");
-  const sum = (l: Order[]) => l.reduce((t, o) => t + o.totalCents, 0);
-  const change = cash.reduce((t, o) => t + (o.payment.changeForCents ? o.payment.changeForCents - o.totalCents : 0), 0);
+  const sum = (l: Order[]) => l.reduce((t, o) => t + dueCents(o), 0);
+  const change = cash.reduce((t, o) => t + (o.payment.changeForCents ? o.payment.changeForCents - dueCents(o) : 0), 0);
   const all = orders.every((o) => marks.includes(o.code));
   const n = orders.length;
 
@@ -171,7 +199,8 @@ function Checklist({ token, orders, checked, check, onChecked }: { token: string
                     </li>
                   ))}
                 </ul>
-                <small>{paymentLabel(o.payment).text}, {money(o.totalCents)}</small>
+                {/* cobrança do iFood já traz o valor no texto */}
+                <small>{orderPayment(o).text}{o.ifood && o.payment.channel !== "online" ? "" : `, ${money(o.totalCents)}`}</small>
               </span>
             </label>
           </li>

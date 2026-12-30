@@ -20,7 +20,7 @@ export async function settleCourier(storeSlug: string, courierId: string, by: st
 
   return sql.begin(async (tx) => {
     const rows = await tx<{ code: string; payout: number; total_cents: number; cash: boolean }[]>`
-      select code, coalesce(courier_payout_cents, 0)::int as payout, total_cents,
+      select code, coalesce(courier_payout_cents, 0)::int as payout, coalesce((external->'payment'->>'pendingCents')::int, total_cents) as total_cents,
         (payment_method = 'dinheiro' and payment_status = 'na_entrega') as cash
       from orders
       where store_slug = ${storeSlug} and courier_id = ${courierId} and status = 'finalizado' and settlement_id is null

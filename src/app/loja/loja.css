@@ -205,12 +205,12 @@
 
 /* telas de 1366px (comum no computador do balcão): WhatsApp mais estreito para o kanban respirar */
 @media (max-width: 1500px) {
-  .work { grid-template-columns: minmax(0, 1fr) 420px; }
   .wa-body { grid-template-columns: 168px minmax(0, 1fr); }
   .board { padding: var(--s-sm) 12px 12px; }
   .columns { gap: 8px; }
   .order { padding: 10px; }
 }
+@media (min-width: 1181px) and (max-width: 1500px) { .work:not(.work--wa-closed) { grid-template-columns: minmax(0, 1fr) 420px; } }
 
 /* abas da conversa: conversa, pedido e cadastro abrem no lugar do chat */
 .wa-tabs { display: flex; gap: 2px; margin-top: 2px; border-bottom: 1px solid var(--rule); margin-bottom: -13px; }
@@ -614,3 +614,21 @@ dialog.new-order { width: min(1080px, calc(100vw - 24px)); }
 .conv-list { list-style: none; margin: 0; padding: 0; display: grid; }
 .conv-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 4px var(--s-md); align-items: center; padding: var(--s-sm) 0; border-bottom: 1px solid var(--line, rgba(34,28,25,.1)); }
 .conv-err { grid-column: 1 / -1; overflow-wrap: anywhere; }
+
+/* iFood */
+.order-note { display: block; font-size: var(--t-xs); color: var(--ink-2); font-style: italic; overflow-wrap: anywhere; }
+.order-unlinked { display: block; font-size: var(--t-xs); color: var(--alert-ink); }
+.ifood-pickup { margin: 0; padding: var(--s-xs) var(--s-sm); border-radius: var(--r-card); background: var(--paper-2); font-size: var(--t-sm); }
+.ifood-canceled { display: block; }
+.ifood-card { margin-top: var(--s-lg); padding-top: var(--s-md); border-top: 1px solid var(--rule); }
+.ifood-card .conv-token-head h3 { margin: 0; }
+.ifood-card .kv-list dd { min-width: 0; }
+/* avisos longos em etiqueta quebram linha no celular */
+.settings-section .tag, .ifood-status { white-space: normal; height: auto; line-height: 1.35; padding: 2px 8px; max-width: 100%; }
+.pdv-code { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-sm); margin: 0; font-size: var(--t-sm); overflow-wrap: anywhere; }
+
+/* celular: colunas do quadro uma embaixo da outra (o grid vem em style, daí o !important) */
+@media (max-width: 700px) {
+  .columns { grid-template-columns: minmax(0, 1fr) !important; min-height: 0; }
+  .columns .strip { writing-mode: horizontal-tb; justify-content: center; padding: var(--s-sm); }
+}

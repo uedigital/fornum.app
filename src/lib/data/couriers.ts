@@ -1,10 +1,11 @@
 // Motoboys da loja e as entregas deles. Só no servidor.
 // O link pessoal (token) é a credencial do motoboy: trocar o link derruba o anterior na hora.
 
+import { isDrinkName } from "@/lib/order-format";
 import { randomBytes } from "node:crypto";
 import { ready } from "@/lib/db";
 import { quote } from "@/lib/delivery";
-import type { Courier, DeliverySettings, DistanceBand, Order, OrderStatus, PaymentMethod } from "@/lib/types";
+import type { Courier, DeliverySettings, DistanceBand, IfoodInfo, Order, OrderStatus } from "@/lib/types";
 import { getFlags } from "./flags";
 import * as mock from "./mock";
 
@@ -97,7 +98,7 @@ export async function courierByToken(token: string): Promise<(StoreCourier & { s
 
 type ORow = {
   id: string; code: string; customer_id: string; customer_name: string; customer_phone: string; address: string | null; distance_km: string | null;
-  items: { name: string; detail?: string; qty: number; unitCents: number }[]; total_cents: number; payment_method: PaymentMethod;
+  items: { name: string; detail?: string; qty: number; unitCents: number; drink?: boolean }[]; total_cents: number; payment_method: Order["payment"]["method"]; origin: string | null; external: IfoodInfo | null;
   payment_status: "aprovado" | "na_entrega"; change_for_cents: number | null; status: OrderStatus; courier_payout_cents: number | null;
   delivery_fee_cents: number; promised_min: number; delivered_at: Date | null; delivery_proof: string | null;
 };
@@ -106,10 +107,11 @@ const toOrder = (r: ORow, delivery: { bands: DistanceBand[]; settings: DeliveryS
   const km = r.distance_km === null ? null : Number(r.distance_km);
   const band = km !== null ? quote(delivery.bands, delivery.settings, km) : null;
   return {
-    id: `db_${r.id}`, code: r.code, channel: "proprio", status: r.status, type: "delivery", customerId: `db_${r.customer_id}`, customerName: r.customer_name,
+    id: `db_${r.id}`, code: r.code, channel: r.origin === "ifood" ? "ifood" : "proprio",
+    ...(r.origin === "ifood" && r.external ? { ifood: r.external, origin: "ifood" as const, customerPhone: r.customer_phone } : {}), status: r.status, type: "delivery", customerId: `db_${r.customer_id}`, customerName: r.customer_name,
     address: r.address, distanceKm: km, deliveryFeeCents: r.delivery_fee_cents,
     courierPayoutCents: r.courier_payout_cents ?? (band && band.ok ? band.payoutCents : 0), courierId: null, totalCents: r.total_cents,
-    items: r.items.map((l) => ({ qty: l.qty, name: l.detail ? `${l.name} (${l.detail})` : l.name, unitCents: l.unitCents, drink: /600 ?ml|1 ?l\b|lata|refri|coca|guaran|pepsi/i.test(l.name) })),
+    items: r.items.map((l) => ({ qty: l.qty, name: l.detail ? `${l.name} (${l.detail})` : l.name, unitCents: l.unitCents, drink: l.drink ?? isDrinkName(l.name) })),
     payment: { method: r.payment_method, channel: r.payment_status === "aprovado" ? "online" : "na_entrega", status: r.payment_status, changeForCents: r.change_for_cents ?? undefined },
     createdAt: 0, promisedMin: r.promised_min,
   };
@@ -134,11 +136,14 @@ export async function courierOrders(storeSlug: string, courierId: string) {
 export async function finishDelivery(storeSlug: string, courierId: string, code: string, how: { code?: string; reason?: string }): Promise<string | null> {
   const sql = await ready();
   if (!sql) return "Sem banco.";
-  const [o] = await sql<{ customer_phone: string }[]>`
-    select customer_phone from orders where store_slug = ${storeSlug} and code = ${code} and courier_id = ${courierId} and status = 'entrega'`;
+  const [o] = await sql<{ customer_phone: string; origin: string }[]>`
+    select customer_phone, origin from orders where store_slug = ${storeSlug} and code = ${code} and courier_id = ${courierId} and status = 'entrega'`;
   if (!o) return "Esse pedido não está mais com você. Atualize a página.";
   let proof: string;
-  if (how.code !== undefined) {
+  if (o.origin === "ifood") {
+    // no iFood o telefone é um 0800: não existe o código dos 4 últimos números
+    proof = "pedido iFood";
+  } else if (how.code !== undefined) {
     if (!/^\d{4}$/.test(how.code)) return "O código tem 4 números.";
     if (o.customer_phone.replace(/\D/g, "").slice(-4) !== how.code) return "Código não confere. Peça de novo ao cliente.";
     proof = "código";
@@ -161,7 +166,7 @@ export async function shiftTotals(storeSlug: string) {
   return sql<{ courier_id: string; deliveries: { orderCode: string; payoutCents: number }[]; cash_cents: number }[]>`
     select courier_id,
       json_agg(json_build_object('orderCode', code, 'payoutCents', coalesce(courier_payout_cents, 0)) order by delivered_at) as deliveries,
-      coalesce(sum(total_cents) filter (where payment_method = 'dinheiro' and payment_status = 'na_entrega'), 0)::int as cash_cents
+      coalesce(sum(coalesce((external->'payment'->>'pendingCents')::int, total_cents)) filter (where payment_method = 'dinheiro' and payment_status = 'na_entrega'), 0)::int as cash_cents
     from orders
     where store_slug = ${storeSlug} and courier_id is not null and status = 'finalizado' and settlement_id is null
       and delivered_at > now() - interval '3 days'
@@ -173,7 +178,7 @@ export async function cashWithCouriers(storeSlug: string): Promise<number> {
   const sql = await ready();
   if (!sql) return 0;
   const [r] = await sql<{ c: number }[]>`
-    select coalesce(sum(total_cents), 0)::int as c from orders
+    select coalesce(sum(coalesce((external->'payment'->>'pendingCents')::int, total_cents)), 0)::int as c from orders
     where store_slug = ${storeSlug} and courier_id is not null and status = 'finalizado' and settlement_id is null
       and payment_method = 'dinheiro' and payment_status = 'na_entrega' and delivered_at > now() - interval '3 days'`;
   return r.c;

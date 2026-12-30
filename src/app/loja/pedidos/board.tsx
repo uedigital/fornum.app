@@ -15,7 +15,8 @@ import { courierMessage, deliveryCode, routeUrl, waLink } from "@/lib/courier-me
 import { DeliveryCodeForm } from "@/components/delivery-code-form";
 import { openChannel, type LojaMsg } from "@/lib/channel";
 import { useDiningSettings } from "@/lib/store-settings";
-import { clock, lateBy, paymentLabel, realNow } from "@/lib/order-format";
+import { clock, lateBy, orderPayment, realNow } from "@/lib/order-format";
+import { CancelIfoodDialog, IfoodPickup } from "./ifood-parts";
 import { scheduleText } from "@/lib/hours";
 import type {
   Courier,
@@ -68,7 +69,11 @@ type Action =
   | { t: "addAddress"; customerId: string; address: SavedAddress }
   | { t: "live"; order: LiveOrder }
   | { t: "dbStatus"; code: string; status: OrderStatus; courierId?: string | null }
-  | { t: "gone"; code: string };
+  | { t: "gone"; code: string }
+  | { t: "drop"; code: string }
+  | { t: "ifoodSync"; order: LiveOrder };
+
+type ClosedIfood = { code: string; status: "cancelado" | "finalizado"; reason: string | null };
 
 /** Pedido do cardápio que veio do banco (GET /api/pedidos). */
 type LiveOrder = Order & { customerPhone: string; createdAtIso: string };
@@ -104,7 +109,8 @@ function reducer(s: State, a: Action): State {
       if (!s.auto) {
         let threads = s.threads;
         const orders = s.orders.map((o) => {
-          if (o.status !== "analise") return o;
+          // pedido do iFood tem o próprio aceite automático, em Configurações
+          if (o.status !== "analise" || o.ifood) return o;
           threads = autoMsg(threads, o.customerId, `Pedido ${o.code} confirmado e enviado para a cozinha.`, time);
           return { ...o, status: "preparo" as const };
         });
@@ -252,6 +258,11 @@ function reducer(s: State, a: Action): State {
       if (!o) return s;
       return { ...s, orders: s.orders.filter((x) => x !== o), finalized: [{ ...o, status: "finalizado" }, ...s.finalized], selOrder: s.selOrder === o.id ? null : s.selOrder };
     }
+    case "drop":
+      return { ...s, orders: s.orders.filter((o) => o.code !== a.code), selOrder: s.orders.find((o) => o.id === s.selOrder)?.code === a.code ? null : s.selOrder };
+    case "ifoodSync":
+      // o estado oficial é o do iFood, gravado no banco: o cartão só copia
+      return { ...s, orders: s.orders.map((o) => (o.code === a.order.code && o.ifood ? { ...o, ...a.order, createdAt: o.createdAt } : o)) };
     case "dbStatus":
       // a cozinha marcou pronto (ou desfez) em outro aparelho
       return { ...s, orders: s.orders.map((o) => (o.code === a.code && o.id.startsWith("db_") ? { ...o, status: a.status, courierId: a.courierId ?? o.courierId } : o)) };
@@ -259,7 +270,7 @@ function reducer(s: State, a: Action): State {
       // pedido feito no cardápio: entra com o status do banco (ou vai direto para o preparo com o aceite automático)
       const o = a.order;
       const age = Math.max(0, Math.round((Date.now() - Date.parse(o.scheduledFor ?? o.createdAtIso)) / 60000));
-      const status: OrderStatus = o.status === "analise" && s.auto ? "preparo" : o.status;
+      const status: OrderStatus = o.status === "analise" && s.auto && !o.ifood ? "preparo" : o.status;
       const { customerPhone, createdAtIso, ...order } = o;
       void createdAtIso;
       const customers = s.customers[o.customerId]
@@ -272,7 +283,7 @@ function reducer(s: State, a: Action): State {
               registered: true, marketingOptIn: false,
             },
           };
-      return { ...s, orders: [...s.orders, { ...order, status, createdAt: s.now - age }], customers, seq: s.seq + 1 };
+      return { ...s, orders: [...s.orders, { ...order, ...(o.ifood ? { customerPhone } : {}), status, createdAt: s.now - age }], customers, seq: s.seq + 1 };
     }
     case "saveCustomer":
       return {
@@ -398,7 +409,7 @@ export function Board({ initial, products, menu, bands, settings, whatsapp, stor
   const [diningNow] = useDiningSettings(dining);
   const params = useSearchParams();
   const estado = params.get("estado");
-  const [s, dispatch] = useReducer(reducer, undefined, () => ({
+  const [s, rawDispatch] = useReducer(reducer, undefined, () => ({
     orders: estado === "vazio" ? [] : initial.orders,
     threads: initial.threads,
     now: initial.nowMin,
@@ -413,6 +424,8 @@ export function Board({ initial, products, menu, bands, settings, whatsapp, stor
     paused: false,
     customers: Object.fromEntries(initial.customers.map((c) => [c.id, c])),
   }));
+  const [cancelFor, setCancelFor] = useState<string | null>(null);
+  const [canceled, setCanceled] = useState<{ code: string; reason: string | null }[]>([]);
   const [sim, setSim] = useState(false);
   const [waOpen, setWaOpen] = useState(true);
   const [waDown, setWaDown] = useState(estado === "erro");
@@ -448,6 +461,47 @@ export function Board({ initial, products, menu, bands, settings, whatsapp, stor
     stateRef.current = s;
   }, [s]);
 
+  // ---------- iFood: nada muda só na tela; a ação vai para o servidor e o quadro segue o banco ----------
+  const pullNow = useRef<() => void>(() => {});
+  const ifoodBusy = useRef(new Set<string>());
+  const ifoodAct = async (o: Order, acao: "aceitar" | "pronto" | "despachar" | "entregue", motoboy?: string) => {
+    if (ifoodBusy.current.has(o.code)) return;
+    ifoodBusy.current.add(o.code);
+    try {
+      const res = await fetch(`/api/pedidos/ifood/${encodeURIComponent(o.code)}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ loja: store.slug, acao, motoboy }) });
+      if (!res.ok) return setToast(((await res.json().catch(() => ({}))) as { erro?: string }).erro ?? `Não foi possível gravar ${o.code}.`);
+      setToast(acao === "entregue" ? `${o.code} finalizado.` : `${o.code}: enviado ao iFood, aguardando a confirmação.`);
+      if (acao === "despachar" && motoboy) setSent({ orderId: o.id, courierId: motoboy });
+      pullNow.current();
+    } catch {
+      setToast("Sem conexão. Tente de novo.");
+    } finally {
+      ifoodBusy.current.delete(o.code);
+    }
+  };
+  // o que mudaria a coluna de um pedido do iFood vira pedido ao iFood
+  const dispatch = (a: Action) => {
+    if (a.t === "accept" || a.t === "reject" || a.t === "advance" || a.t === "move") {
+      const o = stateRef.current.orders.find((x) => x.id === a.id);
+      if (o?.ifood) {
+        if (a.t === "reject") return setCancelFor(o.code);
+        if (a.t === "accept") return void ifoodAct(o, "aceitar");
+        const to = a.t === "move" ? a.to : o.status === "pronto" ? (o.type === "delivery" ? "entrega" : "finalizado") : NEXT[o.status];
+        const courier = a.courierId;
+        if (o.status === "analise" && to === "preparo") return void ifoodAct(o, "aceitar");
+        if (ORDER_RANK[to] < ORDER_RANK[o.status]) return setToast(`${o.code} é do iFood: não volta de etapa.`);
+        if (to === "pronto") return void ifoodAct(o, "pronto");
+        if (to === "entrega") {
+          if (o.ifood.deliveredBy !== "MERCHANT") return setToast(`${o.code}: quem leva é o entregador do iFood.`);
+          return void ifoodAct(o, "despachar", courier);
+        }
+        if (to === "finalizado") return void ifoodAct(o, "entregue");
+        return setToast(`${o.code}: aceite o pedido primeiro.`);
+      }
+    }
+    rawDispatch(a);
+  };
+
   // relógio: 1 min real por minuto; na simulação, 1 min a cada 1,5 s
   // sem exemplo, vale o relógio de Brasília
   const realClock = !initial.demo && !sim;
@@ -474,6 +528,7 @@ export function Board({ initial, products, menu, bands, settings, whatsapp, stor
         setToast(`Novo pedido ${order.code}, ${order.customerName}, ${money(order.totalCents)}`);
       }
       for (const o of st.orders) {
+        if (o.ifood) continue;
         const age = st.now - o.createdAt;
         if (o.status === "preparo" && age > 14 && Math.random() < 0.35) dispatch({ t: "advance", id: o.id });
         else if (o.status === "pronto" && Math.random() < 0.4)
@@ -498,7 +553,7 @@ export function Board({ initial, products, menu, bands, settings, whatsapp, stor
       if (m.kind === "hello") ch.post({ kind: "snapshot", orders: st.orders, now: st.now });
       if (m.kind === "bump") {
         const o = st.orders.find((x) => x.id === m.id);
-        if (o && o.status === "preparo") {
+        if (o && o.status === "preparo" && !o.ifood) {
           dispatch({ t: "advance", id: m.id });
           setToast(`Cozinha: ${o.code} pronto.`);
         }
@@ -519,6 +574,7 @@ export function Board({ initial, products, menu, bands, settings, whatsapp, stor
   // pedidos do cardápio: busca no banco a cada 4 s (com o Supabase Realtime, vira aviso na hora)
   const seenRef = useRef<Set<string>>(new Set(initial.orders.map((o) => o.code)));
   const [liveOn, setLiveOn] = useState<boolean | null>(null);
+  const ifoodSeen = useRef<Map<string, string>>(new Map());
   useEffect(() => {
     let stop = false;
     const pull = async () => {
@@ -527,11 +583,23 @@ export function Board({ initial, products, menu, bands, settings, whatsapp, stor
         if (res.status === 503 || res.status === 401) return setLiveOn(false);
         if (!res.ok) return;
         setLiveOn(true);
-        const { orders } = (await res.json()) as { orders: LiveOrder[] };
+        const { orders, ifoodFechados = [] } = (await res.json()) as { orders: LiveOrder[]; ifoodFechados?: ClosedIfood[] };
         // no quadro e fora da lista do banco: finalizado (link do motoboy) ou cancelado em outro aparelho
         const inDb = new Set(orders.map((o) => o.code));
         for (const local of stateRef.current.orders) {
           const recent = Date.now() - (patchedAt.current.get(local.code) ?? 0) < 8000;
+          if (local.ifood) {
+            if (inDb.has(local.code) || stop) continue;
+            const closed = ifoodFechados.find((c) => c.code === local.code);
+            if (closed?.status === "cancelado") {
+              dispatch({ t: "drop", code: local.code });
+              setCanceled((l) => [...l.filter((c) => c.code !== local.code), { code: local.code, reason: closed.reason }]);
+            } else {
+              dispatch({ t: "gone", code: local.code });
+              setToast(`${local.code} concluído.`);
+            }
+            continue;
+          }
           if (local.id.startsWith("db_") && !inDb.has(local.code) && !recent) {
             externallyDone.current.add(local.code);
             lastStatus.current.set(local.code, "finalizado");
@@ -541,6 +609,13 @@ export function Board({ initial, products, menu, bands, settings, whatsapp, stor
         }
         for (const o of orders) {
           if (stop) break;
+          if (o.ifood) {
+            const json = JSON.stringify(o);
+            const known = seenRef.current.has(o.code);
+            if (known && ifoodSeen.current.get(o.code) !== json) dispatch({ t: "ifoodSync", order: o });
+            ifoodSeen.current.set(o.code, json);
+            if (known) continue;
+          }
           if (seenRef.current.has(o.code)) {
             const local = stateRef.current.orders.find((x) => x.code === o.code);
             const recent = Date.now() - (patchedAt.current.get(o.code) ?? 0) < 8000;
@@ -553,13 +628,17 @@ export function Board({ initial, products, menu, bands, settings, whatsapp, stor
           }
           seenRef.current.add(o.code);
           dispatch({ t: "live", order: o });
-          if (!ownCodes.current.has(o.code) && o.origin !== "balcao" && o.origin !== "telefone") ring();
+          if (o.ifood && (o.status !== "analise" || o.ifood.waiting)) {
+            // já aceito sozinho pelo iFood: um aviso só (e só para o que acabou de chegar)
+            if (soundOnRef.current && Date.now() - Date.parse(o.createdAtIso) < 120_000) void playOrderAlert();
+          } else if (!ownCodes.current.has(o.code) && o.origin !== "balcao" && o.origin !== "telefone") ring();
           setToast(`Novo pedido ${o.code}, ${o.customerName}, ${money(o.totalCents)}`);
         }
       } catch {
         /* sem rede: tenta de novo */
       }
     };
+    pullNow.current = () => void pull();
     void pull();
     const id = window.setInterval(pull, 4000);
     return () => {
@@ -575,8 +654,8 @@ export function Board({ initial, products, menu, bands, settings, whatsapp, stor
   useEffect(() => {
     // chave: status e, em entrega, o motoboy (trocar de motoboy também grava)
     const now = new Map<string, string>();
-    for (const o of s.orders) if (o.id.startsWith("db_")) now.set(o.code, o.status === "entrega" ? `entrega|${o.courierId ?? ""}` : o.status);
-    for (const o of s.finalized) if (o.id.startsWith("db_")) now.set(o.code, "finalizado");
+    for (const o of s.orders) if (o.id.startsWith("db_") && !o.ifood) now.set(o.code, o.status === "entrega" ? `entrega|${o.courierId ?? ""}` : o.status);
+    for (const o of s.finalized) if (o.id.startsWith("db_") && !o.ifood) now.set(o.code, "finalizado");
     const send = (code: string, key: string) => {
       patchedAt.current.set(code, Date.now());
       const [status, motoboy] = key.split("|") as [OrderStatus, string?];
@@ -641,17 +720,21 @@ export function Board({ initial, products, menu, bands, settings, whatsapp, stor
   // pedido parado em Em análise: alarme e recado em repetição até alguém aceitar; a aba mostra quantos esperam
   // pedidos de exemplo que já abrem na tela não disparam alarme; pedidos reais (e os da simulação) sim
   const examples = useMemo(() => new Set(initial.orders.filter((o) => !o.id.startsWith("db_")).map((o) => o.id)), [initial.orders]);
-  // pedido lançado pela equipe (balcão ou telefone, em qualquer computador) não dispara alarme: só o que chega do cardápio
-  const waiting = s.orders.filter((o) => o.status === "analise" && !ownCodes.current.has(o.code) && !examples.has(o.id) && o.origin !== "balcao" && o.origin !== "telefone").length;
+  // pedido lançado pela equipe (balcão ou telefone, em qualquer computador) não dispara alarme: só o que chega do cardápio e do iFood
+  const pendingAccept = s.orders.filter((o) => o.status === "analise" && !o.ifood?.waiting && !ownCodes.current.has(o.code) && !examples.has(o.id) && o.origin !== "balcao" && o.origin !== "telefone");
+  const waitingIfood = pendingAccept.filter((o) => o.ifood).length;
+  // o aceite automático do quadro não vale para o iFood
+  const waiting = s.auto ? waitingIfood : pendingAccept.length;
+  const analiseOpen = s.analiseOpen || waitingIfood > 0;
   useEffect(() => {
     const base = "Pedidos · Fornum";
     document.title = waiting ? `(${waiting}) Pedido novo · Fornum` : base;
     return () => { document.title = base; };
   }, [waiting]);
   useEffect(() => {
-    if (soundOn && soundOk && !s.auto && waiting > 0) startOrderLoop();
+    if (soundOn && soundOk && waiting > 0) startOrderLoop();
     else stopOrderLoop();
-  }, [soundOn, soundOk, s.auto, waiting]);
+  }, [soundOn, soundOk, waiting]);
   useEffect(() => () => stopOrderLoop(), []);
   const finalizedCount = s.finalizedBase + s.finalized.length;
   const thread = s.threads.find((t) => t.id === s.selThread) ?? null;
@@ -668,13 +751,16 @@ export function Board({ initial, products, menu, bands, settings, whatsapp, stor
   const moveTo = (id: string, to: OrderStatus) => {
     const o = s.orders.find((x) => x.id === id);
     if (!o || o.status === to) return;
+    if (o.ifood && (to === "finalizado" || ORDER_RANK[to] < ORDER_RANK[o.status])) return dispatch({ t: "move", id, to });
     if (to === "entrega") {
+      if (o.ifood && o.ifood.deliveredBy !== "MERCHANT") return setToast(`${o.code}: quem leva é o entregador do iFood.`);
       if (o.type !== "delivery") return setToast(`${o.code} é ${o.type === "mesa" ? `da mesa ${o.tableNumber}` : "retirada"}: não sai para entrega.`);
       return setPickCourierFor(o.id);
     }
     if (to === "finalizado" && o.type === "delivery") {
       return setToast(`Entrega só finaliza com o código do cliente. Abra ${o.code} em Em entrega e digite o código.`);
     }
+    if (o.ifood) return dispatch({ t: "move", id, to });
     const back = ORDER_RANK[to] < ORDER_RANK[o.status];
     dispatch({ t: "move", id, to });
     if (to === "finalizado") setToast(`${o.code} finalizado.`);
@@ -710,13 +796,20 @@ export function Board({ initial, products, menu, bands, settings, whatsapp, stor
     "data-dragging": dragId === o.id || undefined,
   });
   const backButton = (o: Order) =>
-    s.selOrder === o.id && PREV[o.status] ? (
+    s.selOrder === o.id && PREV[o.status] && !o.ifood ? (
       <button type="button" className="btn btn--ghost btn--sm back-btn" onClick={() => moveTo(o.id, PREV[o.status]!)}>
         Voltar para {COL_LABEL[PREV[o.status]!]}
       </button>
     ) : null;
 
-  const cols = s.analiseOpen ? "repeat(4, minmax(0, 1fr)) 44px" : "44px repeat(3, minmax(0, 1fr)) 44px";
+  const cancelButton = (o: Order) =>
+    s.selOrder === o.id && o.ifood ? (
+      <button type="button" className="btn btn--ghost btn--sm back-btn" disabled={!!o.ifood.waiting} onClick={() => setCancelFor(o.code)}>
+        Cancelar no iFood
+      </button>
+    ) : null;
+
+  const cols = analiseOpen ? "repeat(4, minmax(0, 1fr)) 44px" : "44px repeat(3, minmax(0, 1fr)) 44px";
 
   return (
     <StoreSlug.Provider value={store.slug}>
@@ -791,11 +884,22 @@ export function Board({ initial, products, menu, bands, settings, whatsapp, stor
           </div>
         )}
 
-        {soundOn && soundOk && !s.auto && waiting > 0 && (
+        {canceled.length > 0 && (
+          <div className="notice notice--alert" role="alert">
+            <IconAlert size={18} />
+            <span>
+              {canceled.map((c) => (
+                <span key={c.code} className="ifood-canceled"><strong>{c.code} foi cancelado no iFood.</strong> {c.reason ?? ""} Avise a cozinha.</span>
+              ))}
+            </span>
+            <button type="button" className="btn btn--ghost" onClick={() => setCanceled([])}>Entendi</button>
+          </div>
+        )}
+        {soundOn && soundOk && waiting > 0 && (
           <div className="notice notice--alert" role="status">
             <IconAlert size={18} />
             <span>
-              <strong>Alarme tocando: {waiting === 1 ? "1 pedido do cardápio espera" : `${waiting} pedidos do cardápio esperam`} aceite em Em análise.</strong> Ele para quando todos forem aceitos ou cancelados.
+              <strong>Alarme tocando: {waiting === 1 ? "1 pedido espera" : `${waiting} pedidos esperam`} aceite em Em análise.</strong> Ele para quando todos forem aceitos ou cancelados.
             </span>
           </div>
         )}
@@ -817,7 +921,7 @@ export function Board({ initial, products, menu, bands, settings, whatsapp, stor
         )}
 
         <div className="columns" style={{ gridTemplateColumns: cols }}>
-          {s.analiseOpen ? (
+          {analiseOpen ? (
             <Column title="Em análise" count={analise.length} onCollapse={() => dispatch({ t: "analise", open: false })} drop={dropProps("analise")}>
               {analise.length === 0 ? (
                 <p className="empty">
@@ -828,8 +932,8 @@ export function Board({ initial, products, menu, bands, settings, whatsapp, stor
                   <div key={o.id} className="card-wrap" {...dragProps(o)}>
                     <OrderCard o={o} now={s.now} selected={s.selOrder === o.id} onPick={() => dispatch({ t: "pickOrder", id: o.id })} courier="" />
                     <div className="card-actions">
-                      <button type="button" className="btn btn--sm" onClick={() => dispatch({ t: "reject", id: o.id })}>Recusar</button>
-                      <button type="button" className="btn btn--sm btn--strong" onClick={() => dispatch({ t: "accept", id: o.id })}>
+                      <button type="button" className="btn btn--sm" disabled={!!o.ifood?.waiting} onClick={() => dispatch({ t: "reject", id: o.id })}>Recusar</button>
+                      <button type="button" className="btn btn--sm btn--strong" disabled={!!o.ifood?.waiting} onClick={() => dispatch({ t: "accept", id: o.id })}>
                         Aceitar {o.code}
                       </button>
                     </div>
@@ -851,11 +955,12 @@ export function Board({ initial, products, menu, bands, settings, whatsapp, stor
               <div key={o.id} className="card-wrap" {...dragProps(o)}>
                 <OrderCard o={o} now={s.now} selected={s.selOrder === o.id} onPick={() => dispatch({ t: "pickOrder", id: o.id })} courier="" />
                 {s.selOrder === o.id && (
-                  <button type="button" className="btn btn--sm btn--block" onClick={() => dispatch({ t: "advance", id: o.id })}>
+                  <button type="button" className="btn btn--sm btn--block" disabled={!!o.ifood?.waiting} onClick={() => dispatch({ t: "advance", id: o.id })}>
                     <IconCheck size={14} /> Marcar como pronto
                   </button>
                 )}
                 {backButton(o)}
+                {cancelButton(o)}
               </div>
             ))}
           </Column>
@@ -865,12 +970,16 @@ export function Board({ initial, products, menu, bands, settings, whatsapp, stor
             {by("pronto").map((o) => (
               <div key={o.id} className="card-wrap" {...dragProps(o)}>
                 <OrderCard o={o} now={s.now} selected={s.selOrder === o.id} onPick={() => dispatch({ t: "pickOrder", id: o.id })} courier="" />
-                {o.type === "delivery" ? (
+                {o.ifood?.deliveredBy === "IFOOD" ? (
+                  <IfoodPickup code={o.ifood.pickupCode} />
+                ) : o.type === "delivery" ? (
                   <Dispatch
                     couriers={couriersFor(o)}
+                    busy={!!o.ifood?.waiting}
                     onGo={(cid) => {
                       dispatch({ t: "advance", id: o.id, courierId: cid });
-                      setSent({ orderId: o.id, courierId: cid });
+                      // no iFood o resumo abre depois que o iFood aceita a saída
+                      if (!o.ifood) setSent({ orderId: o.id, courierId: cid });
                     }}
                   />
                 ) : (
@@ -879,6 +988,7 @@ export function Board({ initial, products, menu, bands, settings, whatsapp, stor
                   </button>
                 )}
                 {backButton(o)}
+                {cancelButton(o)}
               </div>
             ))}
           </Column>
@@ -888,8 +998,14 @@ export function Board({ initial, products, menu, bands, settings, whatsapp, stor
             {by("entrega").map((o) => (
               <div key={o.id} className="card-wrap" {...dragProps(o)}>
                 <OrderCard o={o} now={s.now} selected={s.selOrder === o.id} onPick={() => dispatch({ t: "pickOrder", id: o.id })} courier={courierName(o.courierId)} />
-                {s.selOrder === o.id && <DeliveryCodeForm compact expected={codeOf(o)} onDone={(how) => finish(o, how)} />}
+                {s.selOrder === o.id && !o.ifood && <DeliveryCodeForm compact expected={codeOf(o)} onDone={(how) => finish(o, how)} />}
+                {s.selOrder === o.id && o.ifood && (
+                  <button type="button" className="btn btn--sm btn--block" onClick={() => dispatch({ t: "advance", id: o.id })}>
+                    <IconCheck size={14} /> Marcar como entregue
+                  </button>
+                )}
                 {backButton(o)}
+                {cancelButton(o)}
               </div>
             ))}
           </Column>
@@ -961,7 +1077,7 @@ export function Board({ initial, products, menu, bands, settings, whatsapp, stor
           onCancel={() => setPickCourierFor(null)}
           onPick={(cid) => {
             dispatch({ t: "move", id: pickCourierFor, to: "entrega", courierId: cid });
-            setSent({ orderId: pickCourierFor, courierId: cid });
+            if (!s.orders.find((o) => o.id === pickCourierFor)?.ifood) setSent({ orderId: pickCourierFor, courierId: cid });
             setPickCourierFor(null);
           }}
         />
@@ -972,6 +1088,18 @@ export function Board({ initial, products, menu, bands, settings, whatsapp, stor
           courier={initial.couriers.find((c) => c.id === sent.courierId)!}
           store={store}
           onClose={() => setSent(null)}
+        />
+      )}
+      {cancelFor && (
+        <CancelIfoodDialog
+          storeSlug={store.slug}
+          code={cancelFor}
+          onClose={() => setCancelFor(null)}
+          onSent={() => {
+            setToast(`${cancelFor}: cancelamento enviado, aguardando o iFood.`);
+            setCancelFor(null);
+            pullNow.current();
+          }}
         />
       )}
       {newOpen && (
@@ -1016,7 +1144,8 @@ function Column({ title, count, onCollapse, children, drop }: { title: string; c
 function OrderCard({ o, now, selected, onPick, courier }: { o: Order; now: number; selected: boolean; onPick: () => void; courier: string }) {
   const age = now - o.createdAt;
   const late = lateBy(o, now);
-  const pay = paymentLabel(o.payment);
+  const pay = orderPayment(o);
+  const x = o.ifood;
   return (
     <button type="button" className="order" aria-current={selected || undefined} onClick={onPick}>
       <span className="order-top">
@@ -1027,8 +1156,13 @@ function OrderCard({ o, now, selected, onPick, courier }: { o: Order; now: numbe
       {o.status !== "entrega" && o.status !== "pronto" && (
         <span className="order-items">
           {o.items.map((i, k) => (
-            <span key={k}>{i.qty}x {i.name}</span>
+            <span key={k}>
+              {i.qty}x {i.name}
+              {i.note && <small className="order-note">{i.note}</small>}
+              {i.unlinked && <small className="order-unlinked">sem vínculo com o cardápio</small>}
+            </span>
           ))}
+          {x?.notes && <small className="order-note">{x.notes}</small>}
         </span>
       )}
       <dl className="facts">
@@ -1041,6 +1175,11 @@ function OrderCard({ o, now, selected, onPick, courier }: { o: Order; now: numbe
           <>
             <dt>Retirada</dt>
             <dd>na loja</dd>
+          </>
+        ) : x?.deliveredBy === "IFOOD" ? (
+          <>
+            <dt>Entrega</dt>
+            <dd>pelo iFood</dd>
           </>
         ) : (
           <>
@@ -1080,7 +1219,12 @@ function OrderCard({ o, now, selected, onPick, courier }: { o: Order; now: numbe
           </span>
         )}
         {o.scheduledFor && <span className="tag">Agendado para {scheduleText(o.scheduledFor)}</span>}
-        {o.channel && o.channel !== "proprio" && <span className="tag tag--accent">{o.channel === "ifood" ? "iFood" : "99Food"}</span>}
+        {o.channel && o.channel !== "proprio" && <span className="tag tag--accent">{o.channel === "ifood" ? (x ? `iFood #${x.displayId}` : "iFood") : "99Food"}</span>}
+        {x?.deliveredBy === "IFOOD" && <span className="tag">Entrega iFood{x.pickupCode ? `, coleta ${x.pickupCode}` : ""}</span>}
+        {x?.deliveredBy === "MERCHANT" && <span className="tag">Entrega própria</span>}
+        {x && o.type === "retirada" && x.pickupCode && <span className="tag">Coleta {x.pickupCode}</span>}
+        {x?.waiting && <span className="tag tag--muted">Aguardando o iFood</span>}
+        {x?.notice && <span className="tag tag--alert">{x.notice}</span>}
         {o.status === "pronto" && o.customerNotified && <span className="tag">Cliente avisado</span>}
         {o.type === "mesa" ? (
           <span className="tag tag--muted">Conta na mesa</span>
@@ -1092,7 +1236,7 @@ function OrderCard({ o, now, selected, onPick, courier }: { o: Order; now: numbe
   );
 }
 
-function Dispatch({ couriers, onGo }: { couriers: Courier[]; onGo: (id: string) => void }) {
+function Dispatch({ couriers, onGo, busy }: { couriers: Courier[]; onGo: (id: string) => void; busy?: boolean }) {
   const [cid, setCid] = useState(couriers[0]?.id ?? "");
   if (couriers.length === 0)
     return <p className="muted" style={{ fontSize: "var(--t-sm)", margin: 0 }}>Cadastre um motoboy em Motoboys para despachar.</p>;
@@ -1104,7 +1248,7 @@ function Dispatch({ couriers, onGo }: { couriers: Courier[]; onGo: (id: string) 
           <option key={c.id} value={c.id}>{c.name}</option>
         ))}
       </select>
-      <button type="button" className="btn btn--sm btn--strong" onClick={() => onGo(cid)}>Saiu para entrega</button>
+      <button type="button" className="btn btn--sm btn--strong" disabled={busy} onClick={() => onGo(cid)}>Saiu para entrega</button>
     </div>
   );
 }
@@ -1407,11 +1551,13 @@ function AddressHint({ text, saved, bands, settings, onSave }: { text: string; s
 
 function OrderView({ order: o, now, courier, onAdvance, code, onFinish }: { order: Order; now: number; courier: string; onAdvance: () => void; code: string; onFinish: (how: { code: boolean; reason?: string }) => void }) {
   const subtotal = o.items.reduce((t, i) => t + i.qty * i.unitCents, 0);
-  const pay = paymentLabel(o.payment);
+  const pay = orderPayment(o);
+  const x = o.ifood;
   const late = lateBy(o, now);
   const next: Partial<Record<OrderStatus, string>> = {
     preparo: "Marcar como pronto",
     pronto: o.type === "retirada" ? "Cliente retirou" : "",
+    ...(x ? { entrega: "Marcar como entregue" } : {}),
   };
   return (
     <div className="wa-detail">
@@ -1420,7 +1566,11 @@ function OrderView({ order: o, now, courier, onAdvance, code, onFinish }: { orde
         <span className="muted num">Feito às {clock(o.createdAt)}, há {now - o.createdAt} min</span>
         {late > 0 && <span className="tag tag--alert"><IconAlert size={12} />Passou {late} min do previsto</span>}
         {o.scheduledFor && <span className="tag">Agendado para {scheduleText(o.scheduledFor)}</span>}
+        {x && <span className="tag tag--accent">iFood #{x.displayId}</span>}
+        {x?.waiting && <span className="tag tag--muted">Aguardando o iFood</span>}
       </div>
+      {x?.notice && <p className="notice notice--alert">{x.notice}</p>}
+      {x?.notes && <p className="notice">{x.notes}</p>}
 
       <section aria-label="Itens">
         <h3>Itens</h3>
@@ -1428,7 +1578,7 @@ function OrderView({ order: o, now, courier, onAdvance, code, onFinish }: { orde
           {o.items.map((i, k) => (
             <li key={k}>
               <span className="num">{i.qty}x</span>
-              <span>{i.name}{i.note && <small>{i.note}</small>}</span>
+              <span>{i.name}{i.note && <small>{i.note}</small>}{i.unlinked && <small>sem vínculo com o cardápio</small>}</span>
               <span className="num">{money(i.qty * i.unitCents)}</span>
             </li>
           ))}
@@ -1439,12 +1589,20 @@ function OrderView({ order: o, now, courier, onAdvance, code, onFinish }: { orde
           {o.type === "delivery" && (
             <>
               <dt>Taxa de entrega{o.distanceKm !== null ? `, ${km(o.distanceKm)}` : ""}</dt>
-              <dd>{o.deliveryFeeCents ? money(o.deliveryFeeCents) : "grátis"}</dd>
+              <dd>{x?.deliveredBy === "IFOOD" ? "pelo iFood" : o.deliveryFeeCents ? money(o.deliveryFeeCents) : "grátis"}</dd>
             </>
           )}
-          <dt><strong>Total</strong></dt>
+          {x && x.benefits.merchantCents > 0 && (
+            <>
+              <dt>Desconto da loja</dt>
+              <dd>−{money(x.benefits.merchantCents)}</dd>
+            </>
+          )}
+          <dt><strong>{x ? "Venda da loja" : "Total"}</strong></dt>
           <dd><strong>{money(o.totalCents)}</strong></dd>
         </dl>
+        {x && x.benefits.ifoodCents > 0 && <p className="muted">Cupom do iFood de {money(x.benefits.ifoodCents)}: o iFood repassa esse valor à loja.</p>}
+        {x && x.totals.additionalFeesCents > 0 && <p className="muted">Taxa de serviço do iFood ({money(x.totals.additionalFeesCents)}) não entra na venda da loja.</p>}
       </section>
 
       <section aria-label="Pagamento">
@@ -1454,7 +1612,12 @@ function OrderView({ order: o, now, courier, onAdvance, code, onFinish }: { orde
 
       <section aria-label={o.type === "delivery" ? "Entrega" : "Retirada"}>
         <h3>{o.type === "delivery" ? "Entrega" : "Retirada"}</h3>
-        {o.type === "delivery" ? (
+        {x?.deliveredBy === "IFOOD" ? (
+          <>
+            <p style={{ fontSize: "var(--t-sm)" }}>{o.address}</p>
+            <IfoodPickup code={x.pickupCode} />
+          </>
+        ) : o.type === "delivery" ? (
           <dl className="kv">
             <dt>Endereço</dt>
             <dd>{o.address ?? "não informado"}</dd>
@@ -1477,8 +1640,8 @@ function OrderView({ order: o, now, courier, onAdvance, code, onFinish }: { orde
           <IconCheck size={14} /> {next[o.status]}
         </button>
       )}
-      {o.status === "entrega" && <DeliveryCodeForm expected={code} onDone={onFinish} />}
-      {o.status === "pronto" && o.type === "delivery" && (
+      {o.status === "entrega" && !x && <DeliveryCodeForm expected={code} onDone={onFinish} />}
+      {o.status === "pronto" && o.type === "delivery" && x?.deliveredBy !== "IFOOD" && (
         <p className="muted" style={{ fontSize: "var(--t-xs)" }}>Escolha o motoboy no cartão do pedido, na coluna Pronto.</p>
       )}
     </div>
@@ -1625,7 +1788,8 @@ function WebPanel(props: {
   const { order, customer } = props;
   const [view, setView] = useState<"whatsapp" | "pedido" | "cliente">("whatsapp");
   const current = !order ? "whatsapp" : view;
-  const digits = customer?.phone.replace(/\D/g, "") ?? "";
+  // no iFood o telefone é um 0800 com localizador: não tem conversa no WhatsApp
+  const digits = order?.ifood ? "" : customer?.phone.replace(/\D/g, "") ?? "";
   const pseudo: WaThread | null = customer
     ? { id: `web-${customer.id}`, customerId: customer.id, name: customer.name, phone: customer.phone, kind: "cliente", kindLabel: "", info: "", orderCode: order?.code ?? null, unread: 0, messages: [] }
     : null;
@@ -1647,7 +1811,7 @@ function WebPanel(props: {
                 <strong>{order.customerName}</strong>
                 <span className="muted num" style={{ fontSize: "var(--t-xs)" }}>{order.code}</span>
               </div>
-              <p className="num">{customer?.phone ?? "Telefone não informado"}</p>
+              <p className="num">{order.ifood ? (order.ifood.localizer ? `${order.customerPhone}, localizador ${order.ifood.localizer}` : order.customerPhone) : customer?.phone ?? "Telefone não informado"}</p>
             </>
           ) : (
             <p>Clique num pedido do kanban para ver os detalhes e abrir a conversa do cliente.</p>
@@ -1655,7 +1819,7 @@ function WebPanel(props: {
           <div className="wa-tabs" role="tablist" aria-label="Painel ao lado do kanban">
             <button type="button" role="tab" aria-selected={current === "whatsapp"} onClick={() => setView("whatsapp")}>WhatsApp</button>
             {order && <button type="button" role="tab" aria-selected={current === "pedido"} onClick={() => setView("pedido")}>Pedido {order.code}</button>}
-            {order && customer && <button type="button" role="tab" aria-selected={current === "cliente"} onClick={() => setView("cliente")}>Cliente</button>}
+            {order && customer && !order.ifood && <button type="button" role="tab" aria-selected={current === "cliente"} onClick={() => setView("cliente")}>Cliente</button>}
           </div>
         </div>
         {current === "whatsapp" && (
@@ -1683,7 +1847,7 @@ function WebPanel(props: {
         {current === "pedido" && order && (
           <OrderView order={order} now={props.now} courier={props.courierName(order.courierId)} onAdvance={() => props.onAdvance(order.id)} code={props.codeOf(order)} onFinish={(how) => props.onFinish(order, how)} />
         )}
-        {current === "cliente" && pseudo && (
+        {current === "cliente" && pseudo && !order?.ifood && (
           <CustomerView
             key={pseudo.id}
             thread={pseudo}
@@ -1853,7 +2017,7 @@ function FinalizedDialog({ open, onClose, list, base, courierName }: { open: boo
             {list.map((o) => (
               <li key={o.id}>
                 <strong className="num">{o.code}</strong> {o.customerName}
-                <span className="muted">{o.type === "retirada" ? "retirada" : `entregue por ${courierName(o.courierId)}`}</span>
+                <span className="muted">{o.type === "retirada" ? "retirada" : o.ifood?.deliveredBy === "IFOOD" ? "entregue pelo iFood" : `entregue por ${courierName(o.courierId)}`}</span>
                 <span className="num">{money(o.totalCents)}</span>
               </li>
             ))}

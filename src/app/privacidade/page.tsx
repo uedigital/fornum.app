@@ -33,6 +33,11 @@ export default function Privacidade() {
         <li>Se você aceitar os cookies: os identificadores de clique e os cookies de anúncios do Meta e do TikTok, gravados junto com o pedido.</li>
       </ul>
       <p>
+        Nas lojas que vendem pelo iFood, os pedidos feitos lá chegam ao Fornum com o nome do cliente, o telefone mascarado do iFood (um 0800 com localizador), o
+        endereço de entrega, os itens, os valores e a forma de pagamento, para a loja preparar e entregar. Esses clientes não entram no cadastro de clientes da loja
+        nem na medição de anúncios. O tratamento dos dados dentro do aplicativo do iFood segue a política de privacidade do iFood.
+      </p>
+      <p>
         Os dados do cartão são digitados direto no formulário seguro do Mercado Pago. O Fornum não recebe nem guarda o número do cartão nem o código de segurança.
       </p>
       <h3>Equipe da loja</h3>
@@ -77,6 +82,7 @@ export default function Privacidade() {
       <h2>4. Com quem compartilhamos</h2>
       <ul>
         <li><strong>A loja</strong> em que você pediu, e o motoboy que vai entregar (nome, endereço, itens e forma de pagamento do pedido).</li>
+        <li><strong>iFood</strong>, só nas lojas que vendem por lá: o Fornum recebe os pedidos e devolve o andamento deles (aceito, pronto, saiu para entrega ou cancelado).</li>
         <li><strong>Mercado Pago</strong>, para processar Pix e cartão (nome, e-mail, telefone e valor do pedido).</li>
         <li><strong>Google</strong> (Maps e login com Google), para calcular a distância até o endereço e permitir a entrada no painel com a conta Google.</li>
         <li><strong>WhatsApp</strong>, quando a loja ou o motoboy fala com você por lá, ou quando você toca em um botão de WhatsApp do cardápio.</li>

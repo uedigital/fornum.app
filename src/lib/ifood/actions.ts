@@ -1,0 +1,72 @@
+// Ações do quadro e da cozinha num pedido do iFood. Só no servidor.
+// A resposta do iFood (202) só marca "aguardando": o estado muda quando o evento chega.
+// A exceção é "entregue", que o iFood não tem: só tira o pedido do quadro da loja.
+
+import { ready } from "@/lib/db";
+import { listCouriers } from "@/lib/data/couriers";
+import { setOrderStatus } from "@/lib/data/orders";
+import type { IfoodInfo, OrderStatus } from "@/lib/types";
+import { cancellationReasons, orderAction, requestCancellation, type CancelReason } from "./client";
+import { markWaiting } from "./events";
+import { liveIfood } from "./info";
+
+export type BoardAction = "aceitar" | "pronto" | "despachar" | "entregue" | "motivos" | "cancelar";
+export const TARGET: Record<BoardAction, OrderStatus> = { aceitar: "preparo", pronto: "pronto", despachar: "entrega", entregue: "finalizado", motivos: "cancelado", cancelar: "cancelado" };
+
+export class ActionError extends Error {
+  constructor(message: string, public status = 409) {
+    super(message);
+  }
+}
+
+export async function ifoodBoardAction(storeSlug: string, code: string, action: BoardAction, extra: { motoboy?: string; cancelamento?: string }): Promise<{ motivos?: CancelReason[] }> {
+  const sql = await ready();
+  if (!sql) throw new ActionError("Sem banco de dados.", 503);
+  const [o] = await sql<{ external_id: string; external: IfoodInfo; status: OrderStatus; type: "delivery" | "retirada" }[]>`
+    select external_id, external, status, type from orders where store_slug = ${storeSlug} and code = ${code} and origin = 'ifood'`;
+  if (!o) throw new ActionError("Pedido do iFood não encontrado.", 404);
+  if (o.status === "cancelado" || o.status === "finalizado") throw new ActionError(`O pedido ${code} já saiu do quadro.`);
+  const info = liveIfood(o.external);
+  const id = o.external_id;
+
+  if (action === "motivos") return { motivos: await cancellationReasons(id) };
+  if (info.waiting) throw new ActionError("Aguardando o iFood responder à última ação. Tente de novo em instantes.");
+
+  switch (action) {
+    case "aceitar":
+      if (o.status !== "analise") throw new ActionError("Esse pedido já foi aceito.");
+      await orderAction(id, "confirm");
+      await markWaiting(storeSlug, code, "confirm");
+      break;
+    case "pronto":
+      if (o.status !== "preparo") throw new ActionError(o.status === "analise" ? "Aceite o pedido primeiro." : "Esse pedido já está pronto.");
+      await orderAction(id, "readyToPickup");
+      await markWaiting(storeSlug, code, "readyToPickup");
+      break;
+    case "despachar": {
+      if (o.type !== "delivery" || info.deliveredBy !== "MERCHANT") throw new ActionError("Quem entrega esse pedido é o iFood.");
+      if (o.status !== "pronto") throw new ActionError("Marque o pedido como pronto antes de sair para entrega.");
+      const c = (await listCouriers(storeSlug)).find((x) => x.id === extra.motoboy && !x.example);
+      if (!c) throw new ActionError("Escolha um motoboy cadastrado da equipe.", 400);
+      // grava o motoboy antes: o evento de saída pode chegar logo em seguida
+      await sql`update orders set external = external || ${sql.json({ courierId: c.id } as never)} where store_slug = ${storeSlug} and code = ${code}`;
+      await orderAction(id, "dispatch");
+      await markWaiting(storeSlug, code, "dispatch");
+      break;
+    }
+    case "entregue":
+      if (!(o.status === "entrega" || (o.status === "pronto" && o.type === "retirada"))) throw new ActionError("Esse pedido ainda não saiu.");
+      await setOrderStatus(storeSlug, code, "finalizado");
+      await sql`update orders set delivered_at = coalesce(delivered_at, now()), delivery_proof = coalesce(delivery_proof, 'pedido iFood')
+        where store_slug = ${storeSlug} and code = ${code} and courier_id is not null`;
+      break;
+    case "cancelar": {
+      const reason = (await cancellationReasons(id)).find((r) => r.code === extra.cancelamento);
+      if (!reason) throw new ActionError("Escolha um dos motivos que o iFood oferece.", 400);
+      await requestCancellation(id, reason);
+      await markWaiting(storeSlug, code, "cancel");
+      break;
+    }
+  }
+  return {};
+}

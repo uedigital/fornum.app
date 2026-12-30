@@ -87,6 +87,8 @@ export interface FinanceSettings {
   /** Mercado Pago (pagamento pelo cardápio): crédito à vista com recebimento na hora, e Pix, em % */
   mpCreditPct: number;
   mpPixPct: number;
+  /** comissão do iFood sobre o pedido, em % (depende do plano da loja) */
+  ifoodFeePct: number;
   /** imposto sobre a venda do que a loja produz (pizza, doce), em %: no Simples, Anexo I começa em 4% */
   taxPct: number;
   /** imposto sobre a revenda de bebidas industrializadas, em %: menor, porque PIS, Cofins e ICMS já foram pagos antes (monofásico e ST) */
@@ -100,7 +102,7 @@ export interface FinanceSettings {
 export const FINANCE_DEFAULT: FinanceSettings = {
   rentCents: 0, powerCents: 0, internetCents: 0, proLaboreCents: 0, salariesCents: 0, otherCents: 0,
   pizzasPerMonth: null, paymentFeePct: 3,
-  cardTiers: CARD_TIERS_DEFAULT, cardPixPct: 0, voucherPct: 0, mixDebitPct: 40, mixCreditPct: 50, mixPixPct: 0, mixVoucherPct: 10, feesVersion: 2, mpCreditPct: 4.98, mpPixPct: 0.99, taxPct: 0, resaleTaxPct: 0, resaleCategoryIds: null, profitPct: 20,
+  cardTiers: CARD_TIERS_DEFAULT, cardPixPct: 0, voucherPct: 0, mixDebitPct: 40, mixCreditPct: 50, mixPixPct: 0, mixVoucherPct: 10, feesVersion: 2, mpCreditPct: 4.98, mpPixPct: 0.99, ifoodFeePct: 0, taxPct: 0, resaleTaxPct: 0, resaleCategoryIds: null, profitPct: 20,
 };
 
 export interface StoreOverride {
