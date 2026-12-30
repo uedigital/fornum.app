@@ -97,12 +97,42 @@ async function grantedAccounts(token: string): Promise<{ wabaId: string; numbers
  * Sem wabaId (a Meta pula o evento quando o app já foi autorizado), a conta sai das permissões do token.
  * Com a conta já ligada é uma reconexão: só o token e a validade mudam.
  */
-export async function connectAccount(store: string, input: { code: string; wabaId?: string; phoneNumberId?: string | null }, by: string | null): Promise<ConnectResult> {
+/** Endereços do próprio Fornum que a Meta pode ter ligado ao código (quando o SDK cai para redirecionamento). */
+function redirectCandidates(pageUrl?: string): string[] {
+  if (!pageUrl) return [];
+  try {
+    const u = new URL(pageUrl);
+    if (u.protocol !== "https:" || !(u.hostname === "fornum.com.br" || u.hostname.endsWith(".fornum.com.br"))) return [];
+    u.hash = "";
+    return [...new Set([u.toString(), `${u.origin}${u.pathname}`, `${u.origin}/`])];
+  } catch {
+    return [];
+  }
+}
+
+/** Troca o código como a documentação manda; só se a Meta reclamar do redirect_uri, tenta com o endereço da página (o código não é gasto). */
+async function exchangeCode(code: string, pageUrl?: string) {
+  const base = { client_id: process.env.META_APP_ID!, client_secret: process.env.META_APP_SECRET!, code };
+  const tries: (string | undefined)[] = [undefined, ...redirectCandidates(pageUrl)];
+  let last: unknown;
+  for (const redirect_uri of tries) {
+    const q = new URLSearchParams(redirect_uri ? { ...base, redirect_uri } : base);
+    try {
+      return await graph<{ access_token?: string; expires_in?: number }>(`/oauth/access_token?${q}`);
+    } catch (e) {
+      last = e;
+      const msg = e instanceof Error ? e.message : "";
+      if (!/verification code|redirect_uri/i.test(msg)) throw e;
+    }
+  }
+  throw last;
+}
+
+export async function connectAccount(store: string, input: { code: string; wabaId?: string; phoneNumberId?: string | null; pageUrl?: string }, by: string | null): Promise<ConnectResult> {
   const sql = await ready();
   if (!sql) return { erro: "Sem banco de dados." };
   await dropPending(store);
-  const q = new URLSearchParams({ client_id: process.env.META_APP_ID!, client_secret: process.env.META_APP_SECRET!, code: input.code });
-  const { access_token: token, expires_in } = await graph<{ access_token?: string; expires_in?: number }>(`/oauth/access_token?${q}`);
+  const { access_token: token, expires_in } = await exchangeCode(input.code, input.pageUrl);
   if (!token) return { erro: "A Meta não devolveu o acesso. Tente conectar de novo." };
   const expires = await tokenExpiry(token, expires_in);
   const current = await currentAccount(store);

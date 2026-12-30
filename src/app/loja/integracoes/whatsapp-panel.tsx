@@ -111,7 +111,7 @@ export function WhatsAppPanel({ enabled, simulate, appId, configId, account, not
     window.clearTimeout(timer);
     flow.current = { done: true };
     setStep("enviando");
-    void send({ acao: "conectar", code, wabaId, phoneNumberId }, connectedMsg, true);
+    void send({ acao: "conectar", code, wabaId, phoneNumberId, pageUrl: window.location.href }, connectedMsg, true);
   };
   const finishRef = useRef(finish);
   useEffect(() => {

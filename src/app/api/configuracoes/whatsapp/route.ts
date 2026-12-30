@@ -13,14 +13,14 @@ export async function POST(req: NextRequest) {
   const role = req.headers.get(H_ROLE);
   if (isRole(role) && role !== "admin") return bad(403, "Só o Administrador mexe nas integrações.");
   if (!waOn()) return bad(409, "A integração com o WhatsApp ainda não está ligada no servidor.");
-  const b = (await req.json().catch(() => null)) as { acao?: string; code?: string; wabaId?: string; phoneNumberId?: string | null; aviso?: string; ligado?: boolean } | null;
+  const b = (await req.json().catch(() => null)) as { acao?: string; code?: string; wabaId?: string; phoneNumberId?: string | null; pageUrl?: string; aviso?: string; ligado?: boolean } | null;
   const store = (await getCurrentStore()).slug;
   try {
     const id = /^\d{5,30}$/;
     if (b?.acao === "conectar") {
       // sem wabaId a conta é descoberta pelo token
       if (typeof b.code !== "string" || !b.code || (b.wabaId && !id.test(b.wabaId)) || (b.phoneNumberId && !id.test(b.phoneNumberId))) return bad(400, "A Meta não devolveu os dados da conexão. Tente de novo.");
-      const r = await connectAccount(store, { code: b.code, wabaId: b.wabaId || undefined, phoneNumberId: b.phoneNumberId }, req.headers.get(H_EMAIL));
+      const r = await connectAccount(store, { code: b.code, wabaId: b.wabaId || undefined, phoneNumberId: b.phoneNumberId, pageUrl: typeof b.pageUrl === "string" ? b.pageUrl.slice(0, 500) : undefined }, req.headers.get(H_EMAIL));
       if (r) return "erro" in r ? bad(409, r.erro) : Response.json(r);
     } else if (b?.acao === "escolher") {
       if (!id.test(b.wabaId ?? "") || !id.test(b.phoneNumberId ?? "")) return bad(400, "Escolha um dos números da lista.");
