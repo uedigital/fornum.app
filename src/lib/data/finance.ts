@@ -301,7 +301,7 @@ export interface MonthTotals {
   label: string;
   salesCents: Cents;
   orders: number;
-  /** desconto de fidelização (cashback usado) já fora de salesCents */
+  /** desconto de fidelização (cashback usado e prêmios da roleta) já fora de salesCents */
   loyaltyCents: Cents;
   /** estimativa: vendas × taxa média de cartão e Pix */
   feesCents: Cents;
@@ -355,7 +355,7 @@ export async function monthTotals(storeSlug: string, month: string, s: FinanceSe
   const start = new Date(Date.UTC(y, mo - 1, 1, 3));
   const end = new Date(Date.UTC(y, mo, 1, 3));
   const orderRows = await sql<{ total_cents: number; payment_method: string; payment_status: string; origin: string | null; items: { qty: number; unitCents: number; pick?: { productId?: string } }[]; loyalty_cents: number }[]>`
-    select total_cents, payment_method, payment_status, origin, items, cashback_cents as loyalty_cents from orders
+    select total_cents, payment_method, payment_status, origin, items, cashback_cents + prize_cents as loyalty_cents from orders
     where store_slug = ${storeSlug} and status <> 'cancelado' and payment_status in ('aprovado', 'na_entrega') and created_at >= ${start} and created_at < ${end}`;
   const sales = { total: orderRows.reduce((t, o) => t + o.total_cents, 0), n: orderRows.length };
   // receita de revenda (bebidas): imposto menor no Simples (monofásico e ST)

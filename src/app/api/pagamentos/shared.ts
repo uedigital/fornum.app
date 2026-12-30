@@ -6,7 +6,7 @@ import { loadMenu } from "@/lib/data/menu";
 import { checkWhen } from "@/lib/data/schedule";
 import { checkDraft, freeCode, saveCustomer, type CheckedOrder } from "@/lib/data/orders";
 import { optInText } from "@/lib/consent";
-import { applyLoyalty } from "@/lib/data/loyalty";
+import { applyLoyalty, cartFacts } from "@/lib/data/loyalty";
 import { MpError, mpCredentials, onlinePayOn, type OrderItem, type Payer } from "@/lib/payments/mercadopago";
 import type { Store } from "@/lib/types";
 
@@ -74,7 +74,8 @@ export interface ReadOrder {
  * Lê o pedido da tela: loja, rascunho do pedido e cadastro do cliente.
  * O servidor refaz o preço de cada item pelo cardápio salvo, a taxa de entrega e o total.
  */
-export async function readOrder(req: Request): Promise<ReadOrder | Response> {
+/** `method`: a forma de pagamento da rota (Pix ou cartão online); sem ela, a da tela (na entrega). */
+export async function readOrder(req: Request, method?: "pix" | "credito"): Promise<ReadOrder | Response> {
   const body = (await req.json().catch(() => null)) as Record<string, unknown> | null;
   if (!body || typeof body.loja !== "string") return fail(400, "Pedido incompleto.");
   const store = await getStoreBySlug(body.loja);
@@ -88,8 +89,15 @@ export async function readOrder(req: Request): Promise<ReadOrder | Response> {
   const customer = readCustomer(body.cliente);
   if (!customer) return fail(400, "Faltam seus dados (nome, WhatsApp e e-mail).");
   const customerId = await saveCustomer(store.slug, customer, optInText(store.name));
-  // cashback: o servidor confere o saldo, reserva e refaz o total
-  const refused = await applyLoyalty(store.slug, order, customer.phone, { useCashback: body.usarCashback === true });
+  // cashback e prêmio da roleta: o servidor confere, reserva e refaz o total
+  const menu = await loadMenu(store.slug);
+  const refused = await applyLoyalty(store.slug, order, customer.phone, {
+    ...cartFacts(body.pedido, menu),
+    categoryNames: Object.fromEntries(menu.categories.map((c) => [c.id, c.name])),
+    method: method ?? (body.metodo === "dinheiro" ? "dinheiro" : "maquininha"),
+    onlinePay: onlinePayOn(store),
+    useCashback: body.usarCashback === true,
+  });
   if (refused) return fail(409, refused);
   return { store, order, customer, customerId, body };
 }

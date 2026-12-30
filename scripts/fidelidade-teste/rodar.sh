@@ -3,6 +3,7 @@
 # Derruba só o que subiu. Antes: npm run build (sem NEXT_PUBLIC_MP_PUBLIC_KEY). Uso: scripts/fidelidade-teste/rodar.sh
 set -e
 cd "$(dirname "$0")/../.."
+node --experimental-strip-types --no-warnings scripts/fidelidade-teste/regras.mjs
 DB=fornum_fid_$$
 su postgres -c "createdb -h /tmp -p 5433 $DB"
 export TESTE_DB="postgres://postgres@127.0.0.1:5433/$DB"

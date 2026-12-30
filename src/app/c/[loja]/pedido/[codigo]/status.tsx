@@ -196,16 +196,22 @@ export function OrderStatus({ code }: { code: string }) {
           <dd>{money(o.subtotalCents)}</dd>
           <dt>{delivery ? "Taxa de entrega" : "Retirada na loja"}</dt>
           <dd>{o.feeCents ? money(o.feeCents) : "grátis"}</dd>
+          {!!o.prizeCents && (
+            <>
+              <dt>Prêmio da roleta ({o.prizeLabel})</dt>
+              <dd>-{money(o.prizeCents)}</dd>
+            </>
+          )}
           {!!o.cashbackCents && (
             <>
               <dt>Cashback usado</dt>
               <dd>-{money(o.cashbackCents)}</dd>
             </>
           )}
-          {o.discountCents - (o.cashbackCents ?? 0) > 0 && (
+          {o.discountCents - (o.cashbackCents ?? 0) - (o.prizeCents ?? 0) > 0 && (
             <>
               <dt>Desconto</dt>
-              <dd>-{money(o.discountCents - (o.cashbackCents ?? 0))}</dd>
+              <dd>-{money(o.discountCents - (o.cashbackCents ?? 0) - (o.prizeCents ?? 0))}</dd>
             </>
           )}
           <dt className="cx-total">Total</dt>

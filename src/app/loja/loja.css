@@ -782,6 +782,13 @@ dialog.modal--import { width: min(600px, calc(100vw - 32px)); }
   .cli-table td[data-label]::before { content: attr(data-label); display: block; font-size: var(--t-xs); color: var(--muted); }
   .cli-table .cell-link { padding: 0; }
 }
+/* equipe no celular: uma pessoa por bloco, sem rolar para o lado */
+@media (max-width: 600px) {
+  .team-table thead { display: none; }
+  .team-table tbody tr { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 12px 14px; border-bottom: 1px solid var(--rule); }
+  .team-table td { padding: 0; border: 0; min-width: 0; overflow-wrap: anywhere; }
+  .team-table td:first-child { flex: 1 0 100%; }
+}
 .cli-origin { max-width: 100%; }
 .cli-name { display: flex; align-items: center; gap: var(--s-xs); }
 .cli-name input { flex: none; width: 16px; height: 16px; }
@@ -804,3 +811,16 @@ dialog.modal--import { width: min(600px, calc(100vw - 32px)); }
 .loy-adjust { display: flex; flex-wrap: wrap; gap: var(--s-xs); align-items: flex-end; }
 .loy-adjust .field { flex: 1 1 140px; }
 .loy-balance { font-size: var(--t-xl); font-weight: 600; }
+.loy h3 { font-size: var(--t-md); font-weight: 600; margin: var(--s-xs) 0 0; }
+.loy-notice { max-width: 70ch; padding: 8px 12px; border-left: 3px solid var(--rule-strong); font-size: var(--t-xs); color: var(--ink-2); }
+.loy-tabs, .loy-actions { display: flex; flex-wrap: wrap; gap: var(--s-xs); }
+.loy-tabs .btn[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+.loy-slices { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s-sm); }
+.loy-slices li { display: flex; flex-direction: column; gap: var(--s-xs); padding: var(--s-sm); border: 1px solid var(--rule); border-radius: var(--r-card); min-width: 0; }
+.loy-slice-head { display: flex; justify-content: space-between; align-items: center; gap: var(--s-sm); font-size: var(--t-sm); }
+.loy-slice { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: var(--s-xs); align-items: end; }
+.loy-slice .input, .loy-slice .input-money { width: 100%; min-width: 0; }
+.loy-sum { font-size: var(--t-sm); }
+.loy-narrow { max-width: 320px; }
+.loy-set { display: flex; flex-wrap: wrap; gap: var(--s-xs) var(--s-md); margin: 0; padding: 0; border: 0; min-width: 0; }
+.loy-set legend { font-size: var(--t-sm); font-weight: 500; color: var(--ink-2); margin-bottom: var(--s-xs); padding: 0; }

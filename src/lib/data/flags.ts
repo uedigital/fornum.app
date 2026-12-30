@@ -6,7 +6,7 @@ import type { CourierPayRule, DeliverySettings, DistanceBand } from "@/lib/types
 import * as mock from "./mock";
 import { CARD_TIERS_DEFAULT, type CardTier } from "@/lib/fees";
 import type { AtendenteSettings } from "@/lib/atendente/config";
-import { CASHBACK_DEFAULT, type CashbackSettings } from "@/lib/loyalty";
+import { CASHBACK_DEFAULT, defaultRoulette, type CashbackSettings, type RouletteSettings } from "@/lib/loyalty";
 
 export { cardFeePct, cardTierFor, CARD_TIERS_DEFAULT, type CardTier } from "@/lib/fees";
 
@@ -44,9 +44,14 @@ export interface StoreFlags {
   atendente?: AtendenteSettings;
   /** cashback: percentual, validade e pedido mínimo */
   cashback?: CashbackSettings;
+  /** roleta de prêmios do cardápio */
+  roulette?: RouletteSettings;
 }
 
 export const cashbackOf = (f: StoreFlags): CashbackSettings => ({ ...CASHBACK_DEFAULT, ...(f.cashback ?? {}) });
+
+/** Sem nada salvo: desligada, com as fatias sugeridas e a menor taxa de entrega como custo do frete grátis. */
+export const rouletteOf = (f: StoreFlags): RouletteSettings => f.roulette ?? defaultRoulette(f.delivery.bands[0]?.customerFeeCents ?? 0);
 
 export interface BioLink { label: string; url: string }
 

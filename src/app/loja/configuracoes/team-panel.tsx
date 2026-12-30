@@ -68,7 +68,7 @@ export function TeamPanel({ members, meId, storeName }: { members: Member[]; meI
 
       {rowErr && <p className="notice notice--alert" role="alert"><span>{rowErr}</span></p>}
       <div className="table-wrap">
-        <table className="table">
+        <table className="table team-table">
           <thead>
             <tr><th>Pessoa</th><th>Nível</th><th>Situação</th><th><span className="sr-only">Ações</span></th></tr>
           </thead>

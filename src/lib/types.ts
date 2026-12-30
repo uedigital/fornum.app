@@ -229,6 +229,9 @@ export interface Order {
   totalCents: Cents;
   /** saldo de cashback usado como desconto */
   cashbackCents?: Cents;
+  /** desconto do prêmio da roleta */
+  prizeCents?: Cents;
+  prizeLabel?: string;
   payment: Payment;
   /** minutos do turno (0 = abertura) */
   createdAt: number;

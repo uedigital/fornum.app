@@ -595,6 +595,26 @@ export async function ready(): Promise<Sql | null> {
       create index if not exists loyalty_ledger_order on loyalty_ledger (store_slug, order_code);
       create unique index if not exists loyalty_ledger_credit on loyalty_ledger (store_slug, order_code) where kind = 'credito' and reversed_at is null;
       alter table loyalty_ledger enable row level security;
+
+      -- roleta de prêmios: um registro por giro; o prêmio fica ligado ao telefone até ser usado ou vencer
+      alter table orders add column if not exists prize_cents integer not null default 0;
+      alter table orders add column if not exists loyalty jsonb;
+      create table if not exists roulette_spins (
+        id bigint generated always as identity primary key,
+        store_slug text not null,
+        phone text not null,
+        wheel text not null check (wheel in ('novo', 'cliente')),
+        prize jsonb not null,
+        created_at timestamptz not null default now(),
+        expires_at timestamptz not null,
+        used_order text,
+        used_at timestamptz,
+        used_discount_cents integer
+      );
+      create index if not exists roulette_spins_phone on roulette_spins (store_slug, phone, id);
+      create index if not exists roulette_spins_order on roulette_spins (store_slug, used_order);
+      create index if not exists roulette_spins_date on roulette_spins (store_slug, created_at);
+      alter table roulette_spins enable row level security;
       `,
       );
     })

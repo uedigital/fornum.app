@@ -38,6 +38,11 @@ export default function Privacidade() {
         pagamento vê o saldo ligado a ele.
       </p>
       <p>
+        Nas lojas que ligam a roleta de prêmios, o WhatsApp (telefone) informado para girar fica guardado com cada giro: a roleta usada, o prêmio sorteado, a data, a
+        validade e o pedido em que o prêmio foi usado. O telefone serve para dar um giro por pessoa, saber se ela já é cliente e aplicar o prêmio no pagamento. A loja vê
+        os resultados somados. Quem informar o seu telefone na roleta ou no pagamento vê o prêmio guardado nele.
+      </p>
+      <p>
         A loja também pode importar para o Fornum a própria base de clientes de outro sistema que usava, com nome, telefone e histórico de pedidos (quantidade, data do
         último pedido, classificação e produtos mais pedidos), inclusive o contato de quem só conversou com a loja e ainda não pediu. A loja também pode marcar clientes
         com etiquetas para organizar a base. Nem a importação nem a etiqueta dão aceite de promoção: quem foi importado só recebe promoções se aceitar num pedido pelo
@@ -156,6 +161,7 @@ export default function Privacidade() {
           ficam até ela apagar.
         </li>
         <li>Saldo e extrato de cashback: enquanto a loja usar o Fornum, ou até você pedir a exclusão. O crédito não usado vence no prazo informado pela loja.</li>
+        <li>Giros da roleta e uso dos prêmios: enquanto a loja usar o Fornum, ou até você pedir a exclusão. O prêmio não usado vence no prazo mostrado no giro.</li>
         <li>Localização do motoboy: só a última posição, durante o turno; não é guardada como histórico.</li>
       </ul>
 

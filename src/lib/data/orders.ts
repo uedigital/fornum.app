@@ -66,6 +66,10 @@ export interface CheckedOrder extends OrderDraft {
   totalCents: number;
   /** preenchido pelo servidor (applyLoyalty): quanto do saldo entrou como desconto */
   cashbackCents?: number;
+  /** prêmio da roleta usado neste pedido */
+  prizeCents?: number;
+  prizeLabel?: string;
+  prizeKind?: string;
 }
 
 /** Confere o rascunho: itens válidos, entrega dentro do raio, taxa pela tabela da loja. */
@@ -225,16 +229,18 @@ export async function saveOrder(o: SaveOrder): Promise<boolean> {
   const d = o.order;
   await sql`
     insert into orders (store_slug, code, customer_id, customer_name, customer_phone, type, address, distance_km,
-      delivery_fee_cents, items, total_cents, payment_method, payment_status, change_for_cents, mp_order_id, promised_min, scheduled_for, origin, utm, ads, access_token, cashback_cents)
+      delivery_fee_cents, items, total_cents, payment_method, payment_status, change_for_cents, mp_order_id, promised_min, scheduled_for, origin, utm, ads, access_token, cashback_cents, prize_cents, loyalty)
     values (${o.storeSlug}, ${d.code}, ${o.customerId}, ${o.customerName}, ${digits(o.customerPhone)}, ${d.type}, ${d.address},
       ${d.distanceKm}, ${d.feeCents}, ${sql.json(d.lines)}, ${d.totalCents}, ${o.method}, ${o.paymentStatus},
-      ${d.changeForCents ?? null}, ${o.mpOrderId ?? null}, ${d.etaMin}, ${d.scheduledFor ?? null}, ${o.origin ?? "cardapio"}, ${d.utm ? sql.json(d.utm as never) : null}, ${d.ads ? sql.json(d.ads as never) : null}, ${d.token ?? randomBytes(16).toString("base64url")}, ${d.cashbackCents ?? 0})
+      ${d.changeForCents ?? null}, ${o.mpOrderId ?? null}, ${d.etaMin}, ${d.scheduledFor ?? null}, ${o.origin ?? "cardapio"}, ${d.utm ? sql.json(d.utm as never) : null}, ${d.ads ? sql.json(d.ads as never) : null}, ${d.token ?? randomBytes(16).toString("base64url")}, ${d.cashbackCents ?? 0}, ${d.prizeCents ?? 0}, ${d.prizeCents ? sql.json({ prizeLabel: d.prizeLabel, prizeKind: d.prizeKind }) : null})
     on conflict (store_slug, code) do update set
       scheduled_for = excluded.scheduled_for,
       items = excluded.items,
       delivery_fee_cents = excluded.delivery_fee_cents,
       total_cents = excluded.total_cents,
       cashback_cents = excluded.cashback_cents,
+      prize_cents = excluded.prize_cents,
+      loyalty = excluded.loyalty,
       payment_method = excluded.payment_method,
       payment_status = excluded.payment_status,
       mp_order_id = excluded.mp_order_id,
@@ -304,7 +310,7 @@ export async function listLiveOrders(storeSlug: string): Promise<LiveOrder[] | n
     address: string | null; distance_km: string | null; delivery_fee_cents: number; items: CheckedOrder["lines"]; total_cents: number;
     payment_method: Order["payment"]["method"]; payment_status: "aprovado" | "na_entrega"; change_for_cents: number | null; status: OrderStatus;
     promised_min: number; created_at: Date; scheduled_for: Date | null; courier_id: string | null; origin: "cardapio" | "telefone" | "balcao" | "ifood" | null;
-    external: IfoodInfo | null; status_log: { status: string; at: string }[]; cashback_cents: number;
+    external: IfoodInfo | null; status_log: { status: string; at: string }[]; cashback_cents: number; prize_cents: number; loyalty: { prizeLabel?: string } | null;
   }[]>`
     select * from orders
     where store_slug = ${storeSlug}
@@ -347,6 +353,7 @@ export async function listLiveOrders(storeSlug: string): Promise<LiveOrder[] | n
       courierId: r.courier_id,
       totalCents: r.total_cents,
       ...(r.cashback_cents ? { cashbackCents: r.cashback_cents } : {}),
+      ...(r.prize_cents ? { prizeCents: r.prize_cents, prizeLabel: r.loyalty?.prizeLabel } : {}),
       payment: {
         method: r.payment_method,
         channel: r.payment_status === "aprovado" ? "online" : "na_entrega",
@@ -412,6 +419,9 @@ export interface Tracking {
   discountCents: number;
   /** parte do desconto que veio do saldo de cashback */
   cashbackCents?: number;
+  /** parte do desconto que veio do prêmio da roleta */
+  prizeCents?: number;
+  prizeLabel?: string;
   /** crédito que este pedido gerou (só para quem tem a chave) */
   earned?: { cents: number; expiresAt: string } | null;
   totalCents: number;
@@ -432,7 +442,7 @@ export async function getTracking(storeSlug: string, code: string, token = ""): 
   const [r] = await sql<{
     status: OrderStatus; type: Tracking["type"]; payment_status: Tracking["payment"]; payment_method: PaymentMethod;
     created_at: Date; status_log: Tracking["steps"]; scheduled_for: Date | null; promised_min: number; items: CheckedOrder["lines"];
-    delivery_fee_cents: number; total_cents: number; change_for_cents: number | null; address: string | null; cashback_cents: number;
+    delivery_fee_cents: number; total_cents: number; change_for_cents: number | null; address: string | null; cashback_cents: number; prize_cents: number; loyalty: { prizeLabel?: string } | null;
     customer_name: string; customer_phone: string; owner: boolean; recent: boolean;
   }[]>`
     select *, coalesce(access_token = ${token}, false) as owner,
@@ -461,6 +471,8 @@ export async function getTracking(storeSlug: string, code: string, token = ""): 
     feeCents: r.delivery_fee_cents,
     discountCents: Math.max(0, subtotalCents + r.delivery_fee_cents - r.total_cents),
     cashbackCents: r.cashback_cents,
+    prizeCents: r.prize_cents,
+    prizeLabel: r.loyalty?.prizeLabel,
     totalCents: r.total_cents,
     changeForCents: r.payment_method === "dinheiro" ? r.change_for_cents : null,
     address: r.type !== "delivery" || !r.address ? null : r.owner ? r.address : partialAddress(r.address),

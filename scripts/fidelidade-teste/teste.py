@@ -34,7 +34,8 @@ def cookie(who, role):
 
 def post(path, data, headers=None):
     """Chamada pública, sem login (o que o navegador de qualquer pessoa consegue mandar)."""
-    req = urllib.request.Request(BASE + path, data=json.dumps(data).encode(), headers={"Content-Type": "application/json", **(headers or {})})
+    ip = f"10.{secrets.randbelow(250)}.{secrets.randbelow(250)}.{secrets.randbelow(250)}"  # o limite por IP é testado à parte
+    req = urllib.request.Request(BASE + path, data=json.dumps(data).encode(), headers={"Content-Type": "application/json", "X-Forwarded-For": ip, **(headers or {})})
     try:
         with urllib.request.urlopen(req) as r:
             return r.status, json.load(r)
@@ -259,5 +260,249 @@ with sync_playwright() as p:
     no_scroll(page, "acompanhamento 390")
     page.screenshot(path=f"{SHOTS}/acompanhamento-cashback-390.png", full_page=True)
     ctx.close()
+
+    # ---------------- roleta ----------------
+    def spin(phone, acao="girar", headers=None, **extra):
+        return post("/api/roleta", {"loja": STORE, "telefone": phone, "acao": acao, **extra}, headers)[1]
+
+    def slices(*kinds, **kw):
+        base = {"frete": (0, 49), "pct": (5, 30), "pct10": (10, 20), "valor": (2500, 1)}
+        return [{"id": k, "kind": "pct" if k == "pct10" else k, "value": base[k][0], "chance": base[k][1], "minCents": kw.get("minCents", 3000), "days": 7, "costCents": 300} for k in base]
+
+    wheel = {"enabled": True, "slices": slices()}
+    rl = {"enabled": True, "autoOpen": False, "autoOpenSeconds": 3, "spinAgain": False, "spinAgainDays": 30, "weeklyCapCents": 0, "days": [0, 1, 2, 3, 4, 5, 6],
+          "notOnPromo": False, "pixOnly": False, "categories": [], "showOnCounter": False, "showChances": True, "importedCountAsCustomer": True, "withCashback": True,
+          "wheels": {"novo": wheel, "cliente": wheel}}
+
+    def config(**patch):
+        ok_ = save(admin, {"roulette": {**rl, **patch}})
+        if ok_ != 200:
+            raise AssertionError(f"não salvou a roleta {patch}: {ok_}")
+
+    ok("não está disponível" in spin("51900000201")["error"], "a roleta nasce desligada")
+    ok(save(anon, {"roulette": rl}) == 401 and save(manager, {"roulette": rl}) == 403, "só o Administrador configura a roleta")
+    ok(save(admin, {"roulette": {**rl, "wheels": {"novo": {"enabled": True, "slices": slices()[:2]}, "cliente": wheel}}}) == 400, "menos de 3 fatias é recusado")
+    ok(save(admin, {"roulette": {**rl, "categories": list("abcdef")}}) == 400, "mais de 5 categorias é recusado")
+    test_body = {"slices": slices()}
+    ok(anon.request.post(BASE + "/api/configuracoes/fidelizacao", data=test_body).status == 401 and manager.request.post(BASE + "/api/configuracoes/fidelizacao", data=test_body).status == 403, "testar giro é só do Administrador")
+    hits = {}
+    for _ in range(1000):
+        i = admin.request.post(BASE + "/api/configuracoes/fidelizacao", data=test_body).json()["index"]
+        hits[i] = hits.get(i, 0) + 1
+    ok(all(abs(hits.get(i, 0) / 10 - c) <= 7 for i, c in enumerate((49, 30, 20, 1))), f"1000 giros de teste no servidor seguem as chances {sorted(hits.items())}")
+    ok(sql("select count(*) from roulette_spins") == "0", "testar giro não gera prêmio")
+    config()
+    ok("roleta ligada" in sql("select detail from access_log where action = 'fidelizacao_alterada' order by id desc limit 1"), "mudança da roleta registrada")
+
+    p1 = "51900000201"
+    c = spin(p1, "checar")
+    ok(c["ok"] and c["wheel"] == "novo" and len(c["slices"]) == 4 and "won" not in c, f"telefone novo cai na roleta de cliente novo {c}")
+    with ThreadPoolExecutor(4) as pool:
+        tries = list(pool.map(lambda _: spin(p1, index=3, premio={"kind": "valor", "value": 999999}, slices=[]), range(4)))
+    ok(sum(1 for t in tries if t["ok"]) == 1 and sql(f"select count(*) from roulette_spins where phone = '{p1}'") == "1", "um giro por telefone, mesmo em cliques simultâneos")
+    ok(int(sql(f"select (prize->>'value')::int from roulette_spins where phone = '{p1}'")) in (0, 5, 10, 2500), "o prêmio é o sorteado no servidor, não o que o navegador mandou")
+    again = spin(p1)
+    ok(not again["ok"] and again["prize"]["label"], "segundo giro recusado, mostrando o prêmio guardado")
+    ok(sql(f"select count(*) from customers where phone = '{p1}'") == "0", "girar não cria cadastro de cliente")
+
+    # forjar prêmio no pedido não dá desconto
+    st, r, d = order("51900000202", prizeCents=3000, prizeId="1", premio={"value": 3000}, loyalty={"prizeKind": "valor"})
+    ok(st == 200 and row(d["code"], "total_cents, prize_cents") == "3996|0", "pedido com prêmio forjado sai pelo preço cheio")
+    ok(spin(ana, "checar")["wheel"] == "cliente", "quem já pediu pelo cardápio gira a roleta de cliente")
+    sql(f"insert into customers (store_slug, phone, first_name, last_name, email, source, ext_source, ext_orders) values ('{STORE}', '51900000203', 'Importado', 'Fictício', '', 'planilha', 'brendi', 3)")
+    ok(spin("51900000203", "checar")["wheel"] == "cliente", "importado com pedidos conta como cliente")
+    config(importedCountAsCustomer=False)
+    ok(spin("51900000203", "checar")["wheel"] == "novo", "e deixa de contar quando o dono desliga")
+    config(wheels={"novo": {**wheel, "enabled": False}, "cliente": wheel})
+    ok("só para quem já é cliente" in spin("51900000204")["error"], "roleta de cliente novo desligada")
+
+    config(spinAgain=True, spinAgainDays=10)
+    ok("girar de novo a partir de" in spin(p1)["error"], "girar de novo: ainda não")
+    sql(f"update roulette_spins set created_at = now() - interval '11 days' where phone = '{p1}'")
+    ok(spin(p1)["ok"] and sql(f"select count(*) from roulette_spins where phone = '{p1}'") == "2", "girar de novo depois de N dias")
+
+    today = (int(sql("select extract(dow from now() at time zone 'America/Sao_Paulo')")))
+    config(days=[(today + 1) % 7])
+    ok("não está disponível" in spin("51900000205")["error"], "fora dos dias da semana")
+    config(days=[today])
+    ok(spin("51900000205", "checar")["ok"], "no dia certo")
+    config()
+    ok(not spin("51900000205", canal="mesa").get("ok") and not spin("51900000205", canal="balcao").get("ok"), "QR da mesa nunca; do balcão só se ligado")
+    config(showOnCounter=True)
+    ok(spin("51900000205", "checar", canal="balcao")["ok"], "balcão ligado")
+    config()
+    codes = [post("/api/roleta", {"loja": STORE, "telefone": "51900000206", "acao": "checar"}, {"X-Forwarded-For": "10.255.0.1"})[0] for _ in range(32)]
+    ok(codes[0] == 200 and codes[-1] == 429, "limite de tentativas por IP")
+
+    # ----- o prêmio no pagamento -----
+    def give(phone, kind, value=0, minCents=0, costCents=300, **rules):
+        prize = {"kind": kind, "value": value, "minCents": minCents, "days": 7, "costCents": costCents, "notOnPromo": False, "pixOnly": False, "categories": [], **rules}
+        return sql(f"insert into roulette_spins (store_slug, phone, wheel, prize, expires_at) values ('{STORE}', '{phone}', 'novo', '{json.dumps(prize)}', now() + interval '7 days') returning id")
+
+    p3 = "51900000303"
+    give(p3, "frete")
+    ok("para entrega" in quote(p3)["prize"]["reason"], "entrega grátis não vale na retirada, e o aviso diz por quê")
+    q = quote(p3, d=draft(delivery=True))
+    ok(q["prize"]["cents"] == fee and q["totalCents"] == 3996, f"entrega grátis aplicada {q['prize']}")
+    sql(f"delete from roulette_spins where phone = '{p3}'")
+    give(p3, "pct", 10, minCents=5000)
+    ok("a partir de" in quote(p3)["prize"]["reason"] and quote(p3, d=draft(6))["prize"]["cents"] == 599, "compra mínima")
+    sql(f"delete from roulette_spins where phone = '{p3}'")
+    give(p3, "pct", 10, categories=["pizzas-que-nao-estao-na-sacola"])
+    ok("um item de" in quote(p3)["prize"]["reason"], "regra de categoria")
+    sql(f"update roulette_spins set prize = jsonb_set(prize, '{{categories}}', '[\"bebidas\"]') where phone = '{p3}'")
+    ok(quote(p3)["prize"]["cents"] == 399, "categoria que está na sacola")
+    sql(f"update roulette_spins set expires_at = now() - interval '1 minute' where phone = '{p3}'")
+    ok(quote(p3)["prize"] is None, "prêmio vencido não vale")
+
+    p4 = "51900000404"
+    give(p4, "pct", 5)
+    big_id = give(p4, "valor", 500)
+    adjust(admin, p4, 10000, "saldo para teste")
+    q = quote(p4, True)
+    ok((q["prize"]["cents"], q["cashbackCents"], q["totalCents"]) == (500, 3496, 0), f"um prêmio por pedido (o maior), cashback junto, sem troco {q}")
+    config(withCashback=False)
+    q = quote(p4, True)
+    ok(q["prize"]["cents"] == 0 and q["cashbackCents"] == 3996 and "cashback" in q["prize"]["reason"], "com a soma desligada, o cliente escolhe um dos dois")
+    ok(quote(p4)["prize"]["cents"] == 500, "sem marcar o cashback o prêmio entra")
+    config()
+    before = balance(p4)
+    st, r, d = order(p4, usarCashback=False)
+    ok(row(d["code"], "total_cents, prize_cents, loyalty->>'prizeLabel'") == "3496|500|R$ 5 off", f"pedido usa o prêmio {r}")
+    ok(sql(f"select used_order from roulette_spins where id = {big_id}") == d["code"], "prêmio marcado como usado")
+    move(d["code"], "finalizado")
+    ok(balance(p4) == before + 349, "cashback gerado sobre os itens já com o desconto do prêmio")
+    st, _, d2 = order(p4)
+    ok(row(d2["code"], "prize_cents") == "199", "o outro prêmio fica para o pedido seguinte")
+    st, _, d3 = order(p4)
+    ok(row(d3["code"], "prize_cents") == "0", "prêmio usado não vale duas vezes")
+    move(d["code"], "cancelado")
+    ok(sql(f"select used_order from roulette_spins where id = {big_id}") == "", "pedido cancelado devolve o prêmio")
+    st, _, _ = order(p4, method="boleto")
+    ok(st == 400 and sql(f"select count(*) from roulette_spins where phone = '{p4}' and used_order is null") == "1", "pedido recusado não prende o prêmio")
+    config(enabled=False)
+    ok(quote(p4)["prize"]["cents"] == 500, "quem já ganhou ainda usa com a roleta desligada")
+
+    # ----- teto da semana e resultados -----
+    spent = int(sql("select coalesce(sum((s.prize->>'costCents')::int), 0) from roulette_spins s join orders o on o.code = s.used_order where o.status <> 'cancelado'"))
+    ok(spent == 300, f"custo dos prêmios usados na semana {spent}")
+    config(weeklyCapCents=spent)
+    ok("não está disponível" in spin("51900000207")["error"], "teto da semana tira a roleta")
+    ok("Roleta de prêmios" not in anon.request.get(f"{BASE}/c/{STORE}").text(), "e o cartão sai do cardápio")
+    config(weeklyCapCents=spent + 1)
+    ok(spin("51900000207", "checar")["ok"], "abaixo do teto volta")
+    sql("update roulette_spins set used_at = now() - interval '8 days' where used_order is not null")
+    config(weeklyCapCents=spent)
+    ok(spin("51900000207", "checar")["ok"], "semana nova zera o gasto")
+
+    # ----- telas da roleta -----
+    config(showChances=True)
+    for w, h in ((1366, 900), (390, 844)):
+        page = admin.new_page()
+        page.set_viewport_size({"width": w, "height": h})
+        page.goto(BASE + "/loja/configuracoes")
+        box = page.locator("#roleta")
+        box.get_by_role("button", name="Salvar roleta").wait_for()
+        expect(box.get_by_text("Lei 5.768/1971", exact=False)).to_be_visible()
+        box.get_by_role("button", name="Dividir as chances por igual").click()
+        expect(box.locator(".loy-sum")).to_contain_text("100%")
+        box.get_by_role("button", name="Testar giro").click()
+        expect(box.get_by_text("nenhum prêmio foi criado", exact=False)).to_be_visible()
+        expect(box.get_by_text("Custo por cliente novo")).to_be_visible()
+        no_scroll(page, f"painel da roleta {w}", "#roleta, #roleta *:not(input):not(select):not(option)")
+        wide = page.evaluate("""[...document.querySelectorAll('.table-wrap')].filter(e => e.scrollWidth > e.clientWidth + 1).map(e => e.closest('section')?.querySelector('h2')?.textContent)""")
+        print("tabelas largas fora da seção:", w, wide)
+        box.screenshot(path=f"{SHOTS}/config-roleta-{w}.png")
+        page.close()
+
+    def visit(w, h, phone, query="", init="", motion="no-preference"):
+        ctx = browser.new_context(viewport={"width": w, "height": h}, reduced_motion=motion, extra_http_headers={"X-Forwarded-For": f"10.200.{secrets.randbelow(250)}.{secrets.randbelow(250)}"})
+        ctx.add_init_script(COOKIES + init)
+        page = ctx.new_page()
+        page.goto(f"{BASE}/c/{STORE}{query}")
+        return ctx, page
+
+    for n_, (w, h) in enumerate(((390, 844), (1366, 900))):
+        phone = f"5190000050{n_}"
+        ctx, page = visit(w, h, phone)
+        opener = page.get_by_role("button", name="Girar", exact=True)
+        expect(opener).to_be_visible()
+        no_scroll(page, f"cardápio com a roleta {w}")
+        page.screenshot(path=f"{SHOTS}/cardapio-cartao-roleta-{w}.png")
+        opener.focus()
+        page.keyboard.press("Enter")
+        dialog = page.get_by_role("dialog", name="Roleta de prêmios")
+        dialog.get_by_label("WhatsApp").fill(phone)
+        page.keyboard.press("Enter")
+        go = dialog.get_by_role("button", name="Girar a roleta")
+        expect(go).to_be_focused()
+        dialog.get_by_text("Como funciona").click()
+        expect(dialog.get_by_text("Chances: cliente novo")).to_be_visible()
+        dialog.get_by_text("Como funciona").click()
+        no_scroll(page, f"roleta aberta {w}")
+        page.screenshot(path=f"{SHOTS}/roleta-{w}.png")
+        go.press("Enter")
+        expect(dialog.get_by_text("Você ganhou")).to_be_visible(timeout=8000)
+        label = sql(f"select prize->>'kind' || ' ' || (prize->>'value') from roulette_spins where phone = '{phone}'")
+        shown = {"frete 0": "Entrega grátis", "pct 5": "5% off", "pct 10": "10% off", "valor 2500": "R$ 25 off"}[label]
+        expect(dialog.locator(".cx-won strong")).to_have_text(shown)
+        no_scroll(page, f"resultado {w}")
+        page.screenshot(path=f"{SHOTS}/roleta-premio-{w}.png")
+        page.keyboard.press("Escape")
+        expect(dialog).to_be_hidden()
+        ctx.close()
+
+    ctx, page = visit(390, 844, "x", motion="reduce")
+    page.get_by_role("button", name="Girar", exact=True).click()
+    dialog = page.get_by_role("dialog", name="Roleta de prêmios")
+    dialog.get_by_label("WhatsApp").fill("51900000510")
+    dialog.get_by_role("button", name="Continuar").click()
+    dialog.get_by_role("button", name="Girar a roleta").click()
+    expect(dialog.get_by_text("Você ganhou")).to_be_visible(timeout=1500)
+    ok(float(page.evaluate("getComputedStyle(document.querySelector('dialog[open] .cx-wheel-turn')).transitionDuration").rstrip("s")) < 0.05, "movimento reduzido: sem giro longo")
+    dialog.get_by_role("button", name="Fechar").click()
+    ctx.close()
+
+    config(autoOpen=True)
+    ctx, page = visit(390, 844, "x")
+    expect(page.get_by_role("dialog", name="Roleta de prêmios")).to_be_visible(timeout=9000)
+    page.get_by_role("button", name="Fechar").click()
+    page.reload()
+    page.wait_for_timeout(4500)
+    ok(not page.locator("dialog[open]").count(), "abre sozinha uma vez por visita")
+    ctx.close()
+    ctx, page = visit(390, 844, "x", query="?utm_source=qrcode&utm_medium=mesa")
+    page.wait_for_timeout(4500)
+    ok(not page.locator(".cx-roulette").count() and not page.locator("dialog[open]").count(), "pelo QR da mesa a roleta não aparece")
+    ctx.close()
+    config()
+
+    # checkout com cashback e prêmio
+    p6 = "51900000606"
+    give(p6, "pct", 10, minCents=3000)
+    adjust(admin, p6, 500, "saldo para teste")
+    for w, h in ((390, 844), (1366, 900)):
+        ctx, page = visit(w, h, p6, query="/pagamento", init=f"""localStorage.setItem('fornum:cliente', JSON.stringify({json.dumps(client(p6))}));
+            if (!sessionStorage.getItem('fornum:{STORE}')) sessionStorage.setItem('fornum:{STORE}', JSON.stringify({{lines: [{{key: 'c', name: 'Coca-Cola 600 ml', qty: 4, unitCents: 999, pick: {json.dumps(COKE)}}}], mode: 'retirada', address: null, placed: null}}));""")
+        expect(page.get_by_text("Seu prêmio da roleta: 10% off")).to_be_visible()
+        page.get_by_role("checkbox", name="Usar R$ 5,00 de cashback").check()
+        expect(page.locator(".cx-totals .cx-total").last).to_have_text("R$ 30,97")
+        no_scroll(page, f"checkout com cashback e prêmio {w}")
+        page.screenshot(path=f"{SHOTS}/checkout-cashback-premio-{w}.png", full_page=True)
+        if w == 1366:
+            page.get_by_role("button", name="Fazer pedido, pagar na maquininha").click()
+            page.wait_for_url("**/pedido/**")
+            expect(page.get_by_text("Prêmio da roleta (10% off)")).to_be_visible()
+            code = page.url.split("/pedido/")[1].split("#")[0]
+            ok(row(code, "total_cents, prize_cents, cashback_cents") == "3097|399|500", "pedido pela tela grava prêmio e cashback")
+            move(code, "finalizado")
+        ctx.close()
+
+    config(enabled=False)
+    res = admin.new_page()
+    res.goto(BASE + "/loja/configuracoes")
+    expect(res.locator(".loy-results")).to_contain_text("Vendas com prêmio")
+    res.locator(".loy-results").screenshot(path=f"{SHOTS}/resultados-roleta.png")
+    res.close()
     browser.close()
 print("tudo certo")

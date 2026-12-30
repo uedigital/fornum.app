@@ -10,6 +10,7 @@ import { menuUrl, storeBase } from "@/lib/store-url";
 import { StoreInfo } from "./store-info";
 import { storeClock } from "@/lib/data/schedule";
 import { coverOf, getFlags, logoOf, marketingOf } from "@/lib/data/flags";
+import { rouletteOffer } from "@/lib/data/roulette";
 import { Menu } from "./menu";
 
 export async function generateMetadata({ params }: PageProps<"/c/[loja]">): Promise<Metadata> {
@@ -46,7 +47,7 @@ async function Loaded({ params }: { params: Promise<{ loja: string }> }) {
   const { loja } = await params;
   await connection();
   // o cardápio salvo da loja, lido a cada visita: o que a loja esgota some na hora
-  const [menu, clock, flags, store, delivery, h] = await Promise.all([getMenu(loja), storeClock(loja), getFlags(loja), getStoreBySlug(loja), getDelivery(loja), headers()]);
+  const [menu, clock, flags, store, delivery, h, roulette] = await Promise.all([getMenu(loja), storeClock(loja), getFlags(loja), getStoreBySlug(loja), getDelivery(loja), headers(), rouletteOffer(loja)]);
   const cats = menu.categories.filter((c) => categoryShown(c));
   const ids = new Set(cats.map((c) => c.id));
   const products = menu.products.filter((p) => ids.has(p.categoryId));
@@ -67,5 +68,5 @@ async function Loaded({ params }: { params: Promise<{ loja: string }> }) {
       instagram={marketingOf(flags).instagram}
     />
   ) : null;
-  return <Menu info={info} categories={cats} products={products} complements={menu.complements} pizzaRules={menu.pizzaRules} clock={clock} cover={cover} logo={logoOf(loja, flags)} />;
+  return <Menu roulette={roulette} info={info} categories={cats} products={products} complements={menu.complements} pizzaRules={menu.pizzaRules} clock={clock} cover={cover} logo={logoOf(loja, flags)} />;
 }

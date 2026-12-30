@@ -2,8 +2,11 @@ import { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { connection } from "next/server";
-import { getCurrentStore, getDiningSettings } from "@/lib/data";
-import { cashbackOf, coverOf, getFlags, logoOf } from "@/lib/data/flags";
+import { getCurrentStore, getDiningSettings, getMenu } from "@/lib/data";
+import { cashbackOf, coverOf, getFlags, logoOf, rouletteOf } from "@/lib/data/flags";
+import { rouletteResults } from "@/lib/data/roulette";
+import { money } from "@/lib/money";
+import { RouletteForm } from "./roulette-form";
 import { ModeSwitch } from "./mode-switch";
 import { HoursForm } from "./hours-form";
 import { AddressForm } from "./address-form";
@@ -144,6 +147,29 @@ async function Cashback() {
   return <CashbackForm initial={cashbackOf(await getFlags((await getCurrentStore()).slug))} />;
 }
 
+async function Roulette() {
+  await connection();
+  const store = await getCurrentStore();
+  const [flags, menu, r] = await Promise.all([getFlags(store.slug), getMenu(store.slug), rouletteResults(store.slug)]);
+  const settings = rouletteOf(flags);
+  const pct = r.spins ? Math.round((r.used / r.spins) * 100) : 0;
+  return (
+    <>
+      <RouletteForm initial={settings} categories={menu.categories.map((c) => ({ id: c.id, name: c.name }))} onlinePay={onlinePayOn(store)} />
+      <h3>Resultados dos giros dos últimos 30 dias</h3>
+      <dl className="kv-list loy-results">
+        <dt>Giros</dt><dd className="num">{r.spins}</dd>
+        <dt>Prêmios usados</dt><dd className="num">{r.used} ({pct}%)</dd>
+        <dt>Clientes novos que pediram com prêmio</dt><dd className="num">{r.newCustomers}</dd>
+        <dt>Vendas com prêmio</dt><dd className="num">{money(r.salesCents)}</dd>
+        <dt>Custo dos prêmios usados (estimado)</dt><dd className="num">{money(r.costCents)}</dd>
+        <dt>Custo por cliente novo</dt><dd className="num">{r.newCustomers ? money(r.costPerNewCents) : "sem cliente novo ainda"}</dd>
+        <dt>Gasto desta semana</dt><dd className="num">{money(r.weekCents)}{settings.weeklyCapCents > 0 ? ` de ${money(settings.weeklyCapCents)}` : ", sem teto"}</dd>
+      </dl>
+    </>
+  );
+}
+
 export default async function ConfiguracoesPage() {
   const settings = await getDiningSettings();
   return (
@@ -194,6 +220,14 @@ export default async function ConfiguracoesPage() {
         <p>Parte do pedido volta como saldo para o cliente usar no próximo. O saldo fica no WhatsApp dele; o extrato aparece em <Link href="/loja/clientes">Clientes</Link>.</p>
         <Suspense fallback={<p className="muted">Carregando…</p>}>
           <Cashback />
+        </Suspense>
+      </section>
+
+      <section className="panel settings-section" aria-labelledby="rl-t" id="roleta">
+        <h2 id="rl-t">Roleta de prêmios</h2>
+        <p>Abre no cardápio do cliente. Todo giro ganha um prêmio, que vale no pedido feito pelo cardápio.</p>
+        <Suspense fallback={<p className="muted">Carregando…</p>}>
+          <Roulette />
         </Suspense>
       </section>
 

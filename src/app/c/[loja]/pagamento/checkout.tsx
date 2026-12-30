@@ -13,6 +13,7 @@ import { useCart } from "../cart";
 import { track } from "@/lib/track";
 import { Totals } from "../menu";
 import { MadeWith } from "../made-with";
+import { ddmm } from "@/lib/loyalty";
 import { api, declineMessage, draftFromCart } from "@/lib/payments/client";
 import type { CardSubmit } from "./card-brick";
 import { CustomerForm, formatPhone, useCustomer } from "../customer";
@@ -67,7 +68,7 @@ export function Checkout() {
   }, [estado, cart]);
   const [useCashback, setUseCashback] = useState(false);
   // saldo e total com desconto vêm do servidor; a tela não faz essa conta
-  const { benefits, pending } = useBenefits(slug, customer?.phone ?? "", cart, useCashback);
+  const { benefits, pending } = useBenefits(slug, customer?.phone ?? "", cart, useCashback, method);
   const total = benefits?.totalCents ?? cart.totalCents;
   const nothingDue = total === 0 && cart.lines.length > 0;
   // cliente chegou ao pagamento: conta como início de compra (Meta, TikTok e Google)
@@ -213,7 +214,13 @@ export function Checkout() {
             {benefits.note && <p className="cx-help">{benefits.note}</p>}
           </>
         )}
-        <Totals totalCents={total} discounts={[{ label: "Cashback", cents: benefits?.cashbackCents ?? 0 }]} />
+        {benefits?.prize && (
+          <div className="cx-prize" role="status">
+            <strong>Seu prêmio da roleta: {benefits.prize.label}</strong>
+            <span>{benefits.prize.reason ?? `Aplicado neste pedido. Vale até ${ddmm(benefits.prize.expiresAt)}.`}</span>
+          </div>
+        )}
+        <Totals totalCents={total} discounts={[{ label: "Prêmio da roleta", cents: benefits?.prize?.cents ?? 0 }, { label: "Cashback", cents: benefits?.cashbackCents ?? 0 }]} />
       </section>
 
       <section className="cx-card" aria-labelledby="eu">
@@ -303,10 +310,10 @@ export function Checkout() {
 type Benefits = import("@/lib/data/loyalty").Benefits;
 
 /** Pergunta ao servidor o que o telefone tem de desconto para esta sacola. `pending`: a resposta ainda é a anterior. */
-function useBenefits(slug: string, phone: string, cart: ReturnType<typeof useCart>, useCashback: boolean) {
+function useBenefits(slug: string, phone: string, cart: ReturnType<typeof useCart>, useCashback: boolean, method: string) {
   const key = !phone || cart.lines.length === 0 || (cart.mode === "delivery" && !cart.delivery?.ok)
     ? ""
-    : JSON.stringify({ loja: slug, telefone: phone, pedido: draftFromCart(cart, "cotacao", 30), usarCashback: useCashback });
+    : JSON.stringify({ loja: slug, telefone: phone, pedido: draftFromCart(cart, "cotacao", 30), usarCashback: useCashback, metodo: method });
   const [got, setGot] = useState<{ key: string; benefits: Benefits | null }>({ key: "", benefits: null });
   useEffect(() => {
     if (!key) return;

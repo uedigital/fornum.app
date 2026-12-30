@@ -13,9 +13,11 @@ import type { StoreClock } from "@/lib/data/schedule";
 import { useCart } from "./cart";
 import { Sheet } from "./sheet";
 import { MadeWith } from "./made-with";
+import { Roulette } from "./roulette";
+import type { RouletteOffer } from "@/lib/data/roulette";
 import { SacolaWhatsApp } from "./sacola-whatsapp";
 
-export function Menu({ categories, products, complements, pizzaRules, clock, cover = null, logo = null, info = null }: { info?: React.ReactNode; categories: Category[]; products: Product[]; complements: ComplementGroup[]; pizzaRules: PizzaRules; clock: StoreClock; cover?: string | null; logo?: string | null }) {
+export function Menu({ categories, products, complements, pizzaRules, clock, cover = null, logo = null, info = null, roulette = null }: { roulette?: RouletteOffer | null; info?: React.ReactNode; categories: Category[]; products: Product[]; complements: ComplementGroup[]; pizzaRules: PizzaRules; clock: StoreClock; cover?: string | null; logo?: string | null }) {
   const cart = useCart();
   // fechada sem agendamento: dá para ver o cardápio, mas não pedir
   const closed = !clock.open;
@@ -92,6 +94,7 @@ export function Menu({ categories, products, complements, pizzaRules, clock, cov
           </div>
         )}
       </header>
+      {roulette && <Roulette offer={roulette} categoryNames={Object.fromEntries(categories.map((c) => [c.id, c.name]))} />}
       {paused && <PausePopup reason={clock.manual?.reason ?? ""} back={pauseBack(clock)} />}
       <SacolaWhatsApp />
 

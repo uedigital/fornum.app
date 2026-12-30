@@ -4,7 +4,7 @@ import { createCardOrder, toPublic, type CardData } from "@/lib/payments/mercado
 import { fail, mpFailure, mpItems, readOrder, token } from "../shared";
 
 export async function POST(req: Request) {
-  const r = await readOrder(req);
+  const r = await readOrder(req, "credito");
   if (r instanceof Response) return r;
   const { store, order, customer, customerId, body } = r;
   const tk = token(store);

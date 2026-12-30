@@ -61,6 +61,7 @@ function Comanda({ order: o }: { order: Order }) {
       ) : (
         <>
           {o.deliveryFeeCents > 0 && <p>Taxa de entrega: {money(o.deliveryFeeCents)}</p>}
+          {!!o.prizeCents && <p>Prêmio da roleta ({o.prizeLabel}): −{money(o.prizeCents)}</p>}
           {!!o.cashbackCents && <p>Cashback usado: −{money(o.cashbackCents)}</p>}
           <p><strong>Total: {money(o.totalCents)}</strong></p>
         </>
