@@ -1,10 +1,4 @@
-// Onde as atualizações são publicadas e procuradas. Para usar um repositório público só de
-// releases, defina UPDATE_OWNER e UPDATE_REPO na hora de gerar (no GitHub: variáveis do repositório).
-const owner = process.env.UPDATE_OWNER || "uedigital";
-const repo = process.env.UPDATE_REPO || "fornum.app";
-// Repositório privado: o app só procura atualização com a variável GH_TOKEN definida no computador.
-const isPrivate = process.env.UPDATE_PRIVATE === "true";
-
+// As atualizações são publicadas e procuradas nas releases do próprio repositório, que é público: sem token.
 module.exports = {
   appId: "br.com.fornum.desktop",
   productName: "Fornum",
@@ -21,5 +15,5 @@ module.exports = {
     artifactName: "Fornum-Setup-${version}.${ext}",
     include: "build/installer.nsh",
   },
-  publish: [{ provider: "github", owner, repo, releaseType: "release", private: isPrivate }],
+  publish: [{ provider: "github", owner: "uedigital", repo: "fornum.app", releaseType: "release" }],
 };

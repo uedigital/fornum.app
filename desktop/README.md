@@ -78,19 +78,11 @@ O GitHub Actions (`.github/workflows/desktop.yml`) gera o instalador no Windows 
 
 A atualização usa o **release mais recente** do repositório. Se o mesmo repositório publicar outros releases marcados como mais recentes, o app deixa de achar as atualizações.
 
-## Repositório privado
+## Onde ficam as versões
 
-Um app instalado não consegue baixar release de repositório privado. Escolha uma opção:
+O instalador e as atualizações ficam nas releases do próprio repositório, `uedigital/fornum.app`, que é público. O app instalado baixa sem token e não é preciso criar secret nem variável no GitHub: o workflow publica com o token padrão do Actions.
 
-**Repositório público só de releases (recomendado).** O código continua privado.
-
-1. Crie, por exemplo, `uedigital/fornum-releases`, público, com um README (o repositório não pode estar vazio).
-2. Crie um token do GitHub (fine-grained) só para esse repositório, com permissão *Contents: Read and write*.
-3. No repositório do código, em *Settings > Secrets and variables > Actions*: secret `RELEASES_TOKEN` com o token e variável `UPDATE_REPO` com `fornum-releases` (e `UPDATE_OWNER`, se for outra conta).
-
-Faça isso **antes** de instalar nos clientes: o endereço de atualização fica gravado dentro do app.
-
-**Token em cada computador.** Defina a variável `UPDATE_PRIVATE` como `true` antes de publicar e crie em cada computador a variável de ambiente `GH_TOKEN` com um token somente leitura desse repositório. Quem usa o computador consegue ler o token, e com ele o código. Nunca coloque o token dentro do instalador.
+Se o repositório virar privado, os apps instalados deixam de receber atualização. Antes de fechar o código, passe as releases para um repositório público só de releases e publique uma versão com o endereço novo, porque ele fica gravado dentro do app.
 
 ## Aviso do SmartScreen
 

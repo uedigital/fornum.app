@@ -14,11 +14,6 @@ jobs:
       run:
         shell: bash
         working-directory: desktop
-    env:
-      # opcionais, em Settings > Secrets and variables > Actions > Variables
-      UPDATE_OWNER: ${{ vars.UPDATE_OWNER || github.repository_owner }}
-      UPDATE_REPO: ${{ vars.UPDATE_REPO || github.event.repository.name }}
-      UPDATE_PRIVATE: ${{ vars.UPDATE_PRIVATE }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -33,12 +28,10 @@ jobs:
       - run: npm run dist
       - name: Publicar no Release
         env:
-          # RELEASES_TOKEN só é preciso quando o release vai para outro repositório
-          GH_TOKEN: ${{ secrets.RELEASES_TOKEN || github.token }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           version="${GITHUB_REF_NAME#desktop-v}"
           gh release create "$GITHUB_REF_NAME" \
-            --repo "$UPDATE_OWNER/$UPDATE_REPO" \
             --title "Fornum para Windows $version" \
             --notes "Baixe o arquivo Fornum-Setup-$version.exe e execute." \
             --latest \
