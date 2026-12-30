@@ -17,6 +17,7 @@ import { openChannel, type LojaMsg } from "@/lib/channel";
 import { useDiningSettings } from "@/lib/store-settings";
 import { clock, lateBy, orderPayment, realNow } from "@/lib/order-format";
 import { CancelIfoodDialog, IfoodPickup } from "./ifood-parts";
+import { PrintComanda } from "./comanda";
 import { scheduleText } from "@/lib/hours";
 import type {
   Courier,
@@ -1160,7 +1161,6 @@ function OrderCard({ o, now, selected, onPick, courier }: { o: Order; now: numbe
             <span key={k}>
               {i.qty}x {i.name}
               {i.note && <small className="order-note">{i.note}</small>}
-              {i.unlinked && <small className="order-unlinked">sem vínculo com o cardápio</small>}
             </span>
           ))}
           {x?.notes && <small className="order-note">{x.notes}</small>}
@@ -1579,7 +1579,7 @@ function OrderView({ order: o, now, courier, onAdvance, code, onFinish }: { orde
           {o.items.map((i, k) => (
             <li key={k}>
               <span className="num">{i.qty}x</span>
-              <span>{i.name}{i.note && <small>{i.note}</small>}{i.unlinked && <small>sem vínculo com o cardápio</small>}</span>
+              <span>{i.name}{i.note && <small>{i.note}</small>}{i.unlinked && <small>sem vínculo</small>}</span>
               <span className="num">{money(i.qty * i.unitCents)}</span>
             </li>
           ))}
@@ -1635,6 +1635,8 @@ function OrderView({ order: o, now, courier, onAdvance, code, onFinish }: { orde
           <p className="muted" style={{ fontSize: "var(--t-sm)" }}>Cliente retira na loja{o.scheduledFor ? `, ${scheduleText(o.scheduledFor)}` : ""}.</p>
         )}
       </section>
+
+      <PrintComanda order={o} />
 
       {next[o.status] && (
         <button type="button" className="btn btn--block btn--strong" onClick={onAdvance}>

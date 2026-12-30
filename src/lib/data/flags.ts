@@ -9,7 +9,7 @@ import { CARD_TIERS_DEFAULT, type CardTier } from "@/lib/fees";
 export { cardFeePct, cardTierFor, CARD_TIERS_DEFAULT, type CardTier } from "@/lib/fees";
 
 /** passos do iFood que o Fornum não consegue conferir sozinho: o lojista marca */
-export interface IfoodSteps { autorizado?: boolean; pdv?: boolean; aceite?: boolean }
+export interface IfoodSteps { autorizado?: boolean; aceite?: boolean }
 
 export interface StoreFlags {
   ifoodSteps?: IfoodSteps;

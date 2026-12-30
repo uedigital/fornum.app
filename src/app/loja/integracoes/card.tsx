@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { IconCheck, IconCopy } from "@/components/icons";
+import { BrandMark, type BrandName } from "./brand-mark";
 
 export type CardState = "ok" | "falta" | "breve";
 const STATE: Record<CardState, { label: string; cls: string }> = {
@@ -11,11 +12,14 @@ const STATE: Record<CardState, { label: string; cls: string }> = {
 };
 
 /** Cartão de uma integração: nome e estado no topo. */
-export function Card({ title, state, children }: { title: string; state: CardState; children: React.ReactNode }) {
+export function Card({ title, state, brands, children }: { title: string; state: CardState; brands?: BrandName[]; children: React.ReactNode }) {
   return (
     <article className="int-card">
       <div className="int-card-head">
-        <h3>{title}</h3>
+        <div className="int-card-title">
+          {brands?.map((b) => <BrandMark key={b} name={b} />)}
+          <h3>{title}</h3>
+        </div>
         <span className={`tag ${STATE[state].cls}`}>{STATE[state].label}</span>
       </div>
       {children}

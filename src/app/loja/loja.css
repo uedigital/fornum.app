@@ -639,7 +639,6 @@ dialog.new-order { width: min(1080px, calc(100vw - 24px)); }
 
 /* iFood */
 .order-note { display: block; font-size: var(--t-xs); color: var(--ink-2); font-style: italic; overflow-wrap: anywhere; }
-.order-unlinked { display: block; font-size: var(--t-xs); color: var(--alert-ink); }
 .ifood-pickup { margin: 0; padding: var(--s-xs) var(--s-sm); border-radius: var(--r-card); background: var(--paper-2); font-size: var(--t-sm); }
 .ifood-canceled { display: block; }
 /* integrações: atalhos, cartões, passo a passo do iFood e códigos PDV */
@@ -649,6 +648,8 @@ dialog.new-order { width: min(1080px, calc(100vw - 24px)); }
 .int-card { display: flex; flex-direction: column; gap: var(--s-sm); min-width: 0; padding: var(--s-md); border: 1px solid var(--rule); border-radius: var(--r-card); }
 .int-card-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-sm); }
 .int-card-head h3 { margin: 0; }
+.int-card-title { display: flex; align-items: center; gap: var(--s-xs); min-width: 0; }
+.int-card-title > svg, .int-card-title > img { flex: none; height: 26px; width: auto; }
 .int-card h4 { margin: var(--s-xs) 0 0; }
 .int-card .kv-list dd { min-width: 0; }
 @media (max-width: 640px) {
@@ -676,6 +677,22 @@ dialog.new-order { width: min(1080px, calc(100vw - 24px)); }
 @media (max-width: 640px) { .pdv-list li { grid-template-columns: minmax(0, 1fr) auto; } .pdv-list li > span { grid-column: 1 / -1; } }
 .settings-section .tag, .ifood-status { white-space: normal; height: auto; line-height: 1.35; padding: 2px 8px; max-width: 100%; }
 .pdv-code { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-sm); margin: 0; font-size: var(--t-sm); overflow-wrap: anywhere; }
+
+/* comanda: só existe no papel (bobina de 80 mm) */
+.comanda { display: none; }
+@media print {
+  body:has(> .comanda) { background: #fff; min-height: 0; }
+  body:has(> .comanda) > :not(.comanda) { display: none !important; }
+  body > .comanda { display: block; max-width: 72mm; color: #000; font-size: 12px; line-height: 1.35; overflow-wrap: anywhere; }
+  .comanda h2 { margin: 0; font-size: 18px; }
+  .comanda p { margin: 2px 0; }
+  .comanda ul { list-style: none; margin: 0; padding: 0; }
+  .comanda li { display: flex; justify-content: space-between; gap: 6px; padding: 3px 0; break-inside: avoid; }
+  .comanda li > span:first-child { min-width: 0; font-weight: 700; }
+  .comanda li small { display: block; font-size: 12px; font-weight: 400; }
+  .comanda li > span:last-child { white-space: nowrap; }
+  .comanda hr { border: 0; border-top: 1px dashed #000; margin: 6px 0; }
+}
 
 /* celular: colunas do quadro uma embaixo da outra (o grid vem em style, daí o !important) */
 @media (max-width: 700px) {

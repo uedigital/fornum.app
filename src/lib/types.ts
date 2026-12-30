@@ -177,7 +177,7 @@ export interface OrderItem {
   name: string;
   unitCents: Cents;
   note?: string;
-  /** item do iFood sem produto correspondente no cardápio (código PDV não cadastrado) */
+  /** item do iFood sem par no cardápio do Fornum (cardápios podem ser diferentes): só fica fora do custo por produto */
   unlinked?: boolean;
   /** bebida não vai para a tela da cozinha: sai pelo balcão */
   drink?: boolean;

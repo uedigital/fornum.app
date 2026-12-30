@@ -93,7 +93,7 @@ export function ConversionsPanel({ meta, tiktok, metaPixel, tiktokPixel, rows, r
     }
   };
   return (
-    <Card title="Envio pelo servidor (API de Conversões)" state={(meta && metaPixel) || (tiktok && tiktokPixel) ? "ok" : "falta"}>
+    <Card title="Envio pelo servidor (API de Conversões)" brands={["meta", "tiktok"]} state={(meta && metaPixel) || (tiktok && tiktokPixel) ? "ok" : "falta"}>
       <p className="muted">Além do pixel no navegador, cada compra confirmada vai do servidor direto para o Meta e o TikTok, com e-mail, telefone e nome do cliente criptografados (hash). Assim a venda conta mesmo com bloqueador de anúncio ou no iPhone. O pixel e o servidor mandam o mesmo código do pedido, e a plataforma conta uma vez só. Só vão as compras de quem aceitou os cookies no aviso do cardápio.</p>
       <TokenField platform="meta" configured={meta} pixelSet={metaPixel} help="Gerenciador de Eventos, seu conjunto de dados, Configurações, API de Conversões: Gerar token de acesso." />
       <TokenField platform="tiktok" configured={tiktok} pixelSet={tiktokPixel} help="TikTok Ads, Ferramentas, Eventos, seu pixel, Configurações: Gerar token de acesso (Events API)." />

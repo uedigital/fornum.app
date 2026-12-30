@@ -88,10 +88,10 @@ export default function IntegracoesPage() {
           <Ifood />
         </Suspense>
         <div className="fin-grid">
-          <Card title="99Food" state="breve">
+          <Card title="99Food" brands={["99food"]} state="breve">
             <p className="muted">Os pedidos da 99Food vão entrar no mesmo quadro de pedidos da loja.</p>
           </Card>
-          <Card title="Keeta" state="breve">
+          <Card title="Keeta" brands={["keeta"]} state="breve">
             <p className="muted">Os pedidos da Keeta vão entrar no mesmo quadro de pedidos da loja.</p>
           </Card>
         </div>

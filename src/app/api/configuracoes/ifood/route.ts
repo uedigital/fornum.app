@@ -28,7 +28,7 @@ export async function POST(req: NextRequest) {
       await setAutoAccept(store.slug, b.aceite === true);
       await markStep("aceite", true);
     } else if (b?.acao === "passo") {
-      if (b.passo !== "autorizado" && b.passo !== "pdv" && b.passo !== "aceite") return bad(400, "Passo inválido.");
+      if (b.passo !== "autorizado" && b.passo !== "aceite") return bad(400, "Passo inválido.");
       await markStep(b.passo, true);
     } else if (b?.acao === "desvincular") {
       await unlinkIfood(store.slug);

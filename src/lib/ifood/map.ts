@@ -50,12 +50,22 @@ export interface MappedOrder {
   info: IfoodInfo;
 }
 
+/** Nome comparável: sem maiúscula, acento, pontuação, "pizza" no começo e espaço sobrando. */
+const plainName = (s: string) =>
+  s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim().replace(/^pizza /, "");
+
 function mapItems(raw: unknown, menu: Pick<MenuDoc, "products">, drinkCategories: Set<string>): MappedLine[] {
   const byCode = new Map<string, MenuDoc["products"][number]>();
   for (const p of menu.products) byCode.set(p.id.toLowerCase(), p);
   // o mesmo cálculo da tela do cardápio: vale mesmo para o cardápio que nunca foi salvo com os links
   const links = linkCodes(menu.products);
   for (const p of menu.products) byCode.set(links.get(p.id)!.toLowerCase(), p);
+  // nome repetido no cardápio não casa com nenhum: melhor sem par do que no produto errado
+  const byName = new Map<string, MenuDoc["products"][number] | null>();
+  for (const p of menu.products) {
+    const key = plainName(p.name);
+    if (key) byName.set(key, byName.has(key) ? null : p);
+  }
   return list(raw).map((it) => {
     const qty = Math.max(1, Math.round(num(it.quantity) ?? 1));
     const options = list(it.options);
@@ -72,9 +82,11 @@ function mapItems(raw: unknown, menu: Pick<MenuDoc, "products">, drinkCategories
       .join(", ")
       .slice(0, 400);
     const externalCode = str(it.externalCode, 60);
-    const product = externalCode ? byCode.get(externalCode.toLowerCase()) : undefined;
+    const name = str(it.name, 120);
+    // o cardápio do iFood pode ser outro: o par só serve aos relatórios. Nome e preço são sempre os do iFood.
+    const product = (externalCode ? byCode.get(externalCode.toLowerCase()) : undefined) ?? byName.get(plainName(name)) ?? undefined;
     return {
-      name: str(it.name, 120) || "Item sem nome",
+      name: name || "Item sem nome",
       ...(detail ? { detail } : {}),
       ...(str(it.observations) ? { note: str(it.observations) } : {}),
       qty,

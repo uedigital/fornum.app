@@ -105,15 +105,15 @@ export function IfoodPanel({ credentials, link, status, errors, job, steps, cate
     <div><button type="button" className="btn btn--sm" disabled={busy} onClick={() => void send(step, { acao: "passo", passo }, "Passo marcado.")}>{label}</button></div>
   );
 
-  const done = [!!link || !!steps.autorizado, !!link, !!steps.pdv, !!link && !!steps.aceite];
+  const done = [!!link || !!steps.autorizado, !!link, !!link && !!steps.aceite];
   done.push(done.every(Boolean));
-  const current = credentials ? done.indexOf(false) + 1 : done[2] ? 0 : 3;
-  const step = (n: number) => ({ n, done: done[n - 1] && (credentials || n === 3), current: current === n, locked: !credentials && n !== 3 });
+  const current = credentials ? done.indexOf(false) + 1 : 0;
+  const step = (n: number) => ({ n, done: done[n - 1] && credentials, current: current === n, locked: !credentials });
 
   const unlink = link && (leaving ? (
     <div className="conv-token-row">
       <span>Desvincular a loja do iFood?</span>
-      <button type="button" className="btn btn--sm btn--primary" disabled={busy} onClick={() => void send(5, { acao: "desvincular" }, "Loja desvinculada.")}>Sim, desvincular</button>
+      <button type="button" className="btn btn--sm btn--primary" disabled={busy} onClick={() => void send(4, { acao: "desvincular" }, "Loja desvinculada.")}>Sim, desvincular</button>
       <button type="button" className="btn btn--sm btn--ghost" onClick={() => setLeaving(false)}>Cancelar</button>
     </div>
   ) : (
@@ -121,9 +121,9 @@ export function IfoodPanel({ credentials, link, status, errors, job, steps, cate
   ));
 
   return (
-    <Card title="iFood" state={credentials && link ? "ok" : "falta"}>
-      <p className="muted">Os pedidos do iFood entram no quadro de pedidos, com alarme, e você aceita, marca pronto, despacha ou cancela por aqui.</p>
-      {!credentials && <p className="notice">A integração com o iFood ainda está sendo liberada pelo iFood. Você já pode deixar os códigos PDV prontos.</p>}
+    <Card title="iFood" brands={["ifood"]} state={credentials && link ? "ok" : "falta"}>
+      <p className="muted">Seu cardápio no iFood pode ser diferente do cardápio do Fornum. Os pedidos chegam com os nomes e preços do iFood, aparecem no quadro e na cozinha e saem na impressão.</p>
+      {!credentials && <p className="notice">A integração com o iFood ainda está sendo liberada pelo iFood.</p>}
       <ol className="int-steps">
         <Step {...step(1)} title="Autorize o Fornum no iFood">
           <p>Entre no Portal do Parceiro do iFood com o login de Gestor (dono da loja), abra a área de aplicativos e integrações e autorize o app Fornum.</p>
@@ -157,30 +157,23 @@ export function IfoodPanel({ credentials, link, status, errors, job, steps, cate
           {note(2)}
         </Step>
 
-        <Step {...step(3)} title="Vincule os produtos (código PDV)">
-          <p>Em cada item do cardápio no iFood existe o campo “código PDV”. Coloque ali o código do produto no Fornum, que está na lista abaixo. Sem ele o pedido entra do mesmo jeito, com o item marcado como “sem vínculo”.</p>
-          <PdvList categories={categories} />
-          {!done[2] && mark(3, "pdv", "Já coloquei os códigos no iFood")}
-          {note(3)}
-        </Step>
-
-        <Step {...step(4)} title="Escolha como aceitar">
+        <Step {...step(3)} title="Escolha como aceitar">
           <p>O iFood cancela o pedido que não for confirmado em 8 minutos. Com o aceite automático ligado, o Fornum confirma assim que o pedido chega.</p>
           {link ? (
             <>
               <label className="check">
-                <input type="checkbox" checked={auto ?? link.autoAccept} disabled={busy} onChange={(e) => (setAuto(e.target.checked), void send(4, { acao: "aceite", aceite: e.target.checked }, e.target.checked ? "Aceite automático ligado." : "Aceite automático desligado."))} />
+                <input type="checkbox" checked={auto ?? link.autoAccept} disabled={busy} onChange={(e) => (setAuto(e.target.checked), void send(3, { acao: "aceite", aceite: e.target.checked }, e.target.checked ? "Aceite automático ligado." : "Aceite automático desligado."))} />
                 <span>Aceite automático</span>
               </label>
-              {!steps.aceite && !link.autoAccept && mark(4, "aceite", "Vou aceitar cada pedido no quadro")}
+              {!steps.aceite && !link.autoAccept && mark(3, "aceite", "Vou aceitar cada pedido no quadro")}
             </>
           ) : (
             <p className="muted">Vincule a loja no passo 2 para escolher.</p>
           )}
-          {note(4)}
+          {note(3)}
         </Step>
 
-        <Step {...step(5)} title="Pronto">
+        <Step {...step(4)} title="Pronto">
           {link ? (
             <>
               <dl className="kv-list">
@@ -197,7 +190,7 @@ export function IfoodPanel({ credentials, link, status, errors, job, steps, cate
                 <>
                   <div className="conv-list-head">
                     <strong>Últimos eventos com erro</strong>
-                    <button type="button" className="btn btn--sm" disabled={busy} onClick={() => void send(5, { acao: "reprocessar" }, "Eventos processados de novo.")}>Reprocessar</button>
+                    <button type="button" className="btn btn--sm" disabled={busy} onClick={() => void send(4, { acao: "reprocessar" }, "Eventos processados de novo.")}>Reprocessar</button>
                   </div>
                   <ul className="conv-list">
                     {errors.map((e) => (
@@ -216,12 +209,17 @@ export function IfoodPanel({ credentials, link, status, errors, job, steps, cate
           ) : (
             <p className="muted">Depois de vincular a loja, a situação dela no iFood aparece aqui.</p>
           )}
-          {note(5)}
+          {note(4)}
         </Step>
       </ol>
+      <details className="int-help">
+        <summary>Opcional: relatórios por produto</summary>
+        <p className="muted">Não precisa fazer nada disso para receber pedidos. Quando um item do iFood tem par com um produto do Fornum, as vendas dele entram no custo por produto (ficha técnica) do Financeiro. O par é automático quando o nome é igual. Se o nome for diferente, coloque o código abaixo no campo “código PDV” do item no iFood.</p>
+        <PdvList categories={categories} />
+      </details>
       {/* credenciais retiradas com a loja ainda vinculada: dá para desvincular */}
       {!credentials && unlink}
-      {!link && note(5)}
+      {!link && note(4)}
     </Card>
   );
 }

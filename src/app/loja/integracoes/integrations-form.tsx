@@ -107,21 +107,21 @@ export function IntegrationsForm({ initial, menuUrl, bioUrl, feedUrl, feedReady,
         <h2 id="anuncios-t">Anúncios e medição</h2>
         <p>Com o código preenchido, o cardápio avisa as plataformas de cada passo do cliente: viu o produto, colocou na sacola, foi para o pagamento e concluiu o pedido (com o valor). É isso que mostra quais anúncios venderam. Os pixels só carregam para quem aceita os cookies no aviso que aparece no início do cardápio.</p>
         <div className="fin-grid fin-grid--3">
-          <Card title="Pixel do Meta" state={saved.metaPixelId ? "ok" : "falta"}>
+          <Card title="Pixel do Meta" brands={["meta"]} state={saved.metaPixelId ? "ok" : "falta"}>
             <label className="field">
               <span>ID do pixel (Facebook e Instagram)</span>
               <input form={FORM} className="input num" inputMode="numeric" placeholder="Ex.: 123456789012345" value={s.metaPixelId} onChange={(e) => set("metaPixelId", e.target.value)} />
               <small className="muted">Gerenciador de Eventos, Fontes de dados: o ID do conjunto de dados (só números).</small>
             </label>
           </Card>
-          <Card title="Pixel do TikTok" state={saved.tiktokPixelId ? "ok" : "falta"}>
+          <Card title="Pixel do TikTok" brands={["tiktok"]} state={saved.tiktokPixelId ? "ok" : "falta"}>
             <label className="field">
               <span>ID do pixel</span>
               <input form={FORM} className="input" placeholder="Ex.: CABCDEFG1234567890" value={s.tiktokPixelId} onChange={(e) => set("tiktokPixelId", e.target.value)} />
               <small className="muted">TikTok Ads, Ferramentas, Eventos, Web: o ID do pixel.</small>
             </label>
           </Card>
-          <Card title="Google Tag Manager" state={saved.gtmId ? "ok" : "falta"}>
+          <Card title="Google Tag Manager" brands={["tagmanager"]} state={saved.gtmId ? "ok" : "falta"}>
             <label className="field">
               <span>Código do contêiner</span>
               <input form={FORM} className="input" placeholder="GTM-XXXXXXX" value={s.gtmId} onChange={(e) => set("gtmId", e.target.value)} />
@@ -187,7 +187,7 @@ export function IntegrationsForm({ initial, menuUrl, bioUrl, feedUrl, feedReady,
 
       <section className="panel settings-section int-anchor" id="google" aria-labelledby="google-t">
         <h2 id="google-t">Google</h2>
-        <Card title="Título e descrição (SEO)" state="ok">
+        <Card title="Título e descrição (SEO)" brands={["google"]} state="ok">
           <p className="muted">O Fornum já publica no cardápio os dados que o Google e as IAs (ChatGPT, Gemini, Perplexity) leem: nome, endereço, telefone, horário, formas de pagamento, entrega e o cardápio com preços, além de perguntas e respostas visíveis no fim do cardápio. Aqui você muda só o título e a descrição que aparecem no Google. Deixe em branco para usar o texto automático.</p>
           <div className="fin-grid">
             <label className="field">
