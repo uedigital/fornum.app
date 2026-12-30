@@ -124,7 +124,8 @@ function Result({ totals: t, prev, categories, settings }: { totals: MonthTotals
       <section className="panel" aria-labelledby="res">
         <h2 id="res" style={{ marginBottom: 8 }}>Resultado de {t.label}</h2>
         <div className="result-list num">
-          <div><span>Vendas no Fornum ({t.orders} {t.orders === 1 ? "pedido" : "pedidos"})</span><span>{money(t.salesCents)}</span></div>
+          <div><span>Vendas no Fornum ({t.orders} {t.orders === 1 ? "pedido" : "pedidos"})</span><span>{money(t.salesCents + t.loyaltyCents)}</span></div>
+          {t.loyaltyCents > 0 && <div><span>Custo de fidelização (cashback usado)</span><span>−{money(t.loyaltyCents)}</span></div>}
           <div><span>Taxas de cartão, Pix e iFood (pela forma de pagamento e pela comissão)</span><span>−{money(t.feesCents)}</span></div>
           {(settings.taxPct > 0 || settings.resaleTaxPct > 0) && (
             <div>

@@ -574,6 +574,27 @@ export async function ready(): Promise<Sql | null> {
           alter table wa_outbox add constraint wa_outbox_kind_check check (kind in ('aviso', 'campanha', 'descadastro', 'atendente'));
         end if;
       end $$;
+      -- fidelização: extrato do cashback. Entradas (crédito, devolução, ajuste) guardam quanto ainda resta e até quando valem
+      alter table orders add column if not exists cashback_cents integer not null default 0;
+      create table if not exists loyalty_ledger (
+        id bigint generated always as identity primary key,
+        store_slug text not null,
+        phone text not null,
+        kind text not null check (kind in ('credito', 'uso', 'estorno', 'vencimento', 'ajuste')),
+        amount_cents integer not null,
+        remaining_cents integer not null default 0 check (remaining_cents >= 0),
+        expires_at timestamptz,
+        order_code text,
+        reason text not null check (reason <> ''),
+        actor text not null check (actor <> ''),
+        lots jsonb,
+        reversed_at timestamptz,
+        created_at timestamptz not null default now()
+      );
+      create index if not exists loyalty_ledger_phone on loyalty_ledger (store_slug, phone, id);
+      create index if not exists loyalty_ledger_order on loyalty_ledger (store_slug, order_code);
+      create unique index if not exists loyalty_ledger_credit on loyalty_ledger (store_slug, order_code) where kind = 'credito' and reversed_at is null;
+      alter table loyalty_ledger enable row level security;
       `,
       );
     })

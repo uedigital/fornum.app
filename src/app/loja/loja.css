@@ -791,3 +791,16 @@ dialog.modal--import { width: min(600px, calc(100vw - 32px)); }
 .cli-tagbar .input { width: auto; max-width: 100%; }
 .imp-who { margin: 0; padding: 0; border: 0; display: flex; flex-direction: column; gap: 6px; }
 .imp-who legend { font-weight: 600; margin-bottom: 4px; padding: 0; }
+
+/* ---------- fidelização ---------- */
+.loy { display: flex; flex-direction: column; gap: var(--s-md); min-width: 0; }
+.loy-start { align-self: flex-start; }
+.loy-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: var(--s-sm); max-width: 760px; }
+.loy-help { font-size: var(--t-sm); max-width: 70ch; }
+.loy-ledger { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; font-size: var(--t-sm); }
+.loy-ledger li { display: flex; justify-content: space-between; gap: var(--s-sm); padding: 8px 0; border-bottom: 1px solid var(--rule); }
+.loy-ledger li > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.loy-ledger small { display: block; color: var(--muted); font-size: var(--t-xs); }
+.loy-adjust { display: flex; flex-wrap: wrap; gap: var(--s-xs); align-items: flex-end; }
+.loy-adjust .field { flex: 1 1 140px; }
+.loy-balance { font-size: var(--t-xl); font-weight: 600; }

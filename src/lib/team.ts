@@ -154,7 +154,7 @@ export type AccessAction =
   | "login" | "login_google" | "login_falhou" | "login_bloqueado" | "sem_acesso" | "saiu"
   | "2etapas_ativada" | "2etapas_ok" | "2etapas_falhou"
   | "senha_esqueci" | "senha_trocada"
-  | "convite_criado" | "convite_aceito" | "convite_cancelado" | "nivel_alterado" | "acesso_removido" | "modo_alterado";
+  | "convite_criado" | "convite_aceito" | "convite_cancelado" | "nivel_alterado" | "acesso_removido" | "modo_alterado" | "fidelizacao_alterada";
 
 export interface AccessEntry {
   storeSlug: string;

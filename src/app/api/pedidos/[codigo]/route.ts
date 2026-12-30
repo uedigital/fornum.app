@@ -4,7 +4,7 @@ import { listCouriers } from "@/lib/data/couriers";
 import { setOrderStatus } from "@/lib/data/orders";
 import { isIfoodOrder } from "@/lib/ifood/info";
 import type { OrderStatus } from "@/lib/types";
-import { can, H_ROLE, isRole } from "@/lib/roles";
+import { can, H_EMAIL, H_ROLE, isRole } from "@/lib/roles";
 import { fail } from "../../pagamentos/shared";
 
 const STATUS: OrderStatus[] = ["analise", "preparo", "pronto", "entrega", "finalizado", "cancelado"];
@@ -28,6 +28,6 @@ export async function PATCH(req: NextRequest, ctx: RouteContext<"/api/pedidos/[c
     if (!c) return fail(400, "Escolha um motoboy cadastrado da equipe.");
     courierId = c.id;
   }
-  const ok = await setOrderStatus(store.slug, codigo, b.status, courierId);
+  const ok = await setOrderStatus(store.slug, codigo, b.status, courierId, undefined, req.headers.get(H_EMAIL));
   return ok ? Response.json({ ok: true }) : fail(404, "Pedido não encontrado.");
 }

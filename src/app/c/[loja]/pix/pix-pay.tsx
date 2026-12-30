@@ -72,7 +72,7 @@ export function PixPay() {
     setPix(null);
     api("/api/pagamentos/pix", {
       method: "POST",
-      body: JSON.stringify({ loja: slug, pedido: { ...draftFromCart(cart, o.code, o.etaMin, null, o.when), token: o.token }, tentativa: round, cliente: customer }),
+      body: JSON.stringify({ loja: slug, pedido: { ...draftFromCart(cart, o.code, o.etaMin, null, o.when), token: o.token }, tentativa: round, cliente: customer, usarCashback: o.useCashback }),
     })
       .then((res) => {
         if (cancelled) return;
@@ -85,7 +85,8 @@ export function PixPay() {
           /* sem sessão: gera de novo se recarregar */
         }
         // o servidor trocou o código: o pedido desta tela passa a ser o gravado
-        if (res.codigo && res.codigo !== o.code) cart.place({ ...o, code: res.codigo }, false);
+        const total = (res as { totalCents?: number }).totalCents ?? o.totalCents;
+        if ((res.codigo && res.codigo !== o.code) || total !== o.totalCents) cart.place({ ...o, code: res.codigo ?? o.code, totalCents: total }, false);
         setPix(p);
         setLeft(PIX_SECONDS);
       })

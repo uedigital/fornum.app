@@ -6,6 +6,7 @@ import { loadMenu } from "@/lib/data/menu";
 import { checkWhen } from "@/lib/data/schedule";
 import { checkDraft, freeCode, saveCustomer, type CheckedOrder } from "@/lib/data/orders";
 import { optInText } from "@/lib/consent";
+import { applyLoyalty } from "@/lib/data/loyalty";
 import { MpError, mpCredentials, onlinePayOn, type OrderItem, type Payer } from "@/lib/payments/mercadopago";
 import type { Store } from "@/lib/types";
 
@@ -87,11 +88,16 @@ export async function readOrder(req: Request): Promise<ReadOrder | Response> {
   const customer = readCustomer(body.cliente);
   if (!customer) return fail(400, "Faltam seus dados (nome, WhatsApp e e-mail).");
   const customerId = await saveCustomer(store.slug, customer, optInText(store.name));
+  // cashback: o servidor confere o saldo, reserva e refaz o total
+  const refused = await applyLoyalty(store.slug, order, customer.phone, { useCashback: body.usarCashback === true });
+  if (refused) return fail(409, refused);
   return { store, order, customer, customerId, body };
 }
 
 /** Itens para o Mercado Pago: a sacola mais a taxa de entrega. */
 export function mpItems(o: CheckedOrder): OrderItem[] {
+  // com desconto, os itens não somam o total: vai uma linha só com o que será cobrado
+  if (o.totalCents !== o.subtotalCents + o.feeCents) return [{ title: `Pedido ${o.code} com desconto`, qty: 1, unitCents: o.totalCents }];
   const items = o.lines.map((l) => ({ title: l.detail ? `${l.name} (${l.detail})` : l.name, qty: l.qty, unitCents: l.unitCents }));
   if (o.feeCents > 0) items.push({ title: "Taxa de entrega", qty: 1, unitCents: o.feeCents });
   return items;

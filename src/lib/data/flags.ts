@@ -6,6 +6,7 @@ import type { CourierPayRule, DeliverySettings, DistanceBand } from "@/lib/types
 import * as mock from "./mock";
 import { CARD_TIERS_DEFAULT, type CardTier } from "@/lib/fees";
 import type { AtendenteSettings } from "@/lib/atendente/config";
+import { CASHBACK_DEFAULT, type CashbackSettings } from "@/lib/loyalty";
 
 export { cardFeePct, cardTierFor, CARD_TIERS_DEFAULT, type CardTier } from "@/lib/fees";
 
@@ -41,7 +42,11 @@ export interface StoreFlags {
   marketing?: MarketingSettings;
   /** atendente automático do WhatsApp: ajustes, respostas típicas e exemplos */
   atendente?: AtendenteSettings;
+  /** cashback: percentual, validade e pedido mínimo */
+  cashback?: CashbackSettings;
 }
+
+export const cashbackOf = (f: StoreFlags): CashbackSettings => ({ ...CASHBACK_DEFAULT, ...(f.cashback ?? {}) });
 
 export interface BioLink { label: string; url: string }
 

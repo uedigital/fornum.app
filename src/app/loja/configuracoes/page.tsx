@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { connection } from "next/server";
 import { getCurrentStore, getDiningSettings } from "@/lib/data";
-import { coverOf, getFlags, logoOf } from "@/lib/data/flags";
+import { cashbackOf, coverOf, getFlags, logoOf } from "@/lib/data/flags";
 import { ModeSwitch } from "./mode-switch";
 import { HoursForm } from "./hours-form";
 import { AddressForm } from "./address-form";
@@ -14,6 +14,7 @@ import { turnstileOn } from "@/lib/turnstile";
 import { emailOn } from "@/lib/email";
 import { onlinePayOn } from "@/lib/payments/mercadopago";
 import { SettingsForm } from "./settings-form";
+import { CashbackForm } from "./cashback-form";
 import { TeamPanel } from "./team-panel";
 
 export const metadata: Metadata = { title: "Configurações" };
@@ -35,6 +36,7 @@ const ACTION_LABEL: Record<AccessAction, string> = {
   convite_cancelado: "Cancelou convite",
   nivel_alterado: "Mudou nível",
   modo_alterado: "Mudou o modo de operação",
+  fidelizacao_alterada: "Mudou a fidelização",
   acesso_removido: "Tirou acesso",
 };
 const ALERT: AccessAction[] = ["login_falhou", "login_bloqueado", "sem_acesso", "2etapas_falhou"];
@@ -137,6 +139,11 @@ async function Mode() {
   return <ModeSwitch demo={demo} />;
 }
 
+async function Cashback() {
+  await connection();
+  return <CashbackForm initial={cashbackOf(await getFlags((await getCurrentStore()).slug))} />;
+}
+
 export default async function ConfiguracoesPage() {
   const settings = await getDiningSettings();
   return (
@@ -181,6 +188,14 @@ export default async function ConfiguracoesPage() {
       </section>
 
       <SettingsForm initial={settings} />
+
+      <section className="panel settings-section" aria-labelledby="cb-t" id="cashback">
+        <h2 id="cb-t">Cashback</h2>
+        <p>Parte do pedido volta como saldo para o cliente usar no próximo. O saldo fica no WhatsApp dele; o extrato aparece em <Link href="/loja/clientes">Clientes</Link>.</p>
+        <Suspense fallback={<p className="muted">Carregando…</p>}>
+          <Cashback />
+        </Suspense>
+      </section>
 
       <section className="panel settings-section" aria-labelledby="eq">
         <h2 id="eq">Equipe e níveis de acesso</h2>

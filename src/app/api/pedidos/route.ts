@@ -1,5 +1,6 @@
 import type { NextRequest } from "next/server";
 import { getStoreBySlug } from "@/lib/data";
+import { releaseOrder } from "@/lib/data/loyalty";
 import { listLiveOrders, saveOrder } from "@/lib/data/orders";
 import { ifoodOnBoardPoll } from "@/lib/ifood/events";
 import { closedIfood } from "@/lib/ifood/info";
@@ -11,8 +12,12 @@ export async function POST(req: Request) {
   if (r instanceof Response) return r;
   const { store, order, customer, customerId, body } = r;
   const method = body.metodo === "dinheiro" ? "dinheiro" : body.metodo === "maquininha" ? "maquininha" : null;
-  if (!method) return fail(400, "Forma de pagamento inválida.");
-  if (method === "dinheiro" && order.changeForCents != null && order.changeForCents < order.totalCents) return fail(400, "O troco precisa ser para um valor acima do total.");
+  const drop = async (erro: string) => {
+    await releaseOrder(store.slug, order.code, customer.phone);
+    return fail(400, erro);
+  };
+  if (!method) return drop("Forma de pagamento inválida.");
+  if (method === "dinheiro" && order.changeForCents != null && order.changeForCents < order.totalCents) return drop("O troco precisa ser para um valor acima do total.");
   const saved = await saveOrder({ storeSlug: store.slug, order, customerId, customerName: `${customer.firstName} ${customer.lastName}`, customerPhone: customer.phone, method, paymentStatus: "na_entrega" });
   return Response.json({ ok: true, gravado: saved, codigo: order.code, totalCents: order.totalCents });
 }

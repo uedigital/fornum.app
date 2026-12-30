@@ -227,6 +227,8 @@ export interface Order {
   courierPayoutCents: Cents;
   courierId: string | null;
   totalCents: Cents;
+  /** saldo de cashback usado como desconto */
+  cashbackCents?: Cents;
   payment: Payment;
   /** minutos do turno (0 = abertura) */
   createdAt: number;

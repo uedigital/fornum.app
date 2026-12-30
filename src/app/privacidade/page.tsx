@@ -33,6 +33,11 @@ export default function Privacidade() {
         <li>Se você aceitar os cookies: os identificadores de clique e os cookies de anúncios do Meta e do TikTok, gravados junto com o pedido.</li>
       </ul>
       <p>
+        Nas lojas que ligam o cashback, o Fornum usa o seu WhatsApp (telefone) como identificação do saldo e guarda o saldo e o extrato: créditos, usos, estornos,
+        vencimentos e ajustes feitos pela loja, com data, pedido, motivo e quem fez. A loja vê o saldo e o extrato na ficha do cliente. Quem informar o seu telefone no
+        pagamento vê o saldo ligado a ele.
+      </p>
+      <p>
         A loja também pode importar para o Fornum a própria base de clientes de outro sistema que usava, com nome, telefone e histórico de pedidos (quantidade, data do
         último pedido, classificação e produtos mais pedidos), inclusive o contato de quem só conversou com a loja e ainda não pediu. A loja também pode marcar clientes
         com etiquetas para organizar a base. Nem a importação nem a etiqueta dão aceite de promoção: quem foi importado só recebe promoções se aceitar num pedido pelo
@@ -150,6 +155,7 @@ export default function Privacidade() {
           montada por link vale 24 horas e o registro dela, com o endereço quando houver, é apagado em 90 dias. Trechos que a loja salva como exemplo ou resposta típica
           ficam até ela apagar.
         </li>
+        <li>Saldo e extrato de cashback: enquanto a loja usar o Fornum, ou até você pedir a exclusão. O crédito não usado vence no prazo informado pela loja.</li>
         <li>Localização do motoboy: só a última posição, durante o turno; não é guardada como histórico.</li>
       </ul>
 

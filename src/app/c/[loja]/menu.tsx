@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { track } from "@/lib/track";
 import Link from "next/link";
 import { IconAlert, IconBag, IconImage, IconPlus } from "@/components/icons";
@@ -213,7 +213,7 @@ export function Menu({ categories, products, complements, pizzaRules, clock, cov
   );
 }
 
-export function Totals() {
+export function Totals({ discounts = [], totalCents }: { discounts?: { label: string; cents: number }[]; totalCents?: number }) {
   const cart = useCart();
   return (
     <dl className="cx-totals num">
@@ -230,8 +230,14 @@ export function Totals() {
           <dd>grátis</dd>
         </>
       )}
+      {discounts.filter((d) => d.cents > 0).map((d) => (
+        <Fragment key={d.label}>
+          <dt>{d.label}</dt>
+          <dd>-{money(d.cents)}</dd>
+        </Fragment>
+      ))}
       <dt className="cx-total">Total</dt>
-      <dd className="cx-total">{money(cart.totalCents)}</dd>
+      <dd className="cx-total">{money(totalCents ?? cart.totalCents)}</dd>
     </dl>
   );
 }

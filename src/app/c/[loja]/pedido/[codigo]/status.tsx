@@ -7,6 +7,7 @@ import { IconCheck } from "@/components/icons";
 import { money } from "@/lib/money";
 import type { OrderStatus as Status, PaymentMethod } from "@/lib/types";
 import type { Tracking } from "@/lib/data/orders";
+import { ddmm } from "@/lib/loyalty";
 import { useCart } from "../../cart";
 import { track } from "@/lib/track";
 import { MadeWith } from "../../made-with";
@@ -166,6 +167,13 @@ export function OrderStatus({ code }: { code: string }) {
         <p className="muted" aria-live="polite">{lead}{open ? " Deixe esta tela aberta: ela se atualiza sozinha." : ""}</p>
       </div>
 
+      {o.earned && !cancelled && (
+        <p className="cx-card cx-earned" role="status">
+          <strong>Você ganhou {money(o.earned.cents)} de cashback, vale até {ddmm(o.earned.expiresAt)}</strong>
+          <span className="muted">Use no próximo pedido, com o mesmo WhatsApp.</span>
+        </p>
+      )}
+
       {!cancelled && <ol className="cx-track">
         {steps.map((s, i) => (
           <li key={i} data-done={s.done || undefined}>
@@ -188,10 +196,16 @@ export function OrderStatus({ code }: { code: string }) {
           <dd>{money(o.subtotalCents)}</dd>
           <dt>{delivery ? "Taxa de entrega" : "Retirada na loja"}</dt>
           <dd>{o.feeCents ? money(o.feeCents) : "grátis"}</dd>
-          {o.discountCents > 0 && (
+          {!!o.cashbackCents && (
+            <>
+              <dt>Cashback usado</dt>
+              <dd>-{money(o.cashbackCents)}</dd>
+            </>
+          )}
+          {o.discountCents - (o.cashbackCents ?? 0) > 0 && (
             <>
               <dt>Desconto</dt>
-              <dd>-{money(o.discountCents)}</dd>
+              <dd>-{money(o.discountCents - (o.cashbackCents ?? 0))}</dd>
             </>
           )}
           <dt className="cx-total">Total</dt>

@@ -4,7 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { IconSearch, IconX } from "@/components/icons";
-import { money } from "@/lib/money";
+import { money, parseCents, signedMoney } from "@/lib/money";
+import type { Statement } from "@/lib/data/loyalty";
 import { cleanTag, reservedTag } from "@/lib/customer-tags";
 import type { Customer, CustomerSegment } from "@/lib/types";
 
@@ -34,7 +35,90 @@ const ORIGIN: Record<Origin, string> = { cardapio: "Cardápio", loja: "Balcão o
 // quem já era cliente e ganhou histórico do Brendi também aparece no filtro Brendi
 const fromOrigin = (c: Customer, o: Origin | "") => !o || c.source === o || (o === "brendi" && !!c.before);
 
-function Detail({ c, onClose }: { c: Customer; onClose: () => void }) {
+/** Saldo e extrato de cashback; o Administrador ajusta com motivo. */
+function Loyalty({ phone, admin }: { phone: string; admin: boolean }) {
+  const tel = phone.replace(/\D/g, "");
+  const [data, setData] = useState<Statement | null>(null);
+  const [erro, setErro] = useState<string | null>(null);
+  const [value, setValue] = useState("");
+  const [reason, setReason] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [version, setVersion] = useState(0);
+  useEffect(() => {
+    let stop = false;
+    fetch(`/api/clientes/fidelidade?tel=${tel}`, { cache: "no-store" })
+      .then(async (r) => {
+        if (!r.ok) throw new Error();
+        const d = (await r.json()) as Statement;
+        if (!stop) setData(d);
+      })
+      .catch(() => !stop && setErro("Não deu para ler o saldo agora."));
+    return () => {
+      stop = true;
+    };
+  }, [tel, version]);
+
+  async function adjust(sign: 1 | -1) {
+    const cents = parseCents(value);
+    if (!cents || cents < 0) return setErro("Informe o valor do ajuste.");
+    if (reason.trim().length < 3) return setErro("Escreva o motivo do ajuste.");
+    setBusy(true);
+    setErro(null);
+    const res = await fetch("/api/clientes/fidelidade", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ telefone: tel, centavos: sign * cents, motivo: reason }) });
+    setBusy(false);
+    if (!res.ok) return setErro((await res.json().catch(() => ({}))).erro ?? "Não deu para ajustar.");
+    setValue("");
+    setReason("");
+    setVersion((v) => v + 1);
+  }
+
+  return (
+    <section>
+      <h3>Cashback</h3>
+      {!data ? (
+        <p className="muted">{erro ?? "Carregando…"}</p>
+      ) : (
+        <>
+          <p><span className="loy-balance num">{money(data.balanceCents)}</span>{data.nextExpiry && <span className="muted"> a primeira parte vence em {day(data.nextExpiry)}</span>}</p>
+          {data.rows.length === 0 ? (
+            <p className="muted">Nenhum lançamento.</p>
+          ) : (
+            <ul className="loy-ledger">
+              {data.rows.map((r) => (
+                <li key={r.id}>
+                  <span>
+                    {KIND[r.kind] ?? r.kind}: {r.reason}
+                    <small>{day(r.createdAt)}, por {r.actor}{r.kind === "credito" && r.expiresAt ? `, vale até ${day(r.expiresAt)}` : ""}</small>
+                  </span>
+                  <strong className="num">{signedMoney(r.amountCents)}</strong>
+                </li>
+              ))}
+            </ul>
+          )}
+          {admin && (
+            <>
+              <div className="loy-adjust">
+                <label className="field">
+                  <span>Valor do ajuste (R$)</span>
+                  <input className="input num" inputMode="decimal" value={value} onChange={(e) => setValue(e.target.value)} />
+                </label>
+                <label className="field">
+                  <span>Motivo</span>
+                  <input className="input" maxLength={200} value={reason} onChange={(e) => setReason(e.target.value)} />
+                </label>
+                <button type="button" className="btn" disabled={busy} onClick={() => void adjust(1)}>Somar</button>
+                <button type="button" className="btn" disabled={busy} onClick={() => void adjust(-1)}>Tirar</button>
+              </div>
+              {erro && <p className="field-error" role="alert">{erro}</p>}
+            </>
+          )}
+        </>
+      )}
+    </section>
+  );
+}
+
+function Detail({ c, admin, onClose }: { c: Customer; admin: boolean; onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => ref.current?.showModal(), []);
   const b = c.before;
@@ -61,6 +145,7 @@ function Detail({ c, onClose }: { c: Customer; onClose: () => void }) {
             {c.orders > 0 && <div><dt>Total gasto</dt><dd>{money(c.totalCents)}</dd></div>}
           </dl>
         </section>
+        <Loyalty phone={c.phone} admin={admin} />
         {b && (
           <section>
             <h3>Antes do Fornum (Brendi)</h3>
@@ -78,6 +163,9 @@ function Detail({ c, onClose }: { c: Customer; onClose: () => void }) {
 }
 
 const PAGE = 100;
+
+const KIND: Record<string, string> = { credito: "Crédito", uso: "Uso", estorno: "Estorno", vencimento: "Vencimento", ajuste: "Ajuste" };
+const day = (iso: string) => new Date(iso).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", year: "2-digit", timeZone: "America/Sao_Paulo" });
 // só cadastro salvo no banco recebe etiqueta (os de exemplo não)
 const saved = (c: Customer) => /^[0-9a-f]{8}-/.test(c.id);
 
@@ -243,7 +331,7 @@ export function CustomerList({ customers, admin }: { customers: Customer[]; admi
       {list.length > limit && (
         <button type="button" className="btn cli-more" onClick={() => setLimit(limit + PAGE)}>Mostrar mais ({list.length - limit} restantes)</button>
       )}
-      {open && <Detail c={open} onClose={() => setOpen(null)} />}
+      {open && <Detail c={open} admin={admin} onClose={() => setOpen(null)} />}
 
       <section className="notes">
         <p className="notice"><span><strong>Sumido</strong> é quem pediu antes e está há mais de 90 dias sem pedir. É a lista para chamar de volta, uma pessoa por vez, pela conversa do WhatsApp.</span></p>

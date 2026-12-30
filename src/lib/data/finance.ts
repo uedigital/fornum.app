@@ -301,6 +301,8 @@ export interface MonthTotals {
   label: string;
   salesCents: Cents;
   orders: number;
+  /** desconto de fidelização (cashback usado) já fora de salesCents */
+  loyaltyCents: Cents;
   /** estimativa: vendas × taxa média de cartão e Pix */
   feesCents: Cents;
   /** quanto das vendas veio do iFood e quanto disso é comissão */
@@ -347,13 +349,13 @@ const ifoodPart = (s: FinanceSettings, rows: { total_cents: number; origin: stri
 export async function monthTotals(storeSlug: string, month: string, s: FinanceSettings, resaleIds: Set<string> = new Set(), comboDrinkCents: Map<string, number> = new Map()): Promise<MonthTotals> {
   const sql = await ready();
   const base = { month, label: monthLabel(month), fixedCostsCents: fixedTotal(s) };
-  if (!sql) return { ...base, salesCents: 0, orders: 0, feesCents: 0, ifoodSalesCents: 0, ifoodFeesCents: 0, resaleCents: 0, taxCents: 0, purchasesCents: 0, purchasesByCategory: {}, couriersCents: 0 };
+  if (!sql) return { ...base, salesCents: 0, orders: 0, loyaltyCents: 0, feesCents: 0, ifoodSalesCents: 0, ifoodFeesCents: 0, resaleCents: 0, taxCents: 0, purchasesCents: 0, purchasesByCategory: {}, couriersCents: 0 };
   // mês no horário de Brasília (UTC−3, sem horário de verão)
   const [y, mo] = month.split("-").map(Number);
   const start = new Date(Date.UTC(y, mo - 1, 1, 3));
   const end = new Date(Date.UTC(y, mo, 1, 3));
-  const orderRows = await sql<{ total_cents: number; payment_method: string; payment_status: string; origin: string | null; items: { qty: number; unitCents: number; pick?: { productId?: string } }[] }[]>`
-    select total_cents, payment_method, payment_status, origin, items from orders
+  const orderRows = await sql<{ total_cents: number; payment_method: string; payment_status: string; origin: string | null; items: { qty: number; unitCents: number; pick?: { productId?: string } }[]; loyalty_cents: number }[]>`
+    select total_cents, payment_method, payment_status, origin, items, cashback_cents as loyalty_cents from orders
     where store_slug = ${storeSlug} and status <> 'cancelado' and payment_status in ('aprovado', 'na_entrega') and created_at >= ${start} and created_at < ${end}`;
   const sales = { total: orderRows.reduce((t, o) => t + o.total_cents, 0), n: orderRows.length };
   // receita de revenda (bebidas): imposto menor no Simples (monofásico e ST)
@@ -381,6 +383,7 @@ export async function monthTotals(storeSlug: string, month: string, s: FinanceSe
     ...base,
     salesCents,
     orders: Number(sales?.n ?? 0),
+    loyaltyCents: orderRows.reduce((t, o) => t + o.loyalty_cents, 0),
     feesCents: Math.round(orderRows.reduce((t, o) => t + (o.total_cents * feeOf(s, o.payment_method, o.payment_status, sales.total, o.origin)) / 100, 0)),
     ...ifoodPart(s, orderRows),
     resaleCents,

@@ -110,13 +110,13 @@ export async function distanceTo(storeSlug: string, origin: Point, address: stri
 }
 
 /** Limite de consultas por IP (10 minutos), contra quem tentar gastar a cota do Google. */
-export async function tooManyLookups(ip: string | null): Promise<boolean> {
+export async function tooManyLookups(ip: string | null, max = 30): Promise<boolean> {
   const sql = await ready();
   if (!sql || !ip) return false;
   await sql`insert into geo_hits (ip) values (${ip})`;
   const [r] = await sql<{ n: number }[]>`select count(*)::int as n from geo_hits where ip = ${ip} and at > now() - interval '10 minutes'`;
   if (Math.random() < 0.02) await sql`delete from geo_hits where at < now() - interval '1 day'`;
-  return r.n > 30;
+  return r.n > max;
 }
 
 /**

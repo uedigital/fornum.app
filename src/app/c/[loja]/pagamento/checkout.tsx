@@ -65,7 +65,11 @@ export function Checkout() {
       cart.add({ name: "Coca-Cola 600 ml", qty: 2, unitCents: 999, pick: { kind: "item", productId: "b-coca" } });
     }
   }, [estado, cart]);
-  const total = cart.totalCents;
+  const [useCashback, setUseCashback] = useState(false);
+  // saldo e total com desconto vêm do servidor; a tela não faz essa conta
+  const { benefits, pending } = useBenefits(slug, customer?.phone ?? "", cart, useCashback);
+  const total = benefits?.totalCents ?? cart.totalCents;
+  const nothingDue = total === 0 && cart.lines.length > 0;
   // cliente chegou ao pagamento: conta como início de compra (Meta, TikTok e Google)
   const began = useRef(false);
   useEffect(() => {
@@ -111,6 +115,7 @@ export function Checkout() {
     placedAt: new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }),
     when: whenSent,
     token,
+    useCashback,
     scheduledFor: closed && clock?.next ? (when === "abertura" ? clock.next.start : typeof when === "number" ? when : null) : null,
   });
 
@@ -121,7 +126,7 @@ export function Checkout() {
     try {
       res = await api("/api/pagamentos/cartao", {
         method: "POST",
-        body: JSON.stringify({ loja: slug, pedido: { ...draftFromCart(cart, code, etaMin, null, whenSent), token }, cartao: card, tipo: card.tipo, cliente: customer }),
+        body: JSON.stringify({ loja: slug, pedido: { ...draftFromCart(cart, code, etaMin, null, whenSent), token }, cartao: card, tipo: card.tipo, cliente: customer, usarCashback: useCashback }),
       });
     } catch (e) {
       setDeclined(e instanceof Error ? e.message : "Não foi possível falar com o Mercado Pago.");
@@ -143,22 +148,22 @@ export function Checkout() {
   };
 
   const submit = () => {
-    if (changeBad || liveCard || !customer || whenMissing || (closed && !canSchedule)) return;
+    if (pending || (changeBad && !nothingDue) || (liveCard && !nothingDue) || !customer || whenMissing || (closed && !canSchedule)) return;
     const order = buildOrder();
-    if (method === "pix") {
+    if (method === "pix" && !nothingDue) {
       cart.place(order, false);
       router.push(`/c/${slug}/pix`);
       return;
     }
     // o cartão online é enviado pelo formulário do Mercado Pago (payCard)
-    if (method === "credito") return;
+    if (method === "credito" && !nothingDue) return;
     // maquininha ou dinheiro: o pedido vai direto para o kanban da loja
     setBusy(true);
     setDeclined(null);
     fetch("/api/pedidos", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ loja: slug, pedido: { ...draftFromCart(cart, code, etaMin, method === "dinheiro" ? changeCents : null, whenSent), token }, cliente: customer, metodo: method }),
+      body: JSON.stringify({ loja: slug, pedido: { ...draftFromCart(cart, code, etaMin, method === "dinheiro" && !nothingDue ? changeCents : null, whenSent), token }, cliente: customer, metodo: nothingDue ? "maquininha" : method, usarCashback: useCashback }),
     })
       .then(async (res) => {
         const r = await res.json().catch(() => ({}));
@@ -199,7 +204,16 @@ export function Checkout() {
             <li key={l.key}><span>{l.qty}x {l.name}{l.detail ? <small>{l.detail}</small> : null}</span><span className="num">{money(l.qty * l.unitCents)}</span></li>
           ))}
         </ul>
-        <Totals />
+        {benefits && benefits.balanceCents > 0 && (
+          <>
+            <label className="cx-opt cx-cashback" data-checked={useCashback || undefined}>
+              <input type="checkbox" checked={useCashback} disabled={benefits.usableCents === 0} onChange={(e) => setUseCashback(e.target.checked)} />
+              <span>{benefits.usableCents > 0 ? `Usar ${money(benefits.usableCents)} de cashback` : `Você tem ${money(benefits.balanceCents)} de cashback`}</span>
+            </label>
+            {benefits.note && <p className="cx-help">{benefits.note}</p>}
+          </>
+        )}
+        <Totals totalCents={total} discounts={[{ label: "Cashback", cents: benefits?.cashbackCents ?? 0 }]} />
       </section>
 
       <section className="cx-card" aria-labelledby="eu">
@@ -232,7 +246,9 @@ export function Checkout() {
 
       {customer && !editing && (!closed || (canSchedule && !whenMissing)) && (
       <>
-      {online && (
+      {nothingDue && <p className="cx-card">O desconto cobriu o pedido inteiro. Não há nada a pagar.</p>}
+
+      {online && !nothingDue && (
         <fieldset className="cx-card cx-pay">
           <legend>Pagar agora</legend>
           {mpDown && (
@@ -245,7 +261,7 @@ export function Checkout() {
         </fieldset>
       )}
 
-      <fieldset className="cx-card cx-pay">
+      {!nothingDue && <fieldset className="cx-card cx-pay">
         <legend>{cart.mode === "delivery" ? "Pagar na entrega" : "Pagar na retirada"}</legend>
         {ON_DELIVERY.map((o) => (
           <PayOption key={o.id} o={o} checked={method === o.id} disabled={busy} onPick={() => setMethod(o.id)} />
@@ -257,7 +273,7 @@ export function Checkout() {
             {changeBad && <small className="cx-err">O troco precisa ser para um valor acima de {money(total)}.</small>}
           </label>
         )}
-      </fieldset>
+      </fieldset>}
 
       {declined && (
         <p className="cx-alert" role="alert"><IconAlert size={16} /> {declined}</p>
@@ -270,10 +286,10 @@ export function Checkout() {
         </p>
       )}
 
-      {!liveCard && (
+      {(!liveCard || nothingDue) && (
       <div className="cx-sticky">
-        <button type="button" className="cx-cta" onClick={submit} disabled={busy || changeBad} aria-busy={busy}>
-          {busy ? "Enviando o pedido…" : labels[method]}
+        <button type="button" className="cx-cta" onClick={submit} disabled={busy || pending || (changeBad && !nothingDue)} aria-busy={busy}>
+          {busy ? "Enviando o pedido…" : nothingDue ? "Fazer pedido" : labels[method]}
         </button>
       </div>
       )}
@@ -282,6 +298,28 @@ export function Checkout() {
       <MadeWith />
     </main>
   );
+}
+
+type Benefits = import("@/lib/data/loyalty").Benefits;
+
+/** Pergunta ao servidor o que o telefone tem de desconto para esta sacola. `pending`: a resposta ainda é a anterior. */
+function useBenefits(slug: string, phone: string, cart: ReturnType<typeof useCart>, useCashback: boolean) {
+  const key = !phone || cart.lines.length === 0 || (cart.mode === "delivery" && !cart.delivery?.ok)
+    ? ""
+    : JSON.stringify({ loja: slug, telefone: phone, pedido: draftFromCart(cart, "cotacao", 30), usarCashback: useCashback });
+  const [got, setGot] = useState<{ key: string; benefits: Benefits | null }>({ key: "", benefits: null });
+  useEffect(() => {
+    if (!key) return;
+    let stop = false;
+    fetch("/api/fidelidade/cotacao", { method: "POST", headers: { "Content-Type": "application/json" }, body: key })
+      .then((r) => (r.ok ? r.json() : null))
+      .catch(() => null)
+      .then((b) => !stop && setGot({ key, benefits: b && typeof b.totalCents === "number" ? b : null }));
+    return () => {
+      stop = true;
+    };
+  }, [key]);
+  return { benefits: key ? got.benefits : null, pending: !!key && got.key !== key };
 }
 
 /** Situação da loja agora, lida do servidor ao abrir o pagamento e a cada minuto. */

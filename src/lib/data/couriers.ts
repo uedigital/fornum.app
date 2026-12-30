@@ -1,6 +1,7 @@
 // Motoboys da loja e as entregas deles. Só no servidor.
 // O link pessoal (token) é a credencial do motoboy: trocar o link derruba o anterior na hora.
 
+import { settleOrderLoyalty } from "./loyalty";
 import { isDrinkName } from "@/lib/order-format";
 import { randomBytes } from "node:crypto";
 import { ready } from "@/lib/db";
@@ -156,6 +157,7 @@ export async function finishDelivery(storeSlug: string, courierId: string, code:
     update orders set status = 'finalizado', delivered_at = now(), delivery_proof = ${proof}, updated_at = now(),
       status_log = status_log || jsonb_build_array(jsonb_build_object('status', 'finalizado', 'at', now()))
     where store_slug = ${storeSlug} and code = ${code} and courier_id = ${courierId} and status = 'entrega'`;
+  await settleOrderLoyalty(storeSlug, code, "motoboy (entrega confirmada)");
   return null;
 }
 

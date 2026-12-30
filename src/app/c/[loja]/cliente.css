@@ -229,3 +229,7 @@ dialog.sheet::backdrop { background: var(--scrim); }
 
 /* aviso da sacola montada pelo atendente do WhatsApp */
 .cx-bag-notice { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; margin: 12px var(--s-md) 0; padding: 10px 12px; border-radius: 10px; background: var(--ok-soft); font-size: var(--t-sm); }
+
+/* ---------- fidelização ---------- */
+.cx-cashback { margin-top: 4px; }
+.cx-earned { background: var(--ok-soft); border-color: transparent; }

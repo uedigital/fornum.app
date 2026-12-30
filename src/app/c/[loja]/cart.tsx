@@ -36,6 +36,8 @@ export interface PlacedOrder {
   when?: "agora" | "abertura" | number;
   /** horário agendado (ms), para mostrar na confirmação */
   scheduledFor?: number | null;
+  /** o cliente marcou para usar o cashback */
+  useCashback?: boolean;
 }
 
 interface CartState {
