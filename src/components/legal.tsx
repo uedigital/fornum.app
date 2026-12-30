@@ -9,7 +9,7 @@ export function LegalPage({ title, updated = LEGAL_UPDATED, children }: { title:
   return (
     <main className="legal">
       <header className="legal-head">
-        <span className="brand" aria-label="Fornum">
+        <span className="brand">
           <FornumSymbol size={26} />
           <Wordmark size={18} />
         </span>

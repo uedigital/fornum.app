@@ -5,6 +5,7 @@ import { track } from "@/lib/track";
 import Link from "next/link";
 import { IconAlert, IconBag, IconImage, IconPlus } from "@/components/icons";
 import { km, money } from "@/lib/money";
+import { coverPhoto, logoPhoto, sheetPhoto, thumbPhoto } from "@/lib/img";
 import type { Category, ComplementGroup, Crust, PizzaRules, Product } from "@/lib/types";
 import { activeCrusts, pizzaPrice } from "@/lib/pizza";
 import { priceLine, type MenuDoc, type MenuPick } from "@/lib/menu-price";
@@ -31,6 +32,8 @@ export function Menu({ categories, products, complements, pizzaRules, clock, cov
   const outOfRange = cart.delivery && !cart.delivery.ok;
   const noAddress = cart.mode === "delivery" && !cart.address;
   const doc = { products, complements, pizzaRules };
+  // as primeiras fotos aparecem sem rolar: não esperam o carregamento preguiçoso
+  const eager = new Set(visibleCats.flatMap((c) => products.filter((p) => p.categoryId === c.id)).slice(0, 3).map((p) => p.id));
   // link curto de produto (…/calabresa) chega com ?p=<id>: abre o produto direto
   useEffect(() => {
     const id = new URLSearchParams(window.location.search).get("p");
@@ -47,14 +50,14 @@ export function Menu({ categories, products, complements, pizzaRules, clock, cov
       <header className="cx-hero">
         {cover ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img className="cx-cover cx-cover--img" src={cover} alt="" width={1600} height={800} fetchPriority="high" />
+          <img className="cx-cover cx-cover--img" alt="" width={1600} height={800} fetchPriority="high" {...coverPhoto(cover)} />
         ) : (
           <div className="cx-cover" aria-hidden="true" />
         )}
         <div className="cx-id">
           {logo ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img className="cx-logo cx-logo--img" src={logo} alt={`Logo da ${cart.store.name}`} width={160} height={160} />
+            <img className="cx-logo cx-logo--img" alt={`Logo da ${cart.store.name}`} width={160} height={160} {...logoPhoto(logo)} />
           ) : (
             <div className="cx-logo" aria-hidden="true">H</div>
           )}
@@ -123,7 +126,7 @@ export function Menu({ categories, products, complements, pizzaRules, clock, cov
                     </span>
                     <span className="cx-thumb" aria-hidden="true">
                       {/* eslint-disable-next-line @next/next/no-img-element */}
-                      {p.imageUrl ? <img src={p.imageUrl} alt="" width={160} height={160} loading="lazy" decoding="async" /> : <IconImage size={16} />}
+                      {p.imageUrl ? <img alt="" width={160} height={160} loading={eager.has(p.id) ? "eager" : "lazy"} decoding="async" {...thumbPhoto(p.imageUrl)} /> : <IconImage size={16} />}
                       <span className="cx-add"><IconPlus size={16} /></span>
                     </span>
                   </button>
@@ -366,7 +369,7 @@ function ProductSheet({ product, pizzas, complements, rules, doc, onClose }: { p
     >
       {product.imageUrl ? (
         // eslint-disable-next-line @next/next/no-img-element
-        <img className="cx-photo cx-photo--img" src={product.imageUrl} alt={product.name} />
+        <img className="cx-photo cx-photo--img" alt={product.name} width={900} height={900} {...sheetPhoto(product.imageUrl)} />
       ) : (
         <div className="cx-photo" aria-hidden="true"><IconImage size={22} /><span>Sem foto</span></div>
       )}

@@ -2,10 +2,10 @@
 
 import { useActionState } from "react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
 import { entrar, type FormState } from "./actions";
 import { PasswordInput } from "./_ui/password-input";
 import { Turnstile } from "./_ui/turnstile";
+import { useQuery } from "./_ui/use-query";
 
 const ERROS: Record<string, string> = {
   sem_convite: "Essa conta Google não faz parte da equipe. Peça um convite ao Administrador.",
@@ -15,7 +15,7 @@ const ERROS: Record<string, string> = {
 };
 
 export function LoginForm() {
-  const sp = useSearchParams();
+  const sp = useQuery();
   const volta = sp.get("volta") ?? "";
   const vindo = ERROS[sp.get("erro") ?? ""];
   const [state, action, pending] = useActionState<FormState, FormData>(entrar, {});
