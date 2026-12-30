@@ -1,0 +1,51 @@
+# API do iFood (Merchant API), referência para o Fornum
+
+Fontes: trechos oficiais de developer.ifood.com.br vistos pela busca (o site recusa leitura direta) e integrações abertas no GitHub.
+"Conferir" = não visto na documentação oficial; confirmar no primeiro teste com a conta de desenvolvedor.
+
+## Base e autenticação (app centralizado)
+- Base: `https://merchant-api.ifood.com.br` (oficial).
+- Token: `POST /authentication/v1.0/oauth/token`, `Content-Type: application/x-www-form-urlencoded`, campos `grantType=client_credentials`, `clientId`, `clientSecret` (oficial). JSON é recusado com 415.
+- Resposta: `accessToken`, `type`, `expiresIn` (segundos). Token vale 6 horas por padrão. App centralizado não recebe refresh token (oficial). Renovar ~60 s antes de vencer.
+- Usar: `Authorization: Bearer <accessToken>`.
+- Credenciais do app: variáveis `IFOOD_CLIENT_ID` e `IFOOD_CLIENT_SECRET` na Vercel. Nunca no código nem no banco.
+
+## Vínculo da loja
+- A loja autoriza o app no Portal do Parceiro (login com perfil Gestor). Depois o app enxerga a loja.
+- Listar lojas do app: `GET /merchant/v1.0/merchants` (conferir). Status da loja: `GET /merchant/v1.0/merchants/{merchantId}/status` (conferir).
+- No Fornum, o Administrador cola o ID da loja do iFood (merchantId) e o Fornum confere se o app tem acesso.
+
+## Eventos
+- Polling: `GET /events/v1.0/events:polling` a cada 30 s (oficial; é requisito de homologação e mantém a loja online). Intervalo menor dá 429.
+- Header `x-polling-merchants: id1,id2` para filtrar lojas (obrigatório acima de 500 lojas; usar sempre). Filtros por tipo/grupo removem (auto-ACK) eventos fora do filtro: não usar filtro de tipo.
+- Resposta: 200 com array de eventos, ou 204 sem eventos.
+- ACK: `POST /events/v1.0/events/acknowledgment` com array `[{ "id": "<eventId>" }, ...]` (ou o payload recebido). Mandar ACK de todos os eventos recebidos, inclusive os ignorados, e só depois de gravar (oficial).
+- Eventos ficam até 8 horas depois da entrega. O polling só devolve eventos sem ACK.
+- Webhook (só app centralizado): o iFood faz POST com array de eventos no endpoint cadastrado no Portal do Desenvolvedor. Header `X-IFood-Signature` = HMAC-SHA256 do corpo bruto com o clientSecret, em hex (conferir hex x base64; aceitar os dois). Responder 2xx em até 30 s (oficial). Erro 5xx faz o iFood reenviar. Pode chegar um evento KEEPALIVE: responder 2xx e ignorar.
+- Estrutura do evento (oficial): `id`, `code`, `fullCode`, `orderId`, `merchantId`, `createdAt`, `salesChannel`, `metadata`.
+- Códigos: PLC PLACED (novo pedido), CFM CONFIRMED, PRS PREPARATION_STARTED, RTP READY_TO_PICKUP, DSP DISPATCHED, CON CONCLUDED, CAN CANCELLED, CARF CANCELLATION_REQUEST_FAILED, HSD HANDSHAKE_DISPUTE (cliente pede cancelamento/negociação), HSS HANDSHAKE_SETTLEMENT. Outros códigos: gravar e dar ACK.
+
+## Pedido
+- Detalhes: `GET /order/v1.0/orders/{id}` (oficial).
+- Campos usados (conferir nomes no primeiro pedido de teste):
+  - `id`, `displayId` (número curto para a cozinha), `orderType` (DELIVERY, TAKEOUT, DINE_IN/INDOOR), `orderTiming` (IMMEDIATE, SCHEDULED), `createdAt`, `preparationStartDateTime`, `salesChannel`
+  - `customer`: `name`, `phone.number`, `phone.localizer`, `documentNumber`
+  - `delivery`: `mode`, `deliveredBy` (IFOOD ou MERCHANT), `deliveryDateTime`, `pickupCode`, `deliveryAddress` (`formattedAddress`, `streetName`, `streetNumber`, `neighborhood`, `complement`, `reference`, `city`, `state`, `postalCode`, `coordinates.latitude/longitude`)
+  - `items[]`: `id`, `name`, `externalCode` (código PDV que a loja cadastrou no iFood), `quantity`, `unitPrice`, `optionsPrice`, `totalPrice`, `observations`, `options[]` (`name`, `externalCode`, `quantity`, `unitPrice`, `price`)
+  - `total`: `subTotal`, `deliveryFee`, `benefits`, `additionalFees`, `orderAmount`
+  - `payments`: `prepaid`, `pending`, `methods[]` (`method`, `type` ONLINE/OFFLINE, `value`, `cash.changeFor`, `card.brand`)
+  - `benefits[]` com `sponsorshipValues` (IFOOD / MERCHANT)
+  - `extraInfo`, `takeout.takeoutDateTime`, `schedule`
+- Valores em reais (número decimal). No Fornum, guardar em centavos.
+
+## Ações (todas `POST`, resposta 202; o resultado vem como evento no próximo polling/webhook)
+- `/order/v1.0/orders/{id}/confirm`: obrigatório em até 8 minutos depois do PLACED (agendado: a partir de preparationStartDateTime). Senão o iFood cancela.
+- `/order/v1.0/orders/{id}/startPreparation` (opcional).
+- `/order/v1.0/orders/{id}/readyToPickup`: pronto. Em retirada (TAKEOUT) usar este, nunca dispatch.
+- `/order/v1.0/orders/{id}/dispatch`: só quando DELIVERY com deliveredBy = MERCHANT, depois do readyToPickup.
+- Cancelar: `GET /order/v1.0/orders/{id}/cancellationReasons` (critério de homologação: mostrar os motivos que o iFood devolve) e `POST /order/v1.0/orders/{id}/requestCancellation` com `{ "reason": "texto", "cancellationCode": "501" }`. Resultado: CAN (aceito) ou CARF (recusado).
+- Regra: o estado oficial vem do evento, nunca da resposta HTTP.
+
+## Homologação (oficial)
+- Conta profissional com CNPJ, app testado no sandbox, Client ID/Secret de teste, loja de teste no ambiente do iFood.
+- Requisitos funcionais vistos: consumo de eventos (webhook ou polling de 30 s), ACK de todos os eventos, deduplicação, confirmar em 8 min, motivos de cancelamento consultados na API, tratar pagamento, descontos, observações e troco.
