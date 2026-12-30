@@ -1,0 +1,24 @@
+{
+  "name": "fornum-desktop",
+  "productName": "Fornum",
+  "version": "1.0.0",
+  "description": "Fornum para computador: pedidos e WhatsApp Web na mesma janela",
+  "author": "Ué Digital",
+  "license": "UNLICENSED",
+  "private": true,
+  "main": "src/main.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test test/urls.test.js",
+    "test:e2e": "electron test/e2e.js",
+    "icons": "bash build/icons.sh",
+    "dist": "electron-builder --config electron-builder.config.js --win --x64 --publish never"
+  },
+  "dependencies": {
+    "electron-updater": "6.8.11"
+  },
+  "devDependencies": {
+    "electron": "45.8.3",
+    "electron-builder": "26.18.0"
+  }
+}

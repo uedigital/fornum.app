@@ -1,0 +1,45 @@
+name: App para Windows
+
+on:
+  push:
+    tags: ["desktop-v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  instalador:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+        working-directory: desktop
+    env:
+      # opcionais, em Settings > Secrets and variables > Actions > Variables
+      UPDATE_OWNER: ${{ vars.UPDATE_OWNER || github.repository_owner }}
+      UPDATE_REPO: ${{ vars.UPDATE_REPO || github.event.repository.name }}
+      UPDATE_PRIVATE: ${{ vars.UPDATE_PRIVATE }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - name: Usar a versão da tag
+        run: npm version "${GITHUB_REF_NAME#desktop-v}" --no-git-tag-version --allow-same-version
+      - run: npm run dist
+      - name: Publicar no Release
+        env:
+          # RELEASES_TOKEN só é preciso quando o release vai para outro repositório
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN || github.token }}
+        run: |
+          version="${GITHUB_REF_NAME#desktop-v}"
+          gh release create "$GITHUB_REF_NAME" \
+            --repo "$UPDATE_OWNER/$UPDATE_REPO" \
+            --title "Fornum para Windows $version" \
+            --notes "Baixe o arquivo Fornum-Setup-$version.exe e execute." \
+            --latest \
+            dist/Fornum-Setup-*.exe dist/Fornum-Setup-*.exe.blockmap dist/latest.yml
