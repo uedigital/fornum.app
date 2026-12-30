@@ -11,6 +11,7 @@ import { ifoodOn } from "@/lib/ifood/client";
 import { ensureIfoodJob } from "@/lib/ifood/events";
 import { getIfoodLink, ifoodErrors, ifoodStatus } from "@/lib/ifood/stores";
 import { autoDescription, autoTitle } from "@/lib/seo";
+import { onlinePayOn } from "@/lib/payments/mercadopago";
 import { linkCodes } from "@/lib/short-link";
 import { bioUrl, menuUrl, storeBase } from "@/lib/store-url";
 import { Card } from "./card";
@@ -90,7 +91,7 @@ async function Marketing() {
       sources={sources}
       storeName={store.name}
       autoTitle={autoTitle(store.name, city)}
-      autoDescription={autoDescription(store.name, city, flags.address)}
+      autoDescription={autoDescription(store.name, city, flags.address, onlinePayOn(store))}
     />
   );
 }

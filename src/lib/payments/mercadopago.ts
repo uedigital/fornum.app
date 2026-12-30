@@ -17,7 +17,10 @@ export function mpCredentials(_store: Store): { accessToken: string } | null {
   return accessToken ? { accessToken } : null;
 }
 
-/** Pix e cartão de verdade no cardápio: chave pública (tela) e token da loja (servidor). Sem os dois, só na entrega. */
+/**
+ * Regra única do pagamento online: chave pública (tela) e token da loja (servidor). Sem os dois, só na entrega
+ * ou retirada. Vale para o cardápio, o servidor do pedido, o atendente e as configurações.
+ */
 export const onlinePayOn = (store: Store) => !!mpCredentials(store) && !!process.env.NEXT_PUBLIC_MP_PUBLIC_KEY;
 
 /** Status que as telas do Fornum entendem. */

@@ -26,8 +26,9 @@ function hoursText(h: StoreHours | null): string | null {
  * Perguntas e respostas sobre a loja, visíveis no fim do cardápio, e os dados estruturados (Restaurant e Menu).
  * Tudo sai do que a loja cadastrou: o que não está cadastrado não aparece.
  */
-export function StoreInfo({ store, address, hours, bands, settings, categories, products, menuUrl, image, instagram }: {
+export function StoreInfo({ store, address, hours, bands, settings, categories, products, menuUrl, image, instagram, online }: {
   store: Store;
+  online: boolean;
   address: StoreAddress | null;
   hours: StoreHours | null;
   bands: DistanceBand[];
@@ -52,7 +53,7 @@ export function StoreInfo({ store, address, hours, bands, settings, categories, 
     const free = settings.freeAboveCents ? ` Acima de ${money(settings.freeAboveCents)}, a entrega é grátis.` : "";
     qa.push({ q: `A ${store.name} faz entrega?`, a: `Sim, até ${String(settings.maxRadiusKm).replace(".", ",")} km da loja, em ${city}. ${fee}.${min}${free} Digite o endereço no cardápio para ver a taxa e o tempo.` });
   }
-  qa.push({ q: "Quais as formas de pagamento?", a: "Pelo cardápio: Pix ou cartão de crédito. Na entrega ou na retirada: cartão na maquininha ou dinheiro." });
+  qa.push({ q: "Quais as formas de pagamento?", a: `${online ? "Pelo cardápio: Pix ou cartão de crédito. " : ""}Na entrega ou na retirada: cartão na maquininha ou dinheiro.` });
   qa.push({ q: "Como faço o pedido?", a: `Escolha no cardápio, coloque na sacola e finalize. ${phoneDigits ? `Dúvidas pelo WhatsApp ${store.whatsapp}.` : ""}`.trim() });
 
   const offers = (p: Product) => ({ "@type": "Offer", price: ((p.promoPriceCents ?? p.priceCents) / 100).toFixed(2), priceCurrency: "BRL", availability: p.available ? "https://schema.org/InStock" : "https://schema.org/OutOfStock" });
@@ -66,7 +67,7 @@ export function StoreInfo({ store, address, hours, bands, settings, categories, 
     ...(phoneDigits ? { telephone: `+55${phoneDigits}` } : {}),
     servesCuisine: ["Pizza"],
     acceptsReservations: false,
-    paymentAccepted: "Pix, cartão de crédito, cartão de débito, dinheiro",
+    paymentAccepted: `${online ? "Pix, " : ""}cartão de crédito, cartão de débito, dinheiro`,
     currenciesAccepted: "BRL",
     ...(address
       ? { address: { "@type": "PostalAddress", streetAddress: `${address.street}, ${address.number}${address.complement ? `, ${address.complement}` : ""}`, addressLocality: address.city, addressRegion: address.state, postalCode: address.cep, addressCountry: "BR" } }

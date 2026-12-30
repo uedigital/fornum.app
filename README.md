@@ -24,9 +24,9 @@ Abra http://localhost:3000. A página inicial lista todas as telas e os estados 
 - `clientes`: busca e filtros por situação (recorrente, primeiro pedido, sumido, novo contato).
 - `financeiro`: resultado do mês, compras por categoria e lançamento de nota fiscal (XML ou foto).
 
-**Cliente (celular)**, em `/c/hugos-pizza`: cardápio, sacola, endereço com taxa pela rota, pagamento (Pix e crédito pelo Mercado Pago; maquininha ou dinheiro na entrega), Pix com prazo de 15 min e pedido confirmado.
+**Cliente (celular)**, em `/c/hugos-pizza`: cardápio, sacola, endereço com taxa pela rota, pagamento (maquininha ou dinheiro na entrega; com o Mercado Pago configurado, também Pix e crédito), Pix com prazo de 30 min e pedido confirmado.
 
-**Estados para testar** (parâmetro `?estado=`): `vazio` em pedidos, motoboys e clientes; `erro` em pedidos (WhatsApp caiu) e no pagamento (Mercado Pago fora); `recusado` no pagamento; `vencido` no Pix; `fechada` no cardápio.
+**Estados para testar** (parâmetro `?estado=`): `vazio` em pedidos, motoboys e clientes; `erro` em pedidos (WhatsApp caiu) e no pagamento (Mercado Pago fora); `fechada` no cardápio.
 
 ## Estrutura
 
@@ -53,7 +53,7 @@ Stack: Next.js 16 (App Router), React 19, TypeScript. Fontes Bricolage Grotesque
 
 Pix e cartão de crédito online usam a API de Orders do Mercado Pago. O servidor do Fornum cria o pagamento (`/api/pagamentos/pix`, `/api/pagamentos/cartao`), a tela do Pix consulta `/api/pagamentos/[id]` a cada 4 s, e o Mercado Pago avisa em `/api/webhooks/mercadopago` (assinatura `x-signature` conferida).
 
-Variáveis em `.env.example`. Sem elas, as telas ficam no modo demonstração. Hoje a credencial é uma só (Hugo's); com mais lojas, cada uma conecta a própria conta por OAuth e só `mpCredentials()` muda.
+Variáveis em `.env.example`. Sem `NEXT_PUBLIC_MP_PUBLIC_KEY` e `MP_ACCESS_TOKEN`, o cardápio não mostra Pix nem cartão e o servidor recusa pagamento online (regra em `onlinePayOn()`). Hoje a credencial é uma só (Hugo's); com mais lojas, cada uma conecta a própria conta por OAuth e só `mpCredentials()` muda.
 
 Teste: no cartão, nome do titular `APRO` (aprovado) ou `OTHE` (recusado), CPF 12345678909, cartão Mastercard 5480 8328 0103 3311, CVV 123, validade 11/30.
 

@@ -3,9 +3,8 @@ import { readAdIds, readUtm, type AdIds, type Utm } from "@/lib/track";
 
 // Lado do navegador: o que as telas do cliente precisam para pagar pelo Mercado Pago.
 
-/** Chave pública do Mercado Pago. Sem ela, as telas ficam no modo demonstração. */
+/** Chave pública do Mercado Pago. Se o pagamento online está ligado, quem decide é o servidor (onlinePayOn). */
 export const MP_PUBLIC_KEY = process.env.NEXT_PUBLIC_MP_PUBLIC_KEY ?? "";
-export const mpEnabled = MP_PUBLIC_KEY !== "";
 
 export type PayStatus = "aprovado" | "aguardando" | "recusado" | "vencido";
 export interface PayResult {

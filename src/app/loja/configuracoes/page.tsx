@@ -12,6 +12,7 @@ import { currentSession } from "@/lib/session";
 import { listMembers, recentAccess, type AccessAction } from "@/lib/team";
 import { turnstileOn } from "@/lib/turnstile";
 import { emailOn } from "@/lib/email";
+import { onlinePayOn } from "@/lib/payments/mercadopago";
 import { SettingsForm } from "./settings-form";
 import { TeamPanel } from "./team-panel";
 
@@ -78,16 +79,17 @@ async function Access() {
   );
 }
 
-function Recebimento() {
+async function Recebimento() {
+  await connection();
+  const on = onlinePayOn(await getCurrentStore());
   const key = process.env.NEXT_PUBLIC_MP_PUBLIC_KEY ?? "";
-  const on = key !== "" && !!process.env.MP_ACCESS_TOKEN;
   return (
     <dl className="kv-list">
       <dt>Mercado Pago</dt>
       <dd>{on ? <span className="tag tag--ok">Conectado</span> : <span className="tag tag--alert">Não conectado</span>}</dd>
       {on && <><dt>Chave pública</dt><dd>termina em {key.slice(-6)}</dd></>}
       <dt>Formas online</dt>
-      <dd>Pix e cartão de crédito, à vista</dd>
+      <dd>{on ? "Pix e cartão de crédito, à vista" : "Nenhuma: o cliente paga na entrega ou na retirada"}</dd>
       <dt>Trocar a conta</dt>
       <dd>As chaves ficam guardadas na Vercel (Environment Variables), fora do Fornum. Só o Administrador da conta da Vercel troca.</dd>
     </dl>
@@ -190,7 +192,9 @@ export default async function ConfiguracoesPage() {
 
       <section className="panel settings-section" aria-labelledby="rec">
         <h2 id="rec">Recebimento de Pix e cartão</h2>
-        <Recebimento />
+        <Suspense fallback={<p className="muted">Carregando…</p>}>
+          <Recebimento />
+        </Suspense>
       </section>
 
       <section className="panel settings-section" aria-labelledby="seg">

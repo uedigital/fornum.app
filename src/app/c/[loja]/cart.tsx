@@ -38,6 +38,8 @@ export interface PlacedOrder {
 
 interface CartState {
   store: Store;
+  /** Pix e cartão pelo cardápio (Mercado Pago configurado) */
+  online: boolean;
   bands: DistanceBand[];
   settings: DeliverySettings;
   lines: CartLine[];
@@ -81,7 +83,7 @@ function save(key: string, v: unknown) {
   }
 }
 
-export function CartProvider({ store, bands, settings, children }: { store: Store; bands: DistanceBand[]; settings: DeliverySettings; children: React.ReactNode }) {
+export function CartProvider({ store, bands, settings, online, children }: { store: Store; online: boolean; bands: DistanceBand[]; settings: DeliverySettings; children: React.ReactNode }) {
   const k = `fornum:${store.slug}`;
   const [lines, setLines] = useState<CartLine[]>([]);
   const [mode, setMode] = useState<"delivery" | "retirada">("delivery");
@@ -105,7 +107,7 @@ export function CartProvider({ store, bands, settings, children }: { store: Stor
     const delivery = mode === "delivery" && address ? quote(bands, settings, address.km, subtotalCents) : null;
     const fee = delivery && delivery.ok ? delivery.feeCents : 0;
     return {
-      store, bands, settings, lines, mode, setMode, address, setAddress, addressDraft, setAddressDraft, placed,
+      store, online, bands, settings, lines, mode, setMode, address, setAddress, addressDraft, setAddressDraft, placed,
       add: (l) => {
         track("add_to_cart", { valueCents: l.qty * l.unitCents, items: [{ id: l.pick.productId, name: l.name, priceCents: l.unitCents, qty: l.qty }] });
         setLines((ls) => {
@@ -124,7 +126,7 @@ export function CartProvider({ store, bands, settings, children }: { store: Stor
       count: lines.reduce((t, l) => t + l.qty, 0),
       place: (o, clearLines = true) => { setPlaced(o); if (clearLines) setLines([]); },
     };
-  }, [store, bands, settings, lines, mode, address, addressDraft, placed, ready]);
+  }, [store, online, bands, settings, lines, mode, address, addressDraft, placed, ready]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

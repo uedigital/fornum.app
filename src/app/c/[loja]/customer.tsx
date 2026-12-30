@@ -2,6 +2,7 @@
 
 import { createContext, useContext, useEffect, useState } from "react";
 import { optInText } from "@/lib/consent";
+import { useCart } from "./cart";
 
 /** Cadastro do cliente no Fornum. Vale para todas as pizzarias neste aparelho. */
 export interface Customer {
@@ -108,6 +109,7 @@ export function CustomerProvider({ storeSlug, storeName, children }: { storeSlug
 }
 
 export function CustomerForm({ initial, submitLabel, onSave, onCancel }: { initial?: Customer; submitLabel: string; onSave: (c: Customer) => void; onCancel?: () => void }) {
+  const { online } = useCart();
   const { storeName } = useCustomer();
   const [c, setC] = useState<Customer>(initial ? { ...initial, phone: formatPhone(initial.phone) } : { firstName: "", lastName: "", phone: "", email: "", marketingOptIn: false });
   const [tried, setTried] = useState(false);
@@ -130,7 +132,7 @@ export function CustomerForm({ initial, submitLabel, onSave, onCancel }: { initi
         <Field id="lastName" label="Sobrenome" autoComplete="family-name" value={c.lastName} onChange={set("lastName")} error={show("lastName")} />
       </div>
       <Field id="phone" label="WhatsApp" type="tel" inputMode="tel" autoComplete="tel-national" placeholder="(51) 99999-0000" value={c.phone} onChange={set("phone")} error={show("phone")} hint="Os 4 últimos números viram o código de entrega." />
-      <Field id="email" label="E-mail" type="email" inputMode="email" autoComplete="email" placeholder="nome@gmail.com" value={c.email} onChange={set("email")} error={show("email")} hint="O comprovante do Pix ou do cartão chega aqui." />
+      <Field id="email" label="E-mail" type="email" inputMode="email" autoComplete="email" placeholder="nome@gmail.com" value={c.email} onChange={set("email")} error={show("email")} hint={online ? "O comprovante do Pix ou do cartão chega aqui." : undefined} />
       <label className="cx-check">
         <input type="checkbox" checked={c.marketingOptIn} onChange={(e) => setC((v) => ({ ...v, marketingOptIn: e.target.checked }))} />
         <span>{optInText(storeName)}</span>

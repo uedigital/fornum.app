@@ -2,6 +2,7 @@ import type { NextRequest } from "next/server";
 import { getMenu, getStoreBySlug } from "@/lib/data";
 import { addressLine, getFlags } from "@/lib/data/flags";
 import { money } from "@/lib/money";
+import { onlinePayOn } from "@/lib/payments/mercadopago";
 import { menuUrl } from "@/lib/store-url";
 
 /**
@@ -19,7 +20,7 @@ export async function GET(req: NextRequest) {
   const where = flags.address ? addressLine(flags.address) : store.address;
   const lines = [`# ${store.name}`, "", `> Pizzaria em ${flags.address?.city ?? store.city}. Pedidos pelo cardápio digital, com entrega ou retirada.`, "", `- Cardápio e pedidos: ${menuUrl(store.slug, origin)}`, `- Endereço: ${where}`];
   if (store.whatsapp) lines.push(`- WhatsApp: ${store.whatsapp}`);
-  lines.push("- Pagamento: Pix ou cartão de crédito pelo cardápio; maquininha ou dinheiro na entrega ou na retirada.", "", "## Cardápio");
+  lines.push(`- Pagamento: ${onlinePayOn(store) ? "Pix ou cartão de crédito pelo cardápio; " : ""}maquininha ou dinheiro na entrega ou na retirada.`, "", "## Cardápio");
   for (const c of menu.categories.filter((x) => x.visible !== false)) {
     const items = menu.products.filter((p) => p.categoryId === c.id && p.available);
     if (!items.length) continue;

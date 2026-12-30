@@ -18,8 +18,7 @@ const store = [
 
 const customer = [
   { href: "/c/hugos-pizza", title: "Cardápio", text: "Escolha, meia a meia, endereço com taxa pela rota e sacola." },
-  { href: "/c/hugos-pizza/pagamento", title: "Pagamento", text: "Pix e crédito pelo Mercado Pago, ou maquininha e dinheiro na entrega." },
-  { href: "/c/hugos-pizza/pix", title: "Pix", text: "QR code e copia e cola com prazo de 15 minutos." },
+  { href: "/c/hugos-pizza/pagamento", title: "Pagamento", text: "Maquininha e dinheiro na entrega; Pix e crédito quando o Mercado Pago está configurado." },
   { href: "/c/hugos-pizza/pedido/F-5012", title: "Pedido confirmado", text: "Acompanhamento do pedido depois de pago, com o código de entrega." },
   { href: "/m/felipe-k7q2", title: "App do motoboy", text: "Link pessoal: entregas em rota, rota no Google Maps, o que cobrar e finalização com o código do cliente." },
 ];
@@ -31,8 +30,6 @@ const states = [
   { href: "/loja/motoboys?estado=vazio", label: "Turno sem motoboys" },
   { href: "/loja/clientes?estado=vazio", label: "Loja sem clientes" },
   { href: "/c/hugos-pizza/pagamento?estado=erro", label: "Mercado Pago fora do ar" },
-  { href: "/c/hugos-pizza/pagamento?estado=recusado", label: "Cartão recusado" },
-  { href: "/c/hugos-pizza/pix?estado=vencido", label: "Pix vencido" },
 ];
 
 export default function Home() {

@@ -1,14 +1,14 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { IconAlert, IconCheck, IconCopy } from "@/components/icons";
 import { money } from "@/lib/money";
 import { useCart } from "../cart";
 import { Back } from "../pagamento/checkout";
 import { MadeWith } from "../made-with";
-import { api, draftFromCart, mpEnabled } from "@/lib/payments/client";
+import { api, draftFromCart } from "@/lib/payments/client";
 import { formatPhone, useCustomer } from "../customer";
 
 // O Mercado Pago exige no mínimo 30 minutos para o Pix vencer.
@@ -26,20 +26,19 @@ export function PixPay() {
   const cart = useCart();
   const { customer, ready } = useCustomer();
   const router = useRouter();
-  const expiredDemo = useSearchParams().get("estado") === "vencido";
-  const [left, setLeft] = useState(expiredDemo ? 0 : PIX_SECONDS);
+  const [left, setLeft] = useState(PIX_SECONDS);
   const [copied, setCopied] = useState(false);
   const [round, setRound] = useState(0);
-  const [live, setLive] = useState(mpEnabled && !expiredDemo);
   const [pix, setPix] = useState<LivePix | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [paid, setPaid] = useState(false);
   const slug = cart.store.slug;
-  const o = cart.placed ?? (expiredDemo ? { code: "F-5012", method: "pix" as const, totalCents: 10999, address: null, etaMin: 60, placedAt: "19:41" } : null);
-  const demoCode = useMemo(
-    () => `00020126580014br.gov.bcb.pix0136exemplo-fornum-${o?.code ?? "pedido"}-${round}5204000053039865406${((o?.totalCents ?? 0) / 100).toFixed(2)}5802BR`,
-    [o?.code, o?.totalCents, round],
-  );
+  const o = cart.placed;
+  const live = cart.online;
+  // loja sem Mercado Pago: não existe Pix pelo cardápio
+  useEffect(() => {
+    if (!live) router.replace(`/c/${slug}/pagamento`);
+  }, [live, slug, router]);
   const lines = cart.lines;
 
   // Pede o Pix ao servidor do Fornum (uma vez por pedido e tentativa; a chave fica na sessão)
@@ -77,7 +76,7 @@ export function PixPay() {
     })
       .then((res) => {
         if (cancelled) return;
-        if (!res) return setLive(false); // servidor sem credencial: volta ao modo demonstração
+        if (!res) return setError("O Pix não está disponível agora. Volte e escolha outra forma de pagamento.");
         if (!res.id || !res.pix) return setError("O Mercado Pago não gerou o Pix. Tente de novo ou troque a forma de pagamento.");
         const p = { id: res.id, qrCode: res.pix.qrCode, qrBase64: res.pix.qrBase64, createdAt: Date.now() };
         try {
@@ -116,10 +115,12 @@ export function PixPay() {
   }, [live, pix, o, paid, slug, cart, router]);
 
   useEffect(() => {
-    if (left <= 0 || (live && !pix)) return;
+    if (left <= 0 || !pix) return;
     const id = window.setTimeout(() => setLeft((s) => s - 1), 1000);
     return () => window.clearTimeout(id);
-  }, [left, live, pix]);
+  }, [left, pix]);
+
+  if (!live) return <p className="cx-loading">Abrindo o pagamento…</p>;
 
   if (!o) {
     return (
@@ -134,8 +135,8 @@ export function PixPay() {
     );
   }
 
-  const code = live ? pix?.qrCode ?? "" : demoCode;
-  const loading = live && !pix && !error;
+  const code = pix?.qrCode ?? "";
+  const loading = !pix && !error;
   const expired = !loading && !error && left <= 0;
   const mm = String(Math.floor(left / 60)).padStart(2, "0");
   const ss = String(left % 60).padStart(2, "0");
@@ -164,14 +165,7 @@ export function PixPay() {
         )}
         {!error && (
           <div className={`cx-qr${expired ? " cx-qr--off" : ""}${loading ? " cx-qr--loading" : ""}`}>
-            {live ? (
-              pix?.qrBase64 ? <img src={`data:image/png;base64,${pix.qrBase64}`} width={200} height={200} alt="QR code do Pix" /> : <span className="cx-qr-blank" aria-hidden="true" />
-            ) : (
-              <>
-                <FakeQr seed={code} />
-                <span>QR code de exemplo</span>
-              </>
-            )}
+            {pix?.qrBase64 ? <img src={`data:image/png;base64,${pix.qrBase64}`} width={200} height={200} alt="QR code do Pix" /> : <span className="cx-qr-blank" aria-hidden="true" />}
           </div>
         )}
         {!error && (
@@ -223,56 +217,10 @@ export function PixPay() {
             <span className="cx-spinner" aria-hidden="true" />
             <span><strong>Aguardando o pagamento.</strong> Assim que o Mercado Pago confirmar, o pedido vai para a cozinha e a confirmação chega no seu WhatsApp{customer ? ` ${formatPhone(customer.phone)}` : ""}.</span>
           </div>
-          {!live && (
-            <button
-              type="button"
-              className="cx-demo"
-              onClick={() => {
-                cart.clear();
-                router.push(`/c/${slug}/pedido/${o.code}`);
-              }}
-            >
-              Simular Pix pago (só no protótipo)
-            </button>
-          )}
         </>
       )}
       <Link className="cx-link cx-center" href={`/c/${slug}/pagamento`}>Trocar forma de pagamento</Link>
       <MadeWith />
     </main>
-  );
-}
-
-/** Desenho no formato de um QR code, gerado do texto. Não é um QR de verdade. */
-function FakeQr({ seed }: { seed: string }) {
-  const n = 25;
-  let h = 2166136261;
-  const cells: boolean[] = [];
-  for (let i = 0; i < n * n; i++) {
-    h ^= seed.charCodeAt(i % seed.length) + i;
-    h = Math.imul(h, 16777619) >>> 0;
-    cells.push((h & 7) < 3);
-  }
-  const finder = (x: number, y: number) => {
-    const inBox = (cx: number, cy: number) => x >= cx && x < cx + 7 && y >= cy && y < cy + 7;
-    for (const [cx, cy] of [[0, 0], [n - 7, 0], [0, n - 7]]) {
-      if (inBox(cx, cy)) {
-        const dx = x - cx, dy = y - cy;
-        return dx === 0 || dy === 0 || dx === 6 || dy === 6 || (dx >= 2 && dx <= 4 && dy >= 2 && dy <= 4) ? 1 : 0;
-      }
-    }
-    return -1;
-  };
-  const rects = [];
-  for (let y = 0; y < n; y++)
-    for (let x = 0; x < n; x++) {
-      const f = finder(x, y);
-      if (f === 1 || (f === -1 && cells[y * n + x])) rects.push(<rect key={`${x}-${y}`} x={x} y={y} width="1" height="1" />);
-    }
-  return (
-    <svg viewBox={`-2 -2 ${n + 4} ${n + 4}`} width="200" height="200" aria-hidden="true" shapeRendering="crispEdges">
-      <rect x="-2" y="-2" width={n + 4} height={n + 4} fill="var(--white)" />
-      <g fill="var(--carvao)">{rects}</g>
-    </svg>
   );
 }

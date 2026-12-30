@@ -68,7 +68,7 @@ export function OrderStatus({ code }: { code: string }) {
   const o =
     cart.placed && cart.placed.code === code
       ? cart.placed
-      : { code, method: "pix" as const, totalCents: 10999, address: "Rua Exemplo, 1200", etaMin: 60, placedAt: "19:41" };
+      : { code, method: cart.online ? ("pix" as const) : ("maquininha" as const), totalCents: 10999, address: "Rua Exemplo, 1200", etaMin: 60, placedAt: "19:41" };
   const online = o.method === "pix" || o.method === "credito";
   const [h, m] = o.placedAt.split(":").map(Number);
   const at = (add: number) => {

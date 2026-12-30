@@ -13,7 +13,7 @@ import { useCart } from "../cart";
 import { track } from "@/lib/track";
 import { Totals } from "../menu";
 import { MadeWith } from "../made-with";
-import { api, declineMessage, draftFromCart, mpEnabled } from "@/lib/payments/client";
+import { api, declineMessage, draftFromCart } from "@/lib/payments/client";
 import type { CardSubmit } from "./card-brick";
 import { CustomerForm, formatPhone, useCustomer } from "../customer";
 
@@ -27,7 +27,7 @@ const ONLINE: { id: PaymentMethod; label: string; note: string }[] = [
   { id: "credito", label: "Cartão de crédito", note: "Pelo Mercado Pago" },
 ];
 const ON_DELIVERY: { id: PaymentMethod; label: string; note: string }[] = [
-  { id: "maquininha", label: "Maquininha", note: "Crédito ou débito, o motoboy leva" },
+  { id: "maquininha", label: "Maquininha", note: "Crédito ou débito" },
   { id: "dinheiro", label: "Dinheiro", note: "Informe se precisa de troco" },
 ];
 
@@ -37,8 +37,9 @@ export function Checkout() {
   const [editing, setEditing] = useState(false);
   const router = useRouter();
   const estado = useSearchParams().get("estado");
-  const mpDown = estado === "erro";
-  const [method, setMethod] = useState<PaymentMethod>(mpDown ? "maquininha" : "pix");
+  const online = cart.online;
+  const mpDown = online && estado === "erro";
+  const [method, setMethod] = useState<PaymentMethod>(online && !mpDown ? "pix" : "maquininha");
   const [change, setChange] = useState("");
   const [busy, setBusy] = useState(false);
   const [declined, setDeclined] = useState<string | null>(null);
@@ -53,7 +54,7 @@ export function Checkout() {
   const firstSlot = canSchedule ? clock.slots[0] : undefined;
   const whenSent: "agora" | "abertura" | number = closed ? (when ?? "agora") : "agora";
   const whenMissing = closed && when === null;
-  // links de estado (erro, recusado) abrem com uma sacola de exemplo
+  // o link de estado (erro) abre com uma sacola de exemplo
   const seeded = useRef(false);
   useEffect(() => {
     if (estado && !seeded.current && cart.lines.length === 0) {
@@ -96,7 +97,7 @@ export function Checkout() {
     dinheiro: "Fazer pedido, pagar em dinheiro",
   };
 
-  const liveCard = method === "credito" && mpEnabled && !mpDown;
+  const liveCard = method === "credito" && online && !mpDown;
 
   const buildOrder = () => ({
     code,
@@ -123,7 +124,7 @@ export function Checkout() {
       throw e;
     }
     if (!res) {
-      setDeclined("O pagamento com cartão ainda não está ativo nesta loja. Pague com Pix ou na entrega.");
+      setDeclined("O pagamento com cartão não está disponível agora. Escolha outra forma de pagamento.");
       throw new Error("nao_configurado");
     }
     if (res.status === "recusado") {
@@ -144,22 +145,8 @@ export function Checkout() {
       router.push(`/c/${slug}/pix`);
       return;
     }
-    if (method === "credito") {
-      setBusy(true);
-      setDeclined(null);
-      // no sistema real: Card Payment Brick do Mercado Pago tokeniza o cartão e o servidor cria o pagamento
-      window.setTimeout(() => {
-        setBusy(false);
-        if (estado === "recusado") {
-          setDeclined(declineMessage("recusado"));
-          return;
-        }
-        setLeaving(true);
-        cart.place(order);
-        router.push(`/c/${slug}/pedido/${code}`);
-      }, 1200);
-      return;
-    }
+    // o cartão online é enviado pelo formulário do Mercado Pago (payCard)
+    if (method === "credito") return;
     // maquininha ou dinheiro: o pedido vai direto para o kanban da loja
     setBusy(true);
     setDeclined(null);
@@ -239,22 +226,18 @@ export function Checkout() {
 
       {customer && !editing && (!closed || (canSchedule && !whenMissing)) && (
       <>
-      <fieldset className="cx-card cx-pay">
-        <legend>Pagar agora</legend>
-        {mpDown && (
-          <p className="cx-alert" role="alert"><IconAlert size={16} /> O pagamento online está fora do ar agora. Dá para fazer o pedido e pagar na entrega.</p>
-        )}
-        {ONLINE.map((o) => (
-          <PayOption key={o.id} o={o} checked={method === o.id} disabled={mpDown || busy} onPick={() => setMethod(o.id)} />
-        ))}
-        {liveCard && <CardBrick totalCents={total} email={customer?.email} onPay={payCard} />}
-        {method === "credito" && !liveCard && (
-          <div className="cx-brick">
-            <strong>Formulário do Mercado Pago</strong>
-            <span>Número do cartão, validade, código de segurança, nome e CPF. Os dados vão direto para o Mercado Pago, o Fornum não vê o cartão.</span>
-          </div>
-        )}
-      </fieldset>
+      {online && (
+        <fieldset className="cx-card cx-pay">
+          <legend>Pagar agora</legend>
+          {mpDown && (
+            <p className="cx-alert" role="alert"><IconAlert size={16} /> O pagamento online está fora do ar agora. Dá para fazer o pedido e pagar na entrega.</p>
+          )}
+          {ONLINE.map((o) => (
+            <PayOption key={o.id} o={o} checked={method === o.id} disabled={mpDown || busy} onPick={() => setMethod(o.id)} />
+          ))}
+          {liveCard && <CardBrick totalCents={total} email={customer?.email} onPay={payCard} />}
+        </fieldset>
+      )}
 
       <fieldset className="cx-card cx-pay">
         <legend>{cart.mode === "delivery" ? "Pagar na entrega" : "Pagar na retirada"}</legend>
@@ -274,15 +257,17 @@ export function Checkout() {
         <p className="cx-alert" role="alert"><IconAlert size={16} /> {declined}</p>
       )}
 
-      <p className="cx-help">
-        Pagamentos online são processados pelo Mercado Pago. O pedido vai para a cozinha assim que o pagamento é aprovado
-        {method === "pix" || method === "credito" ? `, e o comprovante chega em ${customer.email}.` : "."}
-      </p>
+      {online && (
+        <p className="cx-help">
+          Pagamentos online são processados pelo Mercado Pago. O pedido vai para a cozinha assim que o pagamento é aprovado
+          {method === "pix" || method === "credito" ? `, e o comprovante chega em ${customer.email}.` : "."}
+        </p>
+      )}
 
       {!liveCard && (
       <div className="cx-sticky">
         <button type="button" className="cx-cta" onClick={submit} disabled={busy || changeBad} aria-busy={busy}>
-          {busy ? (method === "credito" ? "Aprovando com o Mercado Pago…" : "Enviando o pedido…") : labels[method]}
+          {busy ? "Enviando o pedido…" : labels[method]}
         </button>
       </div>
       )}

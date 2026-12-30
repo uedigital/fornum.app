@@ -6,7 +6,7 @@ import { loadMenu } from "@/lib/data/menu";
 import { checkWhen } from "@/lib/data/schedule";
 import { checkDraft, saveCustomer, type CheckedOrder } from "@/lib/data/orders";
 import { optInText } from "@/lib/consent";
-import { MpError, mpCredentials, type OrderItem, type Payer } from "@/lib/payments/mercadopago";
+import { MpError, mpCredentials, onlinePayOn, type OrderItem, type Payer } from "@/lib/payments/mercadopago";
 import type { Store } from "@/lib/types";
 
 export const fail = (status: number, erro: string) => Response.json({ erro }, { status });
@@ -96,7 +96,7 @@ export function mpItems(o: CheckedOrder): OrderItem[] {
 }
 
 export function token(store: Store) {
-  return mpCredentials(store)?.accessToken ?? null;
+  return onlinePayOn(store) ? mpCredentials(store)!.accessToken : null;
 }
 
 export function mpFailure(e: unknown) {
