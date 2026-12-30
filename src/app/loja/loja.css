@@ -1,13 +1,22 @@
 /* ---------- casca da loja ---------- */
 .shell { min-height: 100vh; display: flex; flex-direction: column; }
-.topbar { position: sticky; top: 0; z-index: var(--z-sticky); display: flex; align-items: center; gap: var(--s-md) var(--s-lg); flex-wrap: wrap; padding: 12px var(--s-lg); border-bottom: 1px solid var(--rule); background: var(--surface); }
-.topnav { display: flex; flex-wrap: wrap; gap: 2px; }
-.topnav a { display: inline-flex; align-items: center; min-height: 36px; padding: 0 12px; border-radius: var(--r-input); font-size: var(--t-sm); font-weight: 500; color: var(--ink-2); text-decoration: none; transition: background-color var(--dur) var(--ease); }
-.topnav a:hover { background: var(--paper-2); color: var(--ink); }
-.topnav a[aria-current="page"] { background: var(--accent-soft); color: var(--ink); font-weight: 600; }
-.topbar-store { display: flex; flex-direction: column; line-height: 1.25; margin-left: auto; padding-left: var(--s-lg); border-left: 1px solid var(--rule); }
+.topbar { position: sticky; top: 0; z-index: var(--z-sticky); display: flex; align-items: center; gap: var(--s-md); padding: 12px var(--s-lg); border-bottom: 1px solid var(--rule); background: var(--surface); }
+.topbar > * { flex: none; }
+/* o menu ocupa o que sobra; o que não cabe vai para o "Mais" (top-nav.tsx) */
+.topbar > .topnav { position: relative; flex: 1 1 0; min-width: 0; display: flex; gap: 2px; }
+.topnav:not([data-ready]) { overflow: hidden; }
+.topnav a, .topnav-btn { display: inline-flex; flex: none; align-items: center; min-height: 36px; padding: 0 12px; border-radius: var(--r-input); font-size: var(--t-sm); font-weight: 500; color: var(--ink-2); white-space: nowrap; text-decoration: none; transition: background-color var(--dur) var(--ease); }
+.topnav a:hover, .topnav-btn:hover { background: var(--paper-2); color: var(--ink); }
+.topnav a[aria-current="page"], .topnav-btn--current { background: var(--accent-soft); color: var(--ink); font-weight: 600; }
+.topnav-btn { gap: var(--s-2xs); border: 0; background: none; cursor: pointer; }
+.topnav-more { position: relative; flex: none; }
+.topnav > .topnav-over { position: absolute; top: 0; left: 0; visibility: hidden; }
+.topnav-panel { position: absolute; top: calc(100% + 10px); left: 0; z-index: 50; min-width: 200px; max-height: calc(100dvh - var(--topbar) - 24px); overflow-y: auto; margin: 0; padding: var(--s-xs); list-style: none; background: var(--surface); border: 1px solid var(--rule); border-radius: var(--r-card); box-shadow: 0 12px 32px rgba(0,0,0,.14); }
+.topnav-panel a { display: flex; min-height: 40px; }
+.topbar-store { display: flex; flex-direction: column; line-height: 1.25; border-left: 1px solid var(--rule); }
 .topbar-store strong { font-size: var(--t-sm); font-weight: 600; }
 .topbar-store span { font-size: var(--t-xs); color: var(--muted); }
+@media (max-width: 1440px) { .topnav a, .topnav-btn { padding: 0 8px; } }
 .loading { padding: var(--s-xl); color: var(--muted); }
 
 /* páginas comuns */
@@ -341,9 +350,13 @@ dialog.modal--wide { width: min(760px, calc(100vw - 32px)); }
 .goto .input { width: 120px; }
 
 .cell-sub { display: block; color: var(--muted); font-size: var(--t-xs); }
-.account { display: flex; align-items: center; gap: var(--s-xs); padding-left: var(--s-sm); border-left: 1px solid var(--rule); min-width: 0; }
-.account-email { display: flex; flex-direction: column; max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t-xs); color: var(--muted); }
-.account-email small { color: var(--ink-2); font-weight: 600; }
+.account-menu { position: relative; }
+.account-trigger { display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 1px solid var(--rule-strong); border-radius: var(--r-pill); background: var(--accent-soft); font-size: var(--t-sm); font-weight: 600; color: var(--ink); cursor: pointer; }
+.account-trigger:hover, .account-trigger[aria-expanded="true"] { border-color: var(--accent); }
+.account-panel.sl-panel { width: max-content; min-width: 220px; max-width: calc(100vw - 24px); align-items: flex-start; }
+.account-who { display: flex; flex-direction: column; min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+.account-who strong { font-size: var(--t-sm); }
+.account-who span { font-size: var(--t-xs); color: var(--muted); }
 .plain-fieldset { display: flex; flex-direction: column; gap: var(--s-md); min-width: 0; margin: 0; padding: 0; border: 0; }
 .plain-fieldset:disabled .input, .plain-fieldset:disabled .photo { opacity: .7; }
 /* configurações: equipe e acessos */
@@ -453,6 +466,7 @@ dialog.modal--wide { width: min(760px, calc(100vw - 32px)); }
 .sl-trigger { display: flex; flex-direction: column; align-items: flex-start; line-height: 1.25; background: none; border: 0; padding: 6px 8px; margin: -6px -8px; border-radius: var(--r-sm, 6px); cursor: pointer; font: inherit; color: inherit; text-align: left; }
 .sl-trigger:hover { background: var(--surface-2, rgba(0,0,0,.04)); }
 .sl-trigger:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.sl-trigger strong, .sl-trigger span { max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sl-trigger strong { font-size: var(--t-sm); font-weight: 600; }
 .sl-trigger span { font-size: var(--t-xs); color: var(--muted); }
 .sl-panel { position: absolute; top: calc(100% + 10px); right: 0; z-index: 50; width: min(440px, calc(100vw - 24px)); background: var(--surface); border: 1px solid var(--rule); border-radius: var(--r-card); box-shadow: 0 12px 32px rgba(0,0,0,.14); padding: var(--s-md); display: flex; flex-direction: column; gap: var(--s-md); }
@@ -466,6 +480,16 @@ dialog.modal--wide { width: min(760px, calc(100vw - 32px)); }
 .sl-qr img, .sl-qr-wait { width: 160px; height: 160px; border-radius: 8px; border: 1px solid var(--rule); background: #fff; }
 .sl-qr > div { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; flex: 1 1 160px; min-width: 0; }
 .sl-qr small, .sl-note { font-size: var(--t-xs); color: var(--muted); }
+@media (max-width: 560px) {
+  .topbar { gap: var(--s-xs); padding-inline: var(--s-sm); }
+  .topbar .brand .wordmark { display: none; }
+  .store-links { position: static; }
+  .sl-trigger strong, .sl-trigger span { max-width: 140px; }
+  .topbar .store-links .sl-panel { top: calc(100% + 4px); right: var(--s-sm); }
+}
+@media (max-width: 360px) {
+  .sl-trigger strong, .sl-trigger span { max-width: 96px; }
+}
 
 /* novo pedido (telefone e balcão) */
 dialog.new-order { width: min(1080px, calc(100vw - 24px)); }

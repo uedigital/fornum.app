@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { FornumSymbol, Wordmark } from "./brand";
 import { useDiningSettings } from "@/lib/store-settings";
 import { StoreLinks } from "./store-links";
+import { TopNav } from "./top-nav";
 import type { DiningSettings } from "@/lib/types";
 import { canOpen, homeOf, type Role } from "@/lib/roles";
 
@@ -32,13 +33,7 @@ export function StoreNav({ storeName, city, slug, dining, account, role }: { sto
         <FornumSymbol size={30} />
         <Wordmark size={22} />
       </Link>
-      <nav className="topnav" aria-label="Seções">
-        {sections.filter((s) => (s.href !== "/loja/mesas" || d.enabled) && canOpen(role ?? "gerente", s.href)).map((s) => (
-          <Link key={s.href} href={s.href} aria-current={path.startsWith(s.href) ? "page" : undefined}>
-            {s.label}
-          </Link>
-        ))}
-      </nav>
+      <TopNav items={sections.filter((s) => (s.href !== "/loja/mesas" || d.enabled) && canOpen(role ?? "gerente", s.href))} path={path} />
       <StoreLinks storeName={storeName} city={city} slug={slug} />
       {account}
     </header>
