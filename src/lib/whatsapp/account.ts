@@ -88,8 +88,8 @@ async function grantedAccounts(token: string): Promise<{ wabaId: string; numbers
   const found = results.flatMap((r) => (r.status === "fulfilled" && r.value.numbers.length ? [r.value] : []));
   const failed = results.find((r) => r.status === "rejected");
   if (!found.length && failed) throw failed.reason;
-  const real = found.filter((a) => !a.numbers.every(isMetaTest));
-  return real.length ? real : found;
+  // a conta de teste da Meta nunca entra sozinha: sem conta real, a tela pede para escolher a conta
+  return found.filter((a) => !a.numbers.every(isMetaTest));
 }
 
 /**
