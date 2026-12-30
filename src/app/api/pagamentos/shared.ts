@@ -4,7 +4,7 @@ import { getFlags } from "@/lib/data/flags";
 import { distanceTo, GeoError, storeOrigin } from "@/lib/geo";
 import { loadMenu } from "@/lib/data/menu";
 import { checkWhen } from "@/lib/data/schedule";
-import { checkDraft, saveCustomer, type CheckedOrder } from "@/lib/data/orders";
+import { checkDraft, freeCode, saveCustomer, type CheckedOrder } from "@/lib/data/orders";
 import { optInText } from "@/lib/consent";
 import { MpError, mpCredentials, onlinePayOn, type OrderItem, type Payer } from "@/lib/payments/mercadopago";
 import type { Store } from "@/lib/types";
@@ -43,6 +43,8 @@ export async function checkIncoming(store: Store, pedido: unknown, staff = false
   }
   const order = checkDraft(pedido, menu, delivery);
   if (typeof order === "string") return fail(400, order);
+  // código repetido (são curtos) não pode cair em cima de outro pedido
+  order.code = await freeCode(store.slug, order.code, order.token);
   // loja fechada: só com agendamento, na abertura ou num horário com vaga
   const when = await checkWhen(store.slug, (pedido as { when?: unknown } | null)?.when, order.code, staff);
   if (typeof when === "string") return fail(409, when);

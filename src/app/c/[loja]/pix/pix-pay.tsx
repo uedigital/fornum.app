@@ -72,7 +72,7 @@ export function PixPay() {
     setPix(null);
     api("/api/pagamentos/pix", {
       method: "POST",
-      body: JSON.stringify({ loja: slug, pedido: draftFromCart(cart, o.code, o.etaMin, null, o.when), tentativa: round, cliente: customer }),
+      body: JSON.stringify({ loja: slug, pedido: { ...draftFromCart(cart, o.code, o.etaMin, null, o.when), token: o.token }, tentativa: round, cliente: customer }),
     })
       .then((res) => {
         if (cancelled) return;
@@ -80,10 +80,12 @@ export function PixPay() {
         if (!res.id || !res.pix) return setError("O Mercado Pago não gerou o Pix. Tente de novo ou troque a forma de pagamento.");
         const p = { id: res.id, qrCode: res.pix.qrCode, qrBase64: res.pix.qrBase64, createdAt: Date.now() };
         try {
-          sessionStorage.setItem(key, JSON.stringify(p));
+          sessionStorage.setItem(`fornum:pix:${res.codigo ?? o.code}:${round}`, JSON.stringify(p));
         } catch {
           /* sem sessão: gera de novo se recarregar */
         }
+        // o servidor trocou o código: o pedido desta tela passa a ser o gravado
+        if (res.codigo && res.codigo !== o.code) cart.place({ ...o, code: res.codigo }, false);
         setPix(p);
         setLeft(PIX_SECONDS);
       })
@@ -105,7 +107,7 @@ export function PixPay() {
         if (res.status === "aprovado") {
           setPaid(true);
           cart.clear();
-          router.push(`/c/${slug}/pedido/${o.code}`);
+          router.push(`/c/${slug}/pedido/${o.code}${o.token ? `#t=${o.token}` : ""}`);
         } else if (res.status === "vencido" || res.status === "recusado") setLeft(0);
       } catch {
         /* rede oscilou: tenta na próxima volta */

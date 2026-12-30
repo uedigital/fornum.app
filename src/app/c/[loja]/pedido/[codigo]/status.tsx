@@ -6,10 +6,10 @@ import { dayWord, hhmm as clockOf, whenLabel } from "@/lib/hours";
 import { IconCheck } from "@/components/icons";
 import { money } from "@/lib/money";
 import type { OrderStatus as Status, PaymentMethod } from "@/lib/types";
+import type { Tracking } from "@/lib/data/orders";
 import { useCart } from "../../cart";
 import { track } from "@/lib/track";
 import { MadeWith } from "../../made-with";
-import { useCustomer } from "../../customer";
 
 const METHOD: Record<PaymentMethod, string> = {
   pix: "Pix",
@@ -18,27 +18,23 @@ const METHOD: Record<PaymentMethod, string> = {
   dinheiro: "Na entrega, dinheiro",
 };
 
-interface Tracking {
-  status: Status;
-  type: "delivery" | "retirada";
-  payment: "aguardando" | "aprovado" | "na_entrega" | "recusado";
-  createdAt: string;
-  steps: { status: string; at: string }[];
-  scheduledFor: string | null;
-}
-
 const hhmm = (iso: string) => new Date(iso).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" });
 const ORDER: Status[] = ["analise", "preparo", "pronto", "entrega", "finalizado"];
 
-/** Consulta o andamento real a cada 10 s, até o pedido terminar. Sem banco, fica null e a tela mostra o exemplo. */
-function useTracking(slug: string, code: string) {
-  const [t, setT] = useState<Tracking | null>(null);
+/** Lê o pedido do servidor a cada 10 s, até ele terminar. null = carregando; "sumiu" = não existe nesta loja. */
+function useTracking(slug: string, code: string, key: string | null) {
+  const [t, setT] = useState<Tracking | "sumiu" | null>(null);
   useEffect(() => {
+    if (key === null) return;
     let stop = false;
     let timer: number | undefined;
     const pull = async () => {
       try {
-        const res = await fetch(`/api/acompanhar/${encodeURIComponent(code)}?loja=${encodeURIComponent(slug)}`, { cache: "no-store" });
+        const res = await fetch(`/api/acompanhar/${encodeURIComponent(code)}?loja=${encodeURIComponent(slug)}`, { cache: "no-store", headers: key ? { "x-pedido-chave": key } : {} });
+        if (res.status === 404) {
+          if (!stop) setT("sumiu");
+          return;
+        }
         if (res.ok) {
           const body = (await res.json()) as Tracking;
           if (stop) return;
@@ -55,28 +51,34 @@ function useTracking(slug: string, code: string) {
       stop = true;
       window.clearTimeout(timer);
     };
-  }, [slug, code]);
+  }, [slug, code, key]);
   return t;
+}
+
+/** Chave do link (depois do #) ou a do pedido feito neste aparelho. null enquanto não se sabe. */
+function useKey(code: string) {
+  const { placed, ready } = useCart();
+  const [key, setKey] = useState<string | null>(null);
+  const mine = placed?.code === code ? placed.token : undefined;
+  useEffect(() => {
+    if (!ready) return;
+    const read = () => {
+      const fromLink = new URLSearchParams(window.location.hash.slice(1)).get("t");
+      // o endereço da barra passa a levar a chave, para poder abrir em outro aparelho
+      if (!fromLink && mine) window.history.replaceState(window.history.state, "", `#t=${mine}`);
+      setKey((fromLink ?? mine ?? "").replace(/[^A-Za-z0-9_-]/g, "").slice(0, 64));
+    };
+    read();
+    window.addEventListener("hashchange", read);
+    return () => window.removeEventListener("hashchange", read);
+  }, [ready, mine]);
+  return key;
 }
 
 export function OrderStatus({ code }: { code: string }) {
   const cart = useCart();
-  const { customer } = useCustomer();
-  const last4 = customer?.phone.slice(-4);
   const slug = cart.store.slug;
-  // pedido feito nesta sessão; sem ele, mostra um pedido de exemplo
-  const o =
-    cart.placed && cart.placed.code === code
-      ? cart.placed
-      : { code, method: cart.online ? ("pix" as const) : ("maquininha" as const), totalCents: 10999, address: "Rua Exemplo, 1200", etaMin: 60, placedAt: "19:41" };
-  const online = o.method === "pix" || o.method === "credito";
-  const [h, m] = o.placedAt.split(":").map(Number);
-  const at = (add: number) => {
-    const t = h * 60 + m + add;
-    return `${String(Math.floor(t / 60) % 24).padStart(2, "0")}:${String(t % 60).padStart(2, "0")}`;
-  };
-
-  const live = useTracking(slug, code);
+  const o = useTracking(slug, code, useKey(code));
   // compra concluída: avisa Meta, TikTok e Google uma vez por pedido (o código do pedido evita contar duas vezes)
   useEffect(() => {
     const p = cart.placed;
@@ -88,62 +90,80 @@ export function OrderStatus({ code }: { code: string }) {
     } catch { /* sem armazenamento: segue */ }
     track("purchase", { valueCents: p.totalCents, orderId: code });
   }, [cart.placed, code]);
-  const delivery = live ? live.type === "delivery" : !!o.address;
-  const reached = (st: Status) => !!live && ORDER.indexOf(live.status) >= ORDER.indexOf(st);
+
+  if (o === null) return <p className="cx-loading">Carregando o pedido…</p>;
+  if (o === "sumiu") {
+    return (
+      <main className="cx-page">
+        <div className="cx-empty">
+          <h1>Pedido não encontrado</h1>
+          <p>Não achamos este pedido em {cart.store.name}. Confira se o link está completo ou fale com a loja.</p>
+          <Link className="cx-cta" href={`/c/${slug}`}>Ver o cardápio</Link>
+        </div>
+        <MadeWith />
+      </main>
+    );
+  }
+
+  const delivery = o.type === "delivery";
+  const reached = (st: Status) => ORDER.indexOf(o.status) >= ORDER.indexOf(st);
   const timeOf = (st: string) => {
-    const hit = live?.steps.filter((x) => x.status === st).at(-1);
+    const hit = o.steps.filter((x) => x.status === st).at(-1);
     return hit ? hhmm(hit.at) : "";
   };
+  const cancelled = o.status === "cancelado";
+  const unpaid = !cancelled && (o.payment === "aguardando" || o.payment === "recusado");
 
-  const steps = live
-    ? [
-        { label: live.payment === "aprovado" ? "Pagamento aprovado" : "Pedido recebido", time: timeOf("pago") || hhmm(live.createdAt), done: true },
-        { label: live.status === "analise" ? "Aguardando a loja aceitar" : "Em preparo", time: timeOf("preparo"), done: reached("preparo") },
-        ...(delivery
-          ? [
-              { label: "Saiu para entrega", time: timeOf("entrega"), done: reached("entrega") },
-              { label: "Entregue", time: timeOf("finalizado"), done: reached("finalizado") },
-            ]
-          : [
-              { label: "Pronto para retirar", time: timeOf("pronto"), done: reached("pronto") },
-              { label: "Retirado", time: timeOf("finalizado"), done: reached("finalizado") },
-            ]),
-      ]
-    : [
-        { label: online ? "Pagamento aprovado" : "Pedido recebido", time: o.placedAt, done: true },
-        { label: "Em preparo", time: at(1), done: true },
-        { label: o.address ? "Saiu para entrega" : "Pronto para retirar", time: "", done: false },
-        { label: o.address ? "Entregue" : "Retirado", time: "", done: false },
-      ];
+  const steps = [
+    {
+      label: o.payment === "aprovado" ? "Pagamento aprovado" : o.payment === "aguardando" ? "Aguardando o pagamento" : o.payment === "recusado" ? "Pagamento recusado" : "Pedido recebido",
+      time: timeOf("pago") || (unpaid ? "" : hhmm(o.createdAt)),
+      done: !unpaid,
+    },
+    { label: o.status === "analise" ? "Aguardando a loja aceitar" : "Em preparo", time: timeOf("preparo"), done: reached("preparo") },
+    ...(delivery
+      ? [
+          { label: "Saiu para entrega", time: timeOf("entrega"), done: reached("entrega") },
+          { label: "Entregue", time: timeOf("finalizado"), done: reached("finalizado") },
+        ]
+      : [
+          { label: "Pronto para retirar", time: timeOf("pronto"), done: reached("pronto") },
+          { label: "Retirado", time: timeOf("finalizado"), done: reached("finalizado") },
+        ]),
+  ];
 
-  const cancelled = live?.status === "cancelado";
   // pedido feito com a loja fechada: entra na cozinha no horário escolhido
-  const sched = live?.scheduledFor ? Date.parse(live.scheduledFor) : o.scheduledFor ?? null;
-  const waiting = sched !== null && sched > Date.now() && (!live || live.status === "analise");
-  const lead = waiting
-    ? `Agendado: entra na cozinha ${whenLabel(sched!)}.`
-    : !live
-    ? "Já está na cozinha."
-    : cancelled
-      ? "A loja cancelou o pedido. Se você pagou online, o valor volta pelo mesmo meio de pagamento."
-      : live.status === "analise"
-        ? "A loja já recebeu e vai aceitar em instantes."
-        : live.status === "preparo"
-          ? "Já está na cozinha."
-          : live.status === "pronto"
-            ? delivery ? "Está pronto e sai com o motoboy em seguida." : "Está pronto. Pode vir buscar."
-            : live.status === "entrega"
-              ? "Saiu para entrega."
-              : delivery ? "Entregue. Bom apetite!" : "Retirado. Bom apetite!";
+  const sched = o.scheduledFor ? Date.parse(o.scheduledFor) : null;
+  const waiting = sched !== null && sched > Date.now() && o.status === "analise";
+  const eta = (add: number) => clockOf((sched ?? Date.parse(o.createdAt)) + (o.etaMin + add) * 60000);
+  const lead = cancelled
+    ? "A loja cancelou o pedido. Se você pagou online, o valor volta pelo mesmo meio de pagamento."
+    : unpaid
+      ? o.payment === "recusado" ? "O pagamento não passou e o pedido não foi para a cozinha." : "O pedido vai para a cozinha assim que o pagamento for aprovado."
+      : waiting
+        ? `Agendado: entra na cozinha ${whenLabel(sched!)}.`
+        : o.status === "analise"
+          ? "A loja já recebeu e vai aceitar em instantes."
+          : o.status === "preparo"
+            ? "Já está na cozinha."
+            : o.status === "pronto"
+              ? delivery ? "Está pronto e sai com o motoboy em seguida." : "Está pronto. Pode vir buscar."
+              : o.status === "entrega"
+                ? "Saiu para entrega."
+                : delivery ? "Entregue. Bom apetite!" : "Retirado. Bom apetite!";
+  const open = !cancelled && o.status !== "finalizado";
+  const title = cancelled
+    ? `Pedido ${o.code} cancelado`
+    : unpaid
+      ? `Pedido ${o.code}: ${o.payment === "recusado" ? "pagamento recusado" : "aguardando pagamento"}`
+      : o.firstName ? `${o.firstName}, seu pedido ${o.code} está confirmado` : `Pedido ${o.code} confirmado`;
 
   return (
     <main className="cx-page">
       <div className="cx-ok-head">
-        <span className="cx-ok-icon" aria-hidden="true"><IconCheck size={22} /></span>
-        <h1 className="cx-title">
-          {cancelled ? `Pedido ${o.code} cancelado` : customer ? `${customer.firstName}, seu pedido ${o.code} está confirmado` : `Pedido ${o.code} confirmado`}
-        </h1>
-        <p className="muted" aria-live="polite">{lead}{cancelled ? "" : " Deixe esta tela aberta: ela se atualiza sozinha."}</p>
+        {!cancelled && !unpaid && <span className="cx-ok-icon" aria-hidden="true"><IconCheck size={22} /></span>}
+        <h1 className="cx-title">{title}</h1>
+        <p className="muted" aria-live="polite">{lead}{open ? " Deixe esta tela aberta: ela se atualiza sozinha." : ""}</p>
       </div>
 
       {!cancelled && <ol className="cx-track">
@@ -156,19 +176,58 @@ export function OrderStatus({ code }: { code: string }) {
         ))}
       </ol>}
 
+      <section className="cx-card" aria-labelledby="itens">
+        <h2 id="itens">Seu pedido</h2>
+        <ul className="cx-sum">
+          {o.items.map((l, i) => (
+            <li key={i}><span>{l.qty}x {l.name}{l.detail ? <small>{l.detail}</small> : null}</span><span className="num">{money(l.totalCents)}</span></li>
+          ))}
+        </ul>
+        <dl className="cx-totals num">
+          <dt>Subtotal</dt>
+          <dd>{money(o.subtotalCents)}</dd>
+          <dt>{delivery ? "Taxa de entrega" : "Retirada na loja"}</dt>
+          <dd>{o.feeCents ? money(o.feeCents) : "grátis"}</dd>
+          {o.discountCents > 0 && (
+            <>
+              <dt>Desconto</dt>
+              <dd>-{money(o.discountCents)}</dd>
+            </>
+          )}
+          <dt className="cx-total">Total</dt>
+          <dd className="cx-total">{money(o.totalCents)}</dd>
+        </dl>
+      </section>
+
       <dl className="cx-card cx-kv">
-        <dt>{o.address ? "Previsão de entrega" : "Previsão para retirar"}</dt>
-        <dd className="num">{sched !== null ? `${dayWord(sched)}, ${clockOf(sched + (o.etaMin - 5) * 60000)} a ${clockOf(sched + (o.etaMin + 5) * 60000)}` : `${at(o.etaMin - 5)} a ${at(o.etaMin + 5)}`}</dd>
+        <dt>Modo</dt>
+        <dd>{delivery ? "Entrega" : "Retirada na loja"}</dd>
+        {open && (
+          <>
+            <dt>{delivery ? "Previsão de entrega" : "Previsão para retirar"}</dt>
+            <dd className="num">{sched !== null ? `${dayWord(sched)}, ` : ""}{eta(-5)} a {eta(5)}</dd>
+          </>
+        )}
         <dt>Pagamento</dt>
-        <dd>{METHOD[o.method]}, {money(o.totalCents)}</dd>
-        <dt>{o.address ? "Endereço" : "Retirada"}</dt>
-        <dd>{o.address ?? cart.store.name}</dd>
+        <dd>{METHOD[o.method]}{o.payment === "aprovado" ? ", pago" : ""}</dd>
+        {o.changeForCents != null && (
+          <>
+            <dt>Troco para</dt>
+            <dd className="num">{money(o.changeForCents)} (levar {money(o.changeForCents - o.totalCents)})</dd>
+          </>
+        )}
+        <dt>{delivery ? "Endereço" : "Retirada"}</dt>
+        <dd>{delivery ? o.address || "Oculto neste link" : cart.store.name}</dd>
       </dl>
 
-      {o.address && !cancelled && live?.status !== "finalizado" && (
+      {!o.owner && (
+        <p className="cx-help">Por segurança, este link não mostra os dados pessoais. Para ver tudo, abra o link completo no aparelho em que o pedido foi feito.</p>
+      )}
+
+      {delivery && open && (
         <p className="cx-card cx-code">
-          <strong>Código de entrega: {last4 ?? "os 4 últimos números do seu celular"}</strong>
-          <span>São os 4 últimos números do seu WhatsApp. O motoboy pede esse código na porta para finalizar a entrega, como no iFood. Não passe o código antes de receber o pedido.</span>
+          <strong>Código de entrega: {o.deliveryCode ?? "fica com quem fez o pedido"}</strong>
+          <span>São os 4 últimos números do {o.owner ? "seu WhatsApp" : "WhatsApp de quem fez o pedido"}. O motoboy pede esse código na porta para finalizar a entrega, como no iFood. Não passe o código antes de receber o pedido.</span>
         </p>
       )}
 

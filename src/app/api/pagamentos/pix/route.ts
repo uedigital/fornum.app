@@ -14,7 +14,7 @@ export async function POST(req: Request) {
     const pub = toPublic(mp);
     // fica guardado como "aguardando": só aparece no kanban quando o Pix cair
     await saveOrder({ storeSlug: store.slug, order, customerId, customerName: `${customer.firstName} ${customer.lastName}`, customerPhone: customer.phone, method: "pix", paymentStatus: pub.status === "aprovado" ? "aprovado" : "aguardando", mpOrderId: mp.id });
-    return Response.json({ ...pub, totalCents: order.totalCents });
+    return Response.json({ ...pub, codigo: order.code, totalCents: order.totalCents });
   } catch (e) {
     return mpFailure(e);
   }

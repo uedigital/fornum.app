@@ -11,6 +11,8 @@ export interface PayResult {
   id?: string;
   status: PayStatus;
   detail: string;
+  /** código do pedido como foi gravado (o servidor troca se o da tela já existia) */
+  codigo?: string;
   pix?: { qrCode: string; qrBase64: string; ticketUrl: string | null };
 }
 
@@ -27,6 +29,8 @@ export interface OrderDraft {
   when?: "agora" | "abertura" | number;
   utm?: Utm | null;
   ads?: AdIds;
+  /** chave do link de acompanhamento */
+  token?: string;
 }
 
 export function draftFromCart(

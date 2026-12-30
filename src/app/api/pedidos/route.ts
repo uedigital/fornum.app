@@ -14,7 +14,7 @@ export async function POST(req: Request) {
   if (!method) return fail(400, "Forma de pagamento inválida.");
   if (method === "dinheiro" && order.changeForCents != null && order.changeForCents < order.totalCents) return fail(400, "O troco precisa ser para um valor acima do total.");
   const saved = await saveOrder({ storeSlug: store.slug, order, customerId, customerName: `${customer.firstName} ${customer.lastName}`, customerPhone: customer.phone, method, paymentStatus: "na_entrega" });
-  return Response.json({ ok: true, gravado: saved, totalCents: order.totalCents });
+  return Response.json({ ok: true, gravado: saved, codigo: order.code, totalCents: order.totalCents });
 }
 
 /** Pedidos abertos da loja para o kanban. */

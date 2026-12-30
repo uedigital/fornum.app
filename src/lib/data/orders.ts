@@ -2,6 +2,7 @@
 // As telas e rotas passam por aqui; nenhuma fala com o banco direto.
 
 import type { PendingQuery, Row } from "postgres";
+import { randomBytes } from "node:crypto";
 import { isDrinkName } from "@/lib/order-format";
 import { queuePurchase } from "./conversions";
 import { queueOrderNotice } from "@/lib/whatsapp/outbox";
@@ -26,6 +27,8 @@ export interface OrderDraft {
   when?: "agora" | "abertura" | number;
   /** origem do cliente (UTM, anúncio ou site que mandou) */
   utm?: OrderUtm | null;
+  /** chave aleatória do link de acompanhamento, criada no aparelho junto com o pedido */
+  token?: string;
   /** cookies e cliques de anúncio, IP e navegador: vão para a API de Conversões do Meta e a Events API do TikTok */
   ads?: OrderAds | null;
 }
@@ -96,6 +99,7 @@ export function checkDraft(raw: unknown, menu: Omit<MenuDoc, "categories">, deli
     lines,
     changeForCents: typeof d.changeForCents === "number" ? d.changeForCents : null,
     utm: cleanUtm(d.utm),
+    token: typeof d.token === "string" && /^[A-Za-z0-9_-]{22,64}$/.test(d.token) ? d.token : undefined,
     ads: cleanAds(d.ads),
     subtotalCents,
     feeCents,
@@ -215,17 +219,18 @@ export async function saveOrder(o: SaveOrder): Promise<boolean> {
   const d = o.order;
   await sql`
     insert into orders (store_slug, code, customer_id, customer_name, customer_phone, type, address, distance_km,
-      delivery_fee_cents, items, total_cents, payment_method, payment_status, change_for_cents, mp_order_id, promised_min, scheduled_for, origin, utm, ads)
+      delivery_fee_cents, items, total_cents, payment_method, payment_status, change_for_cents, mp_order_id, promised_min, scheduled_for, origin, utm, ads, access_token)
     values (${o.storeSlug}, ${d.code}, ${o.customerId}, ${o.customerName}, ${digits(o.customerPhone)}, ${d.type}, ${d.address},
       ${d.distanceKm}, ${d.feeCents}, ${sql.json(d.lines)}, ${d.totalCents}, ${o.method}, ${o.paymentStatus},
-      ${d.changeForCents ?? null}, ${o.mpOrderId ?? null}, ${d.etaMin}, ${d.scheduledFor ?? null}, ${o.origin ?? "cardapio"}, ${d.utm ? sql.json(d.utm as never) : null}, ${d.ads ? sql.json(d.ads as never) : null})
+      ${d.changeForCents ?? null}, ${o.mpOrderId ?? null}, ${d.etaMin}, ${d.scheduledFor ?? null}, ${o.origin ?? "cardapio"}, ${d.utm ? sql.json(d.utm as never) : null}, ${d.ads ? sql.json(d.ads as never) : null}, ${d.token ?? randomBytes(16).toString("base64url")})
     on conflict (store_slug, code) do update set
       scheduled_for = excluded.scheduled_for,
       payment_method = excluded.payment_method,
       payment_status = excluded.payment_status,
       mp_order_id = excluded.mp_order_id,
+      change_for_cents = excluded.change_for_cents,
       updated_at = now()
-    where orders.payment_status <> 'aprovado' and orders.origin <> 'ifood'`;
+    where orders.payment_status <> 'aprovado' and orders.origin <> 'ifood' and orders.access_token = excluded.access_token`;
   // compra confirmada vai para a API de Conversões do Meta e a Events API do TikTok
   if ((o.origin ?? "cardapio") === "cardapio" && (o.paymentStatus === "aprovado" || o.paymentStatus === "na_entrega")) await queuePurchase(o.storeSlug, d.code);
   return true;
@@ -346,24 +351,104 @@ export async function listLiveOrders(storeSlug: string): Promise<LiveOrder[] | n
 
 // ---------- acompanhamento do cliente ----------
 
-/** O que a tela do cliente pode ver do pedido: só andamento e horários, sem nome, telefone ou endereço. */
+/**
+ * Código que já é de outro pedido da loja ganha um número novo, para o pedido novo não se misturar com o antigo.
+ * Com a mesma chave é o mesmo pedido (novo Pix, envio repetido) e o código fica.
+ */
+export async function freeCode(storeSlug: string, code: string, token?: string): Promise<string> {
+  const sql = await ready();
+  if (!sql) return code;
+  const prefix = /^([A-Za-z]{1,3})-/.exec(code)?.[1] ?? "F";
+  let next = code;
+  for (let i = 0; i < 40; i++) {
+    const [hit] = await sql`select 1 from orders where store_slug = ${storeSlug} and code = ${next} and access_token is distinct from ${token ?? ""}`;
+    if (!hit) return next;
+    const size = i < 10 ? 1000 : 10000;
+    next = `${prefix}-${Math.floor(size + Math.random() * size * 9)}`;
+  }
+  throw new Error("Não foi possível gerar o código do pedido.");
+}
+
+/** Rua sem número, complemento ou bairro: o que aparece para quem abre o link sem a chave. */
+export function partialAddress(address: string): string {
+  const street = address.split(/[,;(|\n]| [-–] /)[0].split(/\b(?:n[º°o]\.?|n\.|número|numero|s\/n|apto?|apartamento|bloco|casa|quadra|lote)(?=[\s\d.:]|$)/i)[0];
+  const words = street.split(/\s+/).filter(Boolean);
+  // o primeiro número encerra a rua, salvo quando faz parte do nome ("Rua 15 de Novembro")
+  const end = words.findIndex((w, i) => /\d/.test(w) && words[i + 1]?.toLowerCase() !== "de");
+  return (end < 0 ? words : words.slice(0, end)).join(" ");
+}
+
+/**
+ * O pedido como a tela do cliente mostra. Com a chave do link vem também o que é pessoal
+ * (endereço completo, primeiro nome, código de entrega e observações). Sem a chave, o
+ * código curto é adivinhável: só a rua, sem nome nem telefone.
+ */
 export interface Tracking {
+  code: string;
   status: OrderStatus;
   type: "delivery" | "retirada";
   payment: "aguardando" | "aprovado" | "na_entrega" | "recusado";
+  method: PaymentMethod;
   createdAt: string;
   steps: { status: string; at: string }[];
   scheduledFor: string | null;
+  etaMin: number;
+  items: { qty: number; name: string; detail?: string; totalCents: number }[];
+  subtotalCents: number;
+  feeCents: number;
+  discountCents: number;
+  totalCents: number;
+  changeForCents: number | null;
+  address: string | null;
+  /** true quando o link trouxe a chave certa */
+  owner: boolean;
+  firstName?: string;
+  deliveryCode?: string;
 }
 
-export async function getTracking(storeSlug: string, code: string): Promise<Tracking | null> {
+/** Sem a chave, o pedido só abre por este número de dias. */
+const OPEN_DAYS = 7;
+
+export async function getTracking(storeSlug: string, code: string, token = ""): Promise<Tracking | null> {
   const sql = await ready();
   if (!sql) return null;
-  const [r] = await sql<{ status: OrderStatus; type: Tracking["type"]; payment_status: Tracking["payment"]; created_at: Date; status_log: Tracking["steps"]; scheduled_for: Date | null }[]>`
-    select status, type, payment_status, created_at, status_log, scheduled_for from orders
-    where store_slug = ${storeSlug} and code = ${code} and origin <> 'ifood' and created_at > now() - interval '2 days'`;
-  if (!r) return null;
-  return { status: r.status, type: r.type, payment: r.payment_status, createdAt: r.created_at.toISOString(), steps: r.status_log, scheduledFor: r.scheduled_for?.toISOString() ?? null };
+  const [r] = await sql<{
+    status: OrderStatus; type: Tracking["type"]; payment_status: Tracking["payment"]; payment_method: PaymentMethod;
+    created_at: Date; status_log: Tracking["steps"]; scheduled_for: Date | null; promised_min: number; items: CheckedOrder["lines"];
+    delivery_fee_cents: number; total_cents: number; change_for_cents: number | null; address: string | null;
+    customer_name: string; customer_phone: string; owner: boolean; recent: boolean;
+  }[]>`
+    select *, coalesce(access_token = ${token}, false) as owner,
+      greatest(created_at, coalesce(scheduled_for, created_at)) > now() - make_interval(days => ${OPEN_DAYS}) as recent
+    from orders where store_slug = ${storeSlug} and code = ${code} and origin <> 'ifood'`;
+  if (!r || (!r.owner && !r.recent)) return null;
+  const items = r.items.map((l) => {
+    // a observação é texto livre do cliente: só para quem tem a chave
+    const detail = r.owner ? l.detail : l.detail?.replace(/(^|; )obs: [\s\S]*$/, "");
+    return { qty: l.qty, name: l.name, ...(detail ? { detail } : {}), totalCents: l.qty * l.unitCents };
+  });
+  const subtotalCents = items.reduce((t, l) => t + l.totalCents, 0);
+  return {
+    code,
+    status: r.status,
+    type: r.type,
+    payment: r.payment_status,
+    method: r.payment_method,
+    createdAt: r.created_at.toISOString(),
+    // só status e horário: o registro também guarda quem da equipe mexeu
+    steps: r.status_log.map(({ status, at }) => ({ status, at })),
+    scheduledFor: r.scheduled_for?.toISOString() ?? null,
+    etaMin: r.promised_min,
+    items,
+    subtotalCents,
+    feeCents: r.delivery_fee_cents,
+    discountCents: Math.max(0, subtotalCents + r.delivery_fee_cents - r.total_cents),
+    totalCents: r.total_cents,
+    changeForCents: r.payment_method === "dinheiro" ? r.change_for_cents : null,
+    address: r.type !== "delivery" || !r.address ? null : r.owner ? r.address : partialAddress(r.address),
+    owner: r.owner,
+    ...(r.owner ? { firstName: r.customer_name.split(" ")[0] || undefined, deliveryCode: r.customer_phone.slice(-4) || undefined } : {}),
+  };
 }
 
 // ---------- pedido lançado pela loja (telefone ou balcão) ----------

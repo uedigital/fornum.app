@@ -19,7 +19,7 @@ export async function POST(req: Request) {
     if (pub.status === "aprovado" || pub.status === "aguardando") {
       await saveOrder({ storeSlug: store.slug, order, customerId, customerName: `${customer.firstName} ${customer.lastName}`, customerPhone: customer.phone, method: "credito", paymentStatus: pub.status, mpOrderId: mp.id });
     }
-    return Response.json(pub);
+    return Response.json({ ...pub, codigo: order.code });
   } catch (e) {
     return mpFailure(e);
   }

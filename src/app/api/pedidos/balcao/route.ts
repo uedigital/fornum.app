@@ -40,5 +40,5 @@ export async function POST(req: NextRequest) {
     method, paymentStatus: "na_entrega", origin: canal, createdBy: req.headers.get(H_EMAIL),
   });
   if (!saved) return fail(503, "Sem banco: o pedido não foi gravado.");
-  return Response.json({ ok: true, code, totalCents: order.totalCents, feeCents: order.feeCents, distanceKm: order.distanceKm });
+  return Response.json({ ok: true, code: order.code, totalCents: order.totalCents, feeCents: order.feeCents, distanceKm: order.distanceKm });
 }

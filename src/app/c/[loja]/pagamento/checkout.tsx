@@ -21,6 +21,8 @@ import { CustomerForm, formatPhone, useCustomer } from "../customer";
 const CardBrick = dynamic(() => import("./card-brick"), { ssr: false, loading: () => <span className="muted">Carregando o formulário do Mercado Pago…</span> });
 
 const newCode = () => `F-${5014 + Math.floor(Math.random() * 900)}`;
+// chave do link de acompanhamento: sem ela o link não mostra os dados pessoais
+const newToken = () => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(16)))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 
 const ONLINE: { id: PaymentMethod; label: string; note: string }[] = [
   { id: "pix", label: "Pix", note: "Aprovação na hora" },
@@ -44,6 +46,7 @@ export function Checkout() {
   const [busy, setBusy] = useState(false);
   const [declined, setDeclined] = useState<string | null>(null);
   const [code] = useState(newCode);
+  const [token] = useState(newToken);
   const [leaving, setLeaving] = useState(false);
   const slug = cart.store.slug;
   // loja fechada: o cliente escolhe, sem opção marcada de antemão, abertura ou horário agendado
@@ -107,6 +110,7 @@ export function Checkout() {
     etaMin,
     placedAt: new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }),
     when: whenSent,
+    token,
     scheduledFor: closed && clock?.next ? (when === "abertura" ? clock.next.start : typeof when === "number" ? when : null) : null,
   });
 
@@ -117,7 +121,7 @@ export function Checkout() {
     try {
       res = await api("/api/pagamentos/cartao", {
         method: "POST",
-        body: JSON.stringify({ loja: slug, pedido: draftFromCart(cart, code, etaMin, null, whenSent), cartao: card, tipo: card.tipo, cliente: customer }),
+        body: JSON.stringify({ loja: slug, pedido: { ...draftFromCart(cart, code, etaMin, null, whenSent), token }, cartao: card, tipo: card.tipo, cliente: customer }),
       });
     } catch (e) {
       setDeclined(e instanceof Error ? e.message : "Não foi possível falar com o Mercado Pago.");
@@ -133,8 +137,9 @@ export function Checkout() {
     }
     // aprovado ou em análise: o pedido segue e a tela do pedido mostra o andamento
     setLeaving(true);
-    cart.place(buildOrder());
-    router.push(`/c/${slug}/pedido/${code}`);
+    const saved = res.codigo ?? code;
+    cart.place({ ...buildOrder(), code: saved });
+    router.push(`/c/${slug}/pedido/${saved}#t=${token}`);
   };
 
   const submit = () => {
@@ -153,14 +158,15 @@ export function Checkout() {
     fetch("/api/pedidos", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ loja: slug, pedido: draftFromCart(cart, code, etaMin, method === "dinheiro" ? changeCents : null, whenSent), cliente: customer, metodo: method }),
+      body: JSON.stringify({ loja: slug, pedido: { ...draftFromCart(cart, code, etaMin, method === "dinheiro" ? changeCents : null, whenSent), token }, cliente: customer, metodo: method }),
     })
       .then(async (res) => {
         const r = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(r.erro ?? "Não foi possível enviar o pedido. Tente de novo.");
         setLeaving(true);
-        cart.place(order);
-        router.push(`/c/${slug}/pedido/${code}`);
+        const saved: string = r.codigo ?? code;
+        cart.place({ ...order, code: saved });
+        router.push(`/c/${slug}/pedido/${saved}#t=${token}`);
       })
       .catch((e: unknown) => setDeclined(e instanceof Error ? e.message : "Não foi possível enviar o pedido. Tente de novo."))
       .finally(() => setBusy(false));

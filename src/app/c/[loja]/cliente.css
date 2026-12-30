@@ -150,7 +150,8 @@ dialog.sheet::backdrop { background: var(--scrim); }
 .cx-track li[data-done] .cx-dot { border-color: var(--store-accent); background: var(--store-accent); }
 .cx-kv { display: grid; grid-template-columns: auto 1fr; gap: 8px 12px; }
 .cx-kv dt { color: var(--muted); }
-.cx-kv dd { margin: 0; text-align: right; }
+.cx-kv dd { margin: 0; min-width: 0; text-align: right; overflow-wrap: anywhere; }
+.cx-sum li > span:first-child { min-width: 0; overflow-wrap: anywhere; }
 
 .cx :focus-visible { outline-color: var(--store-accent); }
 .cx-code { background: var(--paper); }
