@@ -102,13 +102,6 @@ async function guard(req: NextRequest) {
     const { data: aal } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
     if (aal?.currentLevel !== "aal2") return deny(401, "2etapas", `/entrar/2etapas?volta=${volta}`);
   }
-  // /loja sozinho (link curto do painel): vai para a primeira tela de cada nível
-  if (pathname === "/loja" || pathname === "/loja/") {
-    const url = req.nextUrl.clone();
-    url.pathname = homeOf(member.role);
-    url.search = "";
-    return NextResponse.redirect(url);
-  }
   if (!canOpen(member.role, pathname)) return deny(403, "sem_permissao", homeOf(member.role));
 
   // as telas e rotas leem o nível daqui (sobrescreve qualquer cabeçalho vindo de fora)

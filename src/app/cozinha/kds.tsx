@@ -140,7 +140,7 @@ export function Kds({ initialOrders, initialNow, dining, storeSlug, account, can
     <div className="kds">
       <header className="kds-bar">
         {canBack ? (
-          <Link href="/loja/pedidos" className="kds-brand" aria-label="Voltar ao gestor de pedidos">
+          <Link href="/loja" className="kds-brand" aria-label="Fornum, início">
             <FornumSymbol size={24} />
             <span>Cozinha</span>
           </Link>

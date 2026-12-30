@@ -13,7 +13,7 @@ export const ROLE_HELP: Record<Role, string> = {
 export const isRole = (v: unknown): v is Role => v === "admin" || v === "gerente" || v === "cozinha";
 
 /** Primeira tela de cada nível. */
-export const homeOf = (r: Role) => (r === "cozinha" ? "/cozinha" : "/loja/pedidos");
+export const homeOf = (r: Role) => (r === "cozinha" ? "/cozinha" : "/loja");
 
 /** Quem abre cada caminho protegido. */
 export function canOpen(role: Role, path: string): boolean {

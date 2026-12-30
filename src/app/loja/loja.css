@@ -704,3 +704,13 @@ dialog.new-order { width: min(1080px, calc(100vw - 24px)); }
 /* iFood: minutos do pronto automático */
 .int-minutes { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-xs); min-width: 0; }
 .int-minutes .input { width: 72px; flex: none; }
+
+/* tela inicial do painel */
+.inicio-state { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-xs) var(--s-sm); margin-top: var(--s-xs); font-size: var(--t-sm); }
+.inicio-state .tag { align-self: center; white-space: normal; }
+.inicio-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: var(--s-md); margin: 0; padding: 0; list-style: none; }
+.inicio-grid li { display: grid; min-width: 0; }
+.inicio-card { background: var(--surface); color: var(--ink); text-decoration: none; gap: var(--s-2xs); transition: border-color var(--dur) var(--ease), background-color var(--dur) var(--ease); }
+.inicio-card:hover { border-color: var(--accent); background: var(--accent-soft); color: var(--ink); }
+.inicio-card h2 { font-size: var(--t-md); font-weight: 600; }
+.inicio-card p { color: var(--ink-2); font-size: var(--t-sm); }
