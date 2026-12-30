@@ -52,10 +52,9 @@ const PIXELS = {
 
 const FAQ: [string, React.ReactNode][] = [
   ["O Fornum cobra comissão por pedido?", "Não. Você paga a mensalidade fixa. Continuam à parte as tarifas de terceiros: Mercado Pago no pagamento online, iFood nos pedidos que vierem de lá e Meta nas mensagens pela API oficial do WhatsApp."],
-  ["Tem fidelidade ou contrato mínimo?", <mark key="c">[PREENCHER: prazo de contrato, multa e forma de cancelamento]</mark>],
-  ["Dá para migrar do sistema que uso hoje?", <>Sim para os clientes: o Fornum importa a lista completa exportada do Brendi ou uma planilha CSV com nome e telefone. Quem é importado só recebe promoção depois de aceitar. Cadastro do cardápio: <mark>[PREENCHER: quem faz e se tem custo]</mark>.</>],
+  ["Dá para migrar do sistema que uso hoje?", <>Sim para os clientes: o Fornum importa a lista completa exportada do Brendi ou uma planilha CSV com nome e telefone. Quem é importado só recebe promoção depois de aceitar. O cadastro do cardápio a gente combina na conversa.</>],
   ["Preciso trocar de número para usar o WhatsApp oficial?", "Não. O número continua no aplicativo WhatsApp Business do celular e passa a funcionar também pela API oficial da Meta, que cobra da loja por mensagem."],
-  ["Quanto tempo leva para começar?", <>Você envia o formulário, chamamos no WhatsApp e a nossa equipe ativa a loja. Prazo: <mark>[PREENCHER prazo de implantação]</mark>.</>],
+  ["Quanto tempo leva para começar?", <>Você envia o formulário, chamamos no WhatsApp e a nossa equipe ativa a loja. O prazo depende do tamanho do cardápio e a gente combina na conversa.</>],
   ["O que acontece depois de 1 ano do preço de lançamento?", `A mensalidade volta para o preço original, de R$ ${PRECO.cheio} por mês.`],
 ];
 

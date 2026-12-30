@@ -121,9 +121,7 @@ export function LeadForm() {
                 <a className="v-btn" href={`https://wa.me/${WHATS}?text=${encodeURIComponent("Olá! Pedi o preço de lançamento do Fornum pelo site.")}`} target="_blank" rel="noreferrer">
                   Chamar no WhatsApp agora
                 </a>
-              ) : (
-                <span className="v-btn" aria-disabled="true">Chamar no WhatsApp <mark>[PREENCHER número comercial]</mark></span>
-              )}
+              ) : null}
             </div>
           ) : (
             <form onSubmit={send}>
