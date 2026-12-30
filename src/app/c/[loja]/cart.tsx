@@ -44,6 +44,10 @@ interface CartState {
   add: (l: Omit<CartLine, "key">) => void;
   setQty: (key: string, qty: number) => void;
   clear: () => void;
+  /** a sacola salva na sessão já foi restaurada */
+  ready: boolean;
+  /** troca a sacola inteira (link do atendente do WhatsApp) */
+  replace: (l: Omit<CartLine, "key">[]) => void;
   mode: "delivery" | "retirada";
   setMode: (m: "delivery" | "retirada") => void;
   address: CartAddress | null;
@@ -108,13 +112,15 @@ export function CartProvider({ store, bands, settings, children }: { store: Stor
       },
       setQty: (key, qty) => setLines((ls) => (qty <= 0 ? ls.filter((x) => x.key !== key) : ls.map((x) => (x.key === key ? { ...x, qty } : x)))),
       clear: () => setLines([]),
+      ready,
+      replace: (ls) => setLines(ls.map((l) => ({ ...l, key: JSON.stringify(l.pick) }))),
       subtotalCents,
       delivery,
       totalCents: subtotalCents + fee,
       count: lines.reduce((t, l) => t + l.qty, 0),
       place: (o, clearLines = true) => { setPlaced(o); if (clearLines) setLines([]); },
     };
-  }, [store, bands, settings, lines, mode, address, placed]);
+  }, [store, bands, settings, lines, mode, address, placed, ready]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

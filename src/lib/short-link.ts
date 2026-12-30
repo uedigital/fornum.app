@@ -4,7 +4,7 @@
 import type { Product } from "@/lib/types";
 
 /** Caminhos que já são do Fornum e não podem virar link de produto. */
-export const RESERVED = new Set(["loja", "cozinha", "cardapio", "entrar", "convite", "termos", "privacidade", "auth", "api", "bio", "c", "l", "b", "m", "www", "admin", "fornum"]);
+export const RESERVED = new Set(["loja", "cozinha", "cardapio", "entrar", "convite", "termos", "privacidade", "auth", "api", "bio", "c", "l", "b", "m", "s", "www", "admin", "fornum"]);
 
 const STOP = new Set(["e", "de", "da", "do", "das", "dos", "com", "a", "o", "ao", "na", "no", "em", "para"]);
 

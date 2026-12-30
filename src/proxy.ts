@@ -40,6 +40,16 @@ async function guard(req: NextRequest) {
 
   // endereço curto do cardápio: minha-loja.fornum.com.br/cardapio (ou /cardapio no domínio principal)
   const sub = storeFromHost(req.headers.get("host"));
+  // sacola montada pelo atendente (minha-loja.fornum.com.br/s/<id>): público, sem login
+  if (pathname.startsWith("/s/")) {
+    const bag = /^\/s\/([a-z0-9]{6,20})\/?$/.exec(pathname)?.[1];
+    if (!sub || !bag) return NextResponse.next();
+    const url = req.nextUrl.clone();
+    url.pathname = `/s/${sub}/${bag}`;
+    const h = new Headers(req.headers);
+    h.set("x-fornum-sub", sub);
+    return NextResponse.rewrite(url, { request: { headers: h } });
+  }
   // um nome só depois da barra: link curto de produto (minha-loja.fornum.com.br/calabresa) ou a página da bio
   const one = /^\/([a-z0-9-]{1,40})\/?$/i.exec(pathname)?.[1]?.toLowerCase();
   if (one && !["loja", "cozinha", "cardapio"].includes(one)) {
@@ -114,5 +124,5 @@ async function guard(req: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/", "/:um([a-zA-Z0-9-]{1,40})", "/cardapio", "/cardapio/:path*", "/loja/:path*", "/cozinha", "/cozinha/:path*", "/api/pedidos", "/api/pedidos/:path*", "/api/equipe/:path*", "/api/cardapio", "/api/financeiro/:path*", "/api/configuracoes/:path*", "/api/conversas"],
+  matcher: ["/", "/:um([a-zA-Z0-9-]{1,40})", "/cardapio", "/cardapio/:path*", "/loja/:path*", "/cozinha", "/cozinha/:path*", "/api/pedidos", "/api/pedidos/:path*", "/api/equipe/:path*", "/api/cardapio", "/api/financeiro/:path*", "/api/configuracoes/:path*", "/api/conversas", "/s/:id", "/api/atendente", "/api/atendente/:path*"],
 };

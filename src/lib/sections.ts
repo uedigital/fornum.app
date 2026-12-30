@@ -9,6 +9,7 @@ const sections = [
   { href: "/loja/motoboys", label: "Motoboys", text: "Fechamento do turno, onde cada um está e o link pessoal." },
   { href: "/loja/cardapio", label: "Cardápio", text: "Categorias, produtos, combos e regras da pizza." },
   { href: "/loja/clientes", label: "Clientes", text: "Quem pede, quanto e quando, com os novos e os sumidos." },
+  { href: "/loja/atendente", label: "Atendente", text: "Atendimento automático no WhatsApp, respostas típicas e histórico." },
   { href: "/loja/caixa", label: "Caixa", text: "Entradas e saídas do turno e a contagem da gaveta." },
   { href: "/loja/financeiro", label: "Financeiro", text: "Notas fiscais, custos e o resultado do mês." },
   { href: "/loja/integracoes", label: "Integrações", text: "iFood, pixels, catálogo, links e Google." },

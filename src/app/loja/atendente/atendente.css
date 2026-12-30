@@ -1,0 +1,33 @@
+/* Espaço do atendente. Tokens de globals.css; balões e lista de conversas vêm de loja.css. */
+.at-top, .at-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-xs) var(--s-sm); }
+.at-small { font-size: var(--t-xs); }
+.at-numbers { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--s-sm); margin: 0 0 var(--s-xs); }
+.at-numbers > div { border: 1px solid var(--rule); border-radius: var(--r-card); background: var(--surface); padding: var(--s-sm) var(--s-md); min-width: 0; }
+.at-numbers dt { font-size: var(--t-xs); color: var(--muted); }
+.at-numbers dd { margin: 0; font-size: var(--t-lg); font-weight: 600; font-variant-numeric: tabular-nums; }
+.at-tabs { display: flex; flex-wrap: wrap; align-self: flex-start; }
+.at-panel { display: flex; flex-direction: column; gap: var(--s-sm); min-width: 0; }
+.at-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s-sm); }
+.at-phone { max-width: 360px; }
+.at-log { min-height: 160px; max-height: 60vh; border-radius: var(--r-card); }
+.at-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.at-tools { font-size: var(--t-xs); min-width: 0; }
+.at-tools summary { cursor: pointer; color: var(--muted); }
+.at-tools pre { margin: 4px 0 0; padding: 6px; max-height: 200px; overflow-y: auto; white-space: pre-wrap; overflow-wrap: anywhere; background: var(--surface); border-radius: var(--r-input); }
+.at-compose { display: flex; gap: var(--s-xs); }
+.at-compose .input { flex: 1; min-width: 0; }
+.at-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.at-qa { display: flex; flex-direction: column; gap: var(--s-xs); padding: var(--s-sm) 0; border-bottom: 1px solid var(--rule); }
+.at-filters { display: flex; flex-wrap: wrap; gap: var(--s-xs); }
+.at-filters .field { flex: 1 1 220px; }
+.at-history { display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: var(--s-md); align-items: start; }
+.at-contacts { list-style: none; margin: 0; padding: 0; max-height: 60vh; overflow-y: auto; border: 1px solid var(--rule); border-radius: var(--r-card); }
+.at-contacts > li.muted { padding: var(--s-sm); }
+.at-contacts .tag { margin-top: 2px; }
+.at-chat { display: flex; flex-direction: column; gap: var(--s-xs); min-width: 0; }
+.at-fix { display: flex; flex-direction: column; gap: var(--s-xs); margin-top: var(--s-xs); }
+.at-settings { max-width: 640px; }
+@media (max-width: 760px) {
+  .at-history { grid-template-columns: minmax(0, 1fr); }
+  .at-contacts { max-height: 240px; }
+}

@@ -13,6 +13,7 @@ import type { StoreClock } from "@/lib/data/schedule";
 import { useCart } from "./cart";
 import { Sheet } from "./sheet";
 import { MadeWith } from "./made-with";
+import { SacolaWhatsApp } from "./sacola-whatsapp";
 
 export function Menu({ categories, products, complements, pizzaRules, clock, cover = null, logo = null, info = null }: { info?: React.ReactNode; categories: Category[]; products: Product[]; complements: ComplementGroup[]; pizzaRules: PizzaRules; clock: StoreClock; cover?: string | null; logo?: string | null }) {
   const cart = useCart();
@@ -92,6 +93,7 @@ export function Menu({ categories, products, complements, pizzaRules, clock, cov
         )}
       </header>
       {paused && <PausePopup reason={clock.manual?.reason ?? ""} back={pauseBack(clock)} />}
+      <SacolaWhatsApp />
 
       <nav className="cx-tabs" aria-label="Categorias">
         {visibleCats.map((c) => (

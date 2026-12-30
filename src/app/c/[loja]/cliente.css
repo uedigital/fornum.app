@@ -229,3 +229,6 @@ dialog.sheet::backdrop { background: var(--scrim); }
 .cx-cookies-reject { min-height: 52px; padding: 0 18px; border-radius: 12px; border: 1px solid var(--rule); background: var(--surface); color: inherit; font: 600 var(--t-md)/1.2 var(--font-body); cursor: pointer; }
 .cx-cookies-reject:focus-visible, .cx-cookies .cx-cta:focus-visible { outline: 2px solid var(--store-accent); outline-offset: 2px; }
 .cx-legal-btn { padding: 0; border: 0; background: none; color: var(--cx-muted, #6b5e57); font: inherit; text-decoration: underline; cursor: pointer; }
+
+/* aviso da sacola montada pelo atendente do WhatsApp */
+.cx-bag-notice { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; margin: 12px var(--s-md) 0; padding: 10px 12px; border-radius: 10px; background: var(--ok-soft); font-size: var(--t-sm); }
