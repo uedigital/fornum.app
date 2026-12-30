@@ -12,6 +12,7 @@ Referência usada na integração (consulta em 30/12/2026). O que a documentaç�
 
 1. No navegador, SDK do Facebook e `FB.login` com `config_id`, `response_type: "code"`, `override_default_response_type: true` e `extras: { setup: {}, featureType: "whatsapp_business_app_onboarding", sessionInfoVersion: "3" }`.
 2. O evento `WA_EMBEDDED_SIGNUP` devolve `waba_id` (e às vezes `phone_number_id`; no fim da coexistência pode vir só o `waba_id`, **conferir**). Sem ele, o Fornum procura o número em `GET /{waba}/phone_numbers`.
+   - App já autorizado antes ("Você vinculou Fornum anteriormente"): a Meta devolve só o `code`, sem o evento. A tela espera 4 s e envia o `code`; o servidor lê as contas em `GET /debug_token` (`data.granular_scopes`, `whatsapp_business_management`, `target_ids`), ignora a de teste (+1 555) se houver outra e, com mais de uma, mostra a lista. O token fica cifrado no servidor por até 10 minutos até a escolha.
 3. Servidor: `GET /oauth/access_token?client_id&client_secret&code` (o código vale cerca de 30 s), `POST /{waba}/subscribed_apps`.
 4. Sincronização, nas primeiras 24 h e uma vez cada: `POST /{phone_number_id}/smb_app_data` com `smb_app_state_sync` e depois `history` (até 180 dias, se a loja aceitar compartilhar).
 5. **Não** chamar `/register` em número em coexistência.

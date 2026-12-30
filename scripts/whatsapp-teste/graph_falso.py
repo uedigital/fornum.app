@@ -2,15 +2,25 @@
 """Graph API falso para testar o WhatsApp sem a Meta. Sobe em http://127.0.0.1:3998.
 
 Controle do teste: POST /_ctl {"aprovar": [nomes], "falhar": n, "codigo": 2, "status": 500, "limpar": true,
-"token": novo token válido, "expires_in": segundos ou null, "expires_at": resposta do debug_token (0 = não vence; null = falha)}
+"token": novo token válido, "expires_in": segundos ou null, "expires_at": resposta do debug_token (0 = não vence; null = sem validade), "wabas": contas em granular_scopes}
 GET /_log devolve as chamadas recebidas."""
 import json
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
 WABA, PNID, TOKEN = "100000000000001", "200000000000002", "token-do-negocio"
+WABA2, TESTE = "100000000000003", "100000000000009"
+
+
+def number(i, phone, name, biz=True):
+    return {"id": i, "display_phone_number": phone, "verified_name": name, "is_on_biz_app": biz, "platform_type": "CLOUD_API"}
+
+
+NUMBERS = {WABA: [number(PNID, "+55 51 3000-0000", "Loja de teste")],
+           WABA2: [number("200000000000004", "+55 51 3111-1111", "Outra loja de teste")],
+           TESTE: [number("200000000000009", "+1 555-012-3456", "Test Number", False)]}
 log, templates = [], {}
-state = {"falhar": 0, "codigo": 2, "status": 500, "n": 0, "token": TOKEN, "expires_in": None, "expires_at": None}
+state = {"falhar": 0, "codigo": 2, "status": 500, "n": 0, "token": TOKEN, "expires_in": None, "expires_at": None, "wabas": [WABA]}
 
 
 class H(BaseHTTPRequestHandler):
@@ -38,7 +48,7 @@ class H(BaseHTTPRequestHandler):
         if parts == ["_ctl"]:
             for name in body.get("aprovar", []):
                 templates[name]["status"] = "APPROVED"
-            for k in ("falhar", "codigo", "status", "token", "expires_in", "expires_at"):
+            for k in ("falhar", "codigo", "status", "token", "expires_in", "expires_at", "wabas"):
                 if k in body:
                     state[k] = body[k]
             if body.get("limpar"):
@@ -52,14 +62,16 @@ class H(BaseHTTPRequestHandler):
             extra = {"expires_in": state["expires_in"]} if state["expires_in"] else {}
             return self.send(200, {"access_token": state["token"], **extra})
         if parts == ["debug_token"]:
-            if query.get("access_token") != "123456|segredo-de-teste" or query.get("input_token") != state["token"] or state["expires_at"] is None:
+            if query.get("access_token") != "123456|segredo-de-teste" or query.get("input_token") != state["token"] or (state["expires_at"] is None and not state["wabas"]):
                 return self.error(400, 100, "debug_token indisponível")
-            return self.send(200, {"data": {"is_valid": True, "expires_at": state["expires_at"]}})
+            scopes = [{"scope": "business_management", "target_ids": ["999999999999999"]}, {"scope": "whatsapp_business_management", "target_ids": state["wabas"]}]
+            extra = {} if state["expires_at"] is None else {"expires_at": state["expires_at"]}
+            return self.send(200, {"data": {"is_valid": True, "granular_scopes": scopes, **extra}})
         if self.headers.get("Authorization") != f"Bearer {state['token']}":
             return self.error(401, 190, "token inválido")
         what = parts[-1]
-        if what == "phone_numbers" and parts[0] == WABA:
-            return self.send(200, {"data": [{"id": PNID, "display_phone_number": "+55 51 3000-0000", "verified_name": "Loja de teste", "is_on_biz_app": True, "platform_type": "CLOUD_API"}]})
+        if what == "phone_numbers" and parts[0] in NUMBERS:
+            return self.send(200, {"data": NUMBERS[parts[0]]})
         if what == "subscribed_apps":
             return self.send(200, {"success": True})
         if what == "smb_app_data":

@@ -1,7 +1,7 @@
 "use client";
 
 import { money } from "@/lib/money";
-import { longDay, MARKETING_CENTS, renewText, SERVICE_CENTS, SERVICE_FREE_PER_MONTH } from "@/lib/whatsapp/types";
+import { longDay, MARKETING_CENTS, renewText, SERVICE_CENTS, SERVICE_FREE_PER_MONTH, type WaChoice } from "@/lib/whatsapp/types";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -26,6 +26,9 @@ const TEMPLATE_STATUS: Record<string, { label: string; cls: string }> = {
   PAUSED: { label: "Pausado pela Meta", cls: "tag--alert" },
   DISABLED: { label: "Desativado pela Meta", cls: "tag--alert" },
 };
+/** Quanto esperar o evento da Meta depois do código. Quem já autorizou o app recebe só o código. */
+const EVENT_WAIT_MS = 4000;
+const CANCELLED = "Conexão cancelada antes do fim.";
 const when = (iso: string) => new Date(iso).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" });
 
 /** SDK do Facebook, carregado só nesta tela e só para conectar. */
@@ -66,16 +69,29 @@ export function WhatsAppPanel({ enabled, simulate, appId, configId, account, not
   const [msg, setMsg] = useState<{ ok?: string; erro?: string }>({});
   const [leaving, setLeaving] = useState(false);
   const [toggled, setToggled] = useState<Partial<Record<NoticeKind, boolean>>>({});
-  // o código e os ids chegam por caminhos separados, em qualquer ordem
-  const flow = useRef<{ code?: string; wabaId?: string; phoneNumberId?: string | null }>({});
+  // etapa da conexão: janela da Meta aberta, ou falando com o servidor
+  const [step, setStep] = useState<"janela" | "enviando" | null>(null);
+  const [choices, setChoices] = useState<WaChoice[] | null>(null);
+  const [picked, setPicked] = useState("");
+  const [fromConnect, setFromConnect] = useState(false);
+  // o código e os ids chegam por caminhos separados, em qualquer ordem; done: já enviado ou cancelado
+  const flow = useRef<{ code?: string; wabaId?: string; phoneNumberId?: string | null; timer?: number; done?: boolean }>({});
+  const connectedMsg = connected ? "WhatsApp reconectado." : "WhatsApp conectado.";
 
-  const send = async (body: object, ok: string) => {
+  const send = async (body: object, ok: string, connecting = false) => {
     setBusy(true);
     setMsg({});
+    setFromConnect(connecting);
     try {
       const res = await fetch("/api/configuracoes/whatsapp", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-      const b = (await res.json().catch(() => ({}))) as { erro?: string };
+      const b = (await res.json().catch(() => ({}))) as { erro?: string; escolher?: WaChoice[] };
       if (!res.ok) throw new Error(b.erro ?? "Não deu para concluir.");
+      if (b.escolher) {
+        setChoices(b.escolher);
+        setPicked("");
+        return;
+      }
+      setChoices(null);
       setMsg({ ok });
       setLeaving(false);
     } catch (e) {
@@ -83,20 +99,46 @@ export function WhatsAppPanel({ enabled, simulate, appId, configId, account, not
       setMsg({ erro: e instanceof Error ? e.message : "Não deu para concluir." });
     } finally {
       setBusy(false);
+      if (connecting) setStep(null);
       router.refresh();
     }
   };
 
+  /** Envia o que chegou. Sem o wabaId (evento ausente), o servidor descobre a conta. */
   const finish = () => {
-    const f = flow.current;
-    if (!f.code || !f.wabaId) return;
-    flow.current = {};
-    void send({ acao: "conectar", ...f }, connected ? "WhatsApp reconectado." : "WhatsApp conectado.");
+    const { code, wabaId, phoneNumberId, timer, done } = flow.current;
+    if (!code || done) return;
+    window.clearTimeout(timer);
+    flow.current = { done: true };
+    setStep("enviando");
+    void send({ acao: "conectar", code, wabaId, phoneNumberId }, connectedMsg, true);
   };
   const finishRef = useRef(finish);
   useEffect(() => {
     finishRef.current = finish;
   });
+
+  const abort = (erro: string) => {
+    window.clearTimeout(flow.current.timer);
+    flow.current = { done: true };
+    setStep(null);
+    setBusy(false);
+    setFromConnect(true);
+    setMsg({ erro });
+  };
+  const abortRef = useRef(abort);
+  useEffect(() => {
+    abortRef.current = abort;
+  });
+
+  const gotCode = (code: string) => {
+    if (flow.current.done) return;
+    flow.current.code = code;
+    if (flow.current.wabaId) return finishRef.current();
+    setBusy(true);
+    setStep("enviando");
+    flow.current.timer = window.setTimeout(() => finishRef.current(), EVENT_WAIT_MS);
+  };
 
   useEffect(() => {
     const onMessage = (event: MessageEvent) => {
@@ -107,38 +149,46 @@ export function WhatsAppPanel({ enabled, simulate, appId, configId, account, not
       } catch {
         return;
       }
-      if (data?.type !== "WA_EMBEDDED_SIGNUP") return;
+      if (data?.type !== "WA_EMBEDDED_SIGNUP" || flow.current.done) return;
       if (data.event?.startsWith("FINISH") && data.data?.waba_id) {
         flow.current = { ...flow.current, wabaId: data.data.waba_id, phoneNumberId: data.data.phone_number_id ?? null };
         finishRef.current();
       } else if (data.event === "CANCEL" || data.event === "ERROR") {
-        flow.current = {};
-        setBusy(false);
-        setMsg({ erro: data.data?.error_message ? `A Meta informou um erro: ${data.data.error_message}` : "Conexão cancelada antes do fim." });
+        abortRef.current(data.data?.error_message ? `A Meta informou um erro: ${data.data.error_message}` : CANCELLED);
       }
     };
     window.addEventListener("message", onMessage);
-    return () => window.removeEventListener("message", onMessage);
+    return () => {
+      window.removeEventListener("message", onMessage);
+      window.clearTimeout(flow.current.timer);
+    };
   }, []);
 
   const connect = () => {
     setMsg({});
+    setChoices(null);
+    setFromConnect(true);
+    window.clearTimeout(flow.current.timer);
     flow.current = {};
+    setStep("janela");
     if (simulate) {
       // só fora de produção: faz de conta a janela da Meta
-      flow.current.code = "codigo-de-teste";
-      window.dispatchEvent(new MessageEvent("message", {
-        origin: "https://www.facebook.com",
-        data: JSON.stringify({ type: "WA_EMBEDDED_SIGNUP", event: "FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING", data: { waba_id: "100000000000001" } }),
-      }));
+      const mode = (window as { __waSimula?: "sem-evento" | "cancelar" | "erro" }).__waSimula;
+      if (mode !== "sem-evento") {
+        const data = mode === "cancelar" ? { event: "CANCEL", data: { current_step: "PHONE_NUMBER_SETUP" } }
+          : mode === "erro" ? { event: "ERROR", data: { error_message: "erro de teste" } }
+          : { event: "FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING", data: { waba_id: "100000000000001" } };
+        window.dispatchEvent(new MessageEvent("message", { origin: "https://www.facebook.com", data: JSON.stringify({ type: "WA_EMBEDDED_SIGNUP", ...data }) }));
+      }
+      gotCode("codigo-de-teste");
       return;
     }
-    window.FB?.login(
+    if (!window.FB) return abort("A janela da Meta não carregou. Recarregue a página e tente de novo.");
+    window.FB.login(
       (r) => {
         const code = r.authResponse?.code;
-        if (!code) return setMsg({ erro: "Conexão cancelada antes do fim." });
-        flow.current.code = code;
-        finishRef.current();
+        if (code) gotCode(code);
+        else if (!flow.current.done) abort(CANCELLED);
       },
       {
         config_id: configId,
@@ -149,8 +199,35 @@ export function WhatsAppPanel({ enabled, simulate, appId, configId, account, not
     );
   };
 
+  const choose = () => {
+    const c = choices?.find((x) => x.phoneNumberId === picked);
+    if (!c) return;
+    setStep("enviando");
+    void send({ acao: "escolher", wabaId: c.wabaId, phoneNumberId: c.phoneNumberId }, connectedMsg, true);
+  };
+  const dropChoices = () => {
+    setChoices(null);
+    void send({ acao: "cancelar_escolha" }, "Conexão cancelada.", true);
+  };
+
   const feedback = (
     <>
+      {step && <p className="muted" role="status">{step === "janela" ? "Aguardando a janela da Meta…" : "Conectando ao WhatsApp…"}</p>}
+      {choices && (
+        <fieldset className="wa-choices" disabled={busy}>
+          <legend>Qual número é o da loja?</legend>
+          {choices.map((c) => (
+            <label key={c.phoneNumberId} className="wa-choice">
+              <input type="radio" name="wa-numero" value={c.phoneNumberId} checked={picked === c.phoneNumberId} onChange={() => setPicked(c.phoneNumberId)} />
+              <span><strong>{c.phone || "Sem número"}</strong><small className="muted">{c.name || "Sem nome"}</small></span>
+            </label>
+          ))}
+          <div className="conv-token-row">
+            <button type="button" className="btn btn--sm btn--primary" disabled={!picked} onClick={choose}>Conectar este número</button>
+            <button type="button" className="btn btn--sm btn--ghost" onClick={dropChoices}>Cancelar</button>
+          </div>
+        </fieldset>
+      )}
       {msg.ok && <p className="notice notice--ok" role="status">{msg.ok}</p>}
       {msg.erro && <p className="field-error" role="alert">{msg.erro}</p>}
     </>
@@ -180,6 +257,7 @@ export function WhatsAppPanel({ enabled, simulate, appId, configId, account, not
               <button type="button" className="btn btn--sm btn--primary" disabled={busy || (!simulate && !sdk)} onClick={connect}>{busy ? "Reconectando…" : "Reconectar"}</button>
             </div>
           )}
+          {fromConnect && feedback}
           <dl className="kv-list">
             <dt>Número</dt>
             <dd>{account.phone || "Sem número"}</dd>
@@ -249,7 +327,7 @@ export function WhatsAppPanel({ enabled, simulate, appId, configId, account, not
               <button type="button" className="btn btn--sm btn--ghost" onClick={() => setLeaving(true)}>Desconectar</button>
             )}
           </div>
-          {feedback}
+          {!fromConnect && feedback}
         </>
       )}
     </Card>

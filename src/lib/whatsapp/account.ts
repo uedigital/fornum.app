@@ -7,7 +7,7 @@ import { graph, GraphError } from "./graph";
 import { ensureRetryJob } from "./outbox";
 import { ensureNotices, TOKEN_KEY, type NoticeKind } from "./templates";
 import { tokenExpiry } from "./token";
-import { connectionState, type ConnectionState } from "./types";
+import { connectionState, type ConnectionState, type WaChoice } from "./types";
 
 export interface WaAccount {
   wabaId: string;
@@ -48,31 +48,116 @@ export async function getAccount(store: string): Promise<WaAccount | null> {
 
 interface PhoneNumber { id: string; display_phone_number?: string; verified_name?: string; is_on_biz_app?: boolean }
 
+type Current = { waba_id: string; phone_number_id: string; display_phone: string } | undefined;
+/** null: conectou. escolher: há mais de um número possível e o Administrador precisa confirmar um. */
+export type ConnectResult = { erro: string } | { escolher: WaChoice[] } | null;
+
+const PENDING_KEY = "whatsapp_pendente";
+const PENDING_MS = 10 * 60_000;
+/** Acesso já trocado, esperando a escolha do número. Só no servidor, cifrado, por poucos minutos. */
+interface Pending { token: string; expires: string | null; by: string | null; until: number; choices: WaChoice[] }
+
+const NO_ACCOUNT = "A Meta não informou qual conta do WhatsApp conectar. Clique em Conectar de novo e, na janela da Meta, escolha Editar configurações e selecione a conta do número.";
+const sameAccount = (phone: string) => `Para reconectar, escolha a mesma conta e o mesmo número (${phone}). Para trocar de número, desconecte antes.`;
+/** A conta de teste que a Meta cria para o app usa números +1 555. */
+const isMetaTest = (n: PhoneNumber) => (n.display_phone_number ?? "").replace(/\D/g, "").startsWith("1555");
+/** Sem número indicado: o do app do celular, ou o único da conta. */
+const pick = (numbers: PhoneNumber[]) => numbers.find((n) => n.is_on_biz_app) ?? (numbers.length === 1 ? numbers[0] : undefined);
+
+async function listNumbers(wabaId: string, token: string): Promise<PhoneNumber[]> {
+  const list = await graph<{ data?: PhoneNumber[] }>(`/${wabaId}/phone_numbers?fields=id,display_phone_number,verified_name,is_on_biz_app,platform_type`, { token });
+  return list.data ?? [];
+}
+
+async function currentAccount(store: string): Promise<Current> {
+  const sql = (await ready())!;
+  const [current] = await sql<NonNullable<Current>[]>`
+    select waba_id, phone_number_id, display_phone from wa_accounts where store_slug = ${store} and status <> 'desconectado'`;
+  return current;
+}
+
+/** Contas do WhatsApp que o token enxerga, com os números de cada uma. */
+async function grantedAccounts(token: string): Promise<{ wabaId: string; numbers: PhoneNumber[] }[]> {
+  const q = new URLSearchParams({ input_token: token, access_token: `${process.env.META_APP_ID}|${process.env.META_APP_SECRET}` });
+  const info = await graph<{ data?: { granular_scopes?: { scope?: string; target_ids?: string[] }[] } }>(`/debug_token?${q}`).catch((e) => {
+    console.error("[whatsapp] debug_token", e instanceof Error ? e.message : e);
+    return null;
+  });
+  const ids = [...new Set((info?.data?.granular_scopes ?? []).filter((s) => s.scope === "whatsapp_business_management").flatMap((s) => s.target_ids ?? []))];
+  const results = await Promise.allSettled(ids.map(async (wabaId) => ({ wabaId, numbers: await listNumbers(wabaId, token) })));
+  const found = results.flatMap((r) => (r.status === "fulfilled" && r.value.numbers.length ? [r.value] : []));
+  const failed = results.find((r) => r.status === "rejected");
+  if (!found.length && failed) throw failed.reason;
+  const real = found.filter((a) => !a.numbers.every(isMetaTest));
+  return real.length ? real : found;
+}
+
 /**
- * Troca o código do Cadastro Incorporado pelo token, assina os webhooks e pede a sincronização. Devolve a mensagem de erro.
+ * Troca o código do Cadastro Incorporado pelo token, assina os webhooks e pede a sincronização.
+ * Sem wabaId (a Meta pula o evento quando o app já foi autorizado), a conta sai das permissões do token.
  * Com a conta já ligada é uma reconexão: só o token e a validade mudam.
  */
-export async function connectAccount(store: string, input: { code: string; wabaId: string; phoneNumberId?: string | null }, by: string | null): Promise<string | null> {
+export async function connectAccount(store: string, input: { code: string; wabaId?: string; phoneNumberId?: string | null }, by: string | null): Promise<ConnectResult> {
   const sql = await ready();
-  if (!sql) return "Sem banco de dados.";
+  if (!sql) return { erro: "Sem banco de dados." };
+  await dropPending(store);
   const q = new URLSearchParams({ client_id: process.env.META_APP_ID!, client_secret: process.env.META_APP_SECRET!, code: input.code });
   const { access_token: token, expires_in } = await graph<{ access_token?: string; expires_in?: number }>(`/oauth/access_token?${q}`);
-  if (!token) return "A Meta não devolveu o acesso. Tente conectar de novo.";
-  // os ids vêm do navegador: só vale o número que o token enxerga dentro daquela conta
-  const list = await graph<{ data?: PhoneNumber[] }>(`/${input.wabaId}/phone_numbers?fields=id,display_phone_number,verified_name,is_on_biz_app,platform_type`, { token });
-  const numbers = list.data ?? [];
-  const [current] = await sql<{ waba_id: string; phone_number_id: string; display_phone: string }[]>`
-    select waba_id, phone_number_id, display_phone from wa_accounts where store_slug = ${store} and status <> 'desconectado'`;
-  const wanted = input.phoneNumberId ?? numbers.find((n) => n.id === current?.phone_number_id)?.id;
-  const number = wanted ? numbers.find((n) => n.id === wanted) : (numbers.find((n) => n.is_on_biz_app) ?? (numbers.length === 1 ? numbers[0] : undefined));
-  if (!number) return "A Meta não mostrou o número dessa conta. Refaça a conexão escolhendo o número da loja.";
-  if (current && (current.phone_number_id !== number.id || current.waba_id !== input.wabaId)) {
-    return `Para reconectar, escolha a mesma conta e o mesmo número (${current.display_phone}). Para trocar de número, desconecte antes.`;
-  }
-  const [other] = await sql`select 1 from wa_accounts where phone_number_id = ${number.id} and store_slug <> ${store}`;
-  if (other) return "Esse número já está ligado a outra loja no Fornum.";
-  await graph(`/${input.wabaId}/subscribed_apps`, { token, method: "POST" });
+  if (!token) return { erro: "A Meta não devolveu o acesso. Tente conectar de novo." };
   const expires = await tokenExpiry(token, expires_in);
+  const current = await currentAccount(store);
+
+  if (input.wabaId) {
+    // os ids vêm do navegador: só vale o número que o token enxerga dentro daquela conta
+    const numbers = await listNumbers(input.wabaId, token);
+    const wanted = input.phoneNumberId ?? numbers.find((n) => n.id === current?.phone_number_id)?.id;
+    const number = wanted ? numbers.find((n) => n.id === wanted) : pick(numbers);
+    if (!number) return { erro: "A Meta não mostrou o número dessa conta. Refaça a conexão escolhendo o número da loja." };
+    return linkNumber(store, { token, expires, wabaId: input.wabaId, number }, by);
+  }
+
+  const accounts = await grantedAccounts(token);
+  if (!accounts.length) return { erro: NO_ACCOUNT };
+  if (current) {
+    const number = accounts.find((a) => a.wabaId === current.waba_id)?.numbers.find((n) => n.id === current.phone_number_id);
+    return number ? linkNumber(store, { token, expires, wabaId: current.waba_id, number }, by) : { erro: sameAccount(current.display_phone) };
+  }
+  const only = accounts.length === 1 ? pick(accounts[0].numbers) : undefined;
+  if (only) return linkNumber(store, { token, expires, wabaId: accounts[0].wabaId, number: only }, by);
+  const choices = accounts.flatMap((a) => a.numbers.map((n) => ({ wabaId: a.wabaId, phoneNumberId: n.id, phone: n.display_phone_number ?? "", name: n.verified_name ?? "" })));
+  const pending: Pending = { token, expires: expires?.toISOString() ?? null, by, until: Date.now() + PENDING_MS, choices };
+  await setSecret(store, PENDING_KEY, JSON.stringify(pending));
+  return { escolher: choices };
+}
+
+/** Conclui a conexão com o número escolhido na lista, sem trocar o código de novo. */
+export async function chooseNumber(store: string, wabaId: string, phoneNumberId: string, by: string | null): Promise<ConnectResult> {
+  const raw = await getSecret(store, PENDING_KEY);
+  const p = raw ? (JSON.parse(raw) as Pending) : null;
+  if (!p || p.until < Date.now() || p.by !== by) {
+    if (p && p.until < Date.now()) await dropPending(store);
+    return { erro: "A escolha expirou. Clique em Conectar de novo." };
+  }
+  if (!p.choices.some((c) => c.wabaId === wabaId && c.phoneNumberId === phoneNumberId)) return { erro: "Escolha um dos números da lista." };
+  const number = (await listNumbers(wabaId, p.token)).find((n) => n.id === phoneNumberId);
+  if (!number) return { erro: "A Meta não mostrou o número dessa conta. Clique em Conectar de novo." };
+  const result = await linkNumber(store, { token: p.token, expires: p.expires ? new Date(p.expires) : null, wabaId, number }, by);
+  if (!result) await dropPending(store);
+  return result;
+}
+
+export async function dropPending(store: string) {
+  await setSecret(store, PENDING_KEY, null);
+}
+
+async function linkNumber(store: string, input: { token: string; expires: Date | null; wabaId: string; number: PhoneNumber }, by: string | null): Promise<ConnectResult> {
+  const sql = (await ready())!;
+  const { token, expires, number } = input;
+  const current = await currentAccount(store);
+  if (current && (current.phone_number_id !== number.id || current.waba_id !== input.wabaId)) return { erro: sameAccount(current.display_phone) };
+  const [other] = await sql`select 1 from wa_accounts where phone_number_id = ${number.id} and store_slug <> ${store}`;
+  if (other) return { erro: "Esse número já está ligado a outra loja no Fornum." };
+  await graph(`/${input.wabaId}/subscribed_apps`, { token, method: "POST" });
   await setSecret(store, TOKEN_KEY, token);
   if (current) {
     // a Meta aceita a sincronização uma vez só: na reconexão ela não é pedida de novo
@@ -136,6 +221,7 @@ export async function disconnectAccount(store: string) {
 export async function dropConnection(store: string) {
   const sql = (await ready())!;
   await setSecret(store, TOKEN_KEY, null);
+  await dropPending(store);
   await sql`update wa_outbox set status = 'cancelado', last_error = 'WhatsApp desconectado' where store_slug = ${store} and status = 'pendente'`;
   await sql`update wa_campaigns set canceled_at = now() where store_slug = ${store} and canceled_at is null and scheduled_at > now()`;
 }

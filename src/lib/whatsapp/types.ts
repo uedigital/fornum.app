@@ -35,3 +35,6 @@ export const SERVICE_USD = 0.0078;
 export const SERVICE_FREE_PER_MONTH = 1000;
 
 export interface CampaignRow { id: number; name: string; template: string; audience: string; at: string; status: "agendada" | "enviando" | "enviada" | "cancelada"; total: number; pending: number; sent: number; delivered: number; read: number; errors: number; skipped: number }
+
+/** Número que o Administrador pode escolher quando a Meta não informa qual conectar. */
+export interface WaChoice { wabaId: string; phoneNumberId: string; phone: string; name: string }

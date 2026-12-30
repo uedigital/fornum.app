@@ -149,6 +149,10 @@ textarea.input { padding: 8px 10px; min-height: 72px; resize: vertical; }
 /* aviso de reconexão do WhatsApp: o botão desce quando falta largura */
 .wa-renew { flex-wrap: wrap; align-items: center; }
 .wa-renew > span { flex: 1 1 16rem; min-width: 0; }
+.wa-choices { display: grid; gap: var(--s-sm); min-width: 0; margin: 0; padding: 0; border: 0; }
+.wa-choices legend { font-weight: 600; margin-bottom: var(--s-sm); padding: 0; }
+.wa-choice { display: flex; gap: var(--s-sm); align-items: center; min-height: 44px; padding: var(--s-sm) var(--s-md); border-radius: var(--r-card); background: var(--paper-2); cursor: pointer; }
+.wa-choice span { display: grid; min-width: 0; overflow-wrap: anywhere; }
 .empty { padding: var(--s-lg) var(--s-md); text-align: center; color: var(--muted); font-size: var(--t-sm); }
 
 /* ---------- tabela ---------- */

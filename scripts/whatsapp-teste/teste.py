@@ -454,7 +454,10 @@ with sync_playwright() as p:
     ctl(expires_at=0)
     reconnect("token-4")
     ok(days_left() == "nunca", "debug_token 0: não vence")
-    ok(page.get_by_text("Conexão válida até").count() == 0 and page.get_by_role("button", name="Reconectar").count() == 0, "token que não vence: sem aviso")
+    # a mensagem aparece antes de a tela atualizar
+    expect(page.get_by_role("button", name="Reconectar")).to_have_count(0)
+    expect(page.get_by_text("Conexão válida até")).to_have_count(0)
+    ok(True, "token que não vence: sem aviso")
 
     ctl(falhar=1, codigo=190, status=401)
     order("C-190", ana, "51991234567")
@@ -477,6 +480,104 @@ with sync_playwright() as p:
     reconnect("token-do-negocio")
     ctl(expires_at=None, falhar=0, codigo=2, status=500)
     page.goto(BASE + "/loja/clientes")
+
+    # ---------- código sem o evento da Meta (app já autorizado) ----------
+    WABA, WABA2, TESTE = "100000000000001", "100000000000003", "100000000000009"
+    NADA = "A Meta não informou qual conta do WhatsApp conectar. Clique em Conectar de novo e, na janela da Meta, escolha Editar configurações e selecione a conta do número."
+    os.makedirs("/tmp/conectar", exist_ok=True)
+    card = page.locator(".int-card").filter(has_text="WhatsApp da loja")
+
+    def sem_conta():
+        http("POST", BASE + "/api/configuracoes/whatsapp", {"acao": "desconectar"})
+
+    def conectar(wabas, mode="sem-evento"):
+        ctl(wabas=wabas, token="token-do-negocio", limpar=True)
+        abrir()
+        page.evaluate(f"window.__waSimula = '{mode}'")
+        page.get_by_role("button", name="Conectar o WhatsApp da loja").click()
+
+    def shots(name):
+        overflow(page, name)
+        for w in (1366, 390):
+            page.set_viewport_size({"width": w, "height": 900})
+            page.wait_for_timeout(500)
+            card.screenshot(path=f"/tmp/conectar/{name}-{w}.png")
+        page.set_viewport_size({"width": 1366, "height": 900})
+
+    def waba():
+        return sql("select waba_id || ' ' || display_phone from wa_accounts")
+
+    def pendente():
+        return sql("select count(*) from store_secrets where name like '%whatsapp_pendente'")
+
+    before = len(errors)
+    sem_conta()
+    start = time.time()
+    conectar([WABA])
+    expect(page.get_by_text("Conectando ao WhatsApp…")).to_be_visible()
+    expect(page.get_by_text("WhatsApp conectado.")).to_be_visible(timeout=20000)
+    ok(time.time() - start >= 4 and waba().startswith(WABA), "só o código, 1 conta: espera o evento e conecta")
+    ok(len(calls("/oauth/access_token")) == 1 and calls("/debug_token") and len(calls("/subscribed_apps")) == 1, "código trocado uma vez, conta lida do debug_token")
+
+    sem_conta()
+    conectar([WABA, WABA2, TESTE])
+    group = page.get_by_role("group", name="Qual número é o da loja?")
+    expect(group).to_be_visible(timeout=20000)
+    ok(group.get_by_role("radio").count() == 2 and group.get_by_text("+1 555").count() == 0, "2 contas: seletor, sem a de teste")
+    ok(sql("select count(*) from wa_accounts") == "0" and not calls("/subscribed_apps"), "nada é ligado antes da escolha")
+    ok(pendente() == "1" and "token-do-negocio" not in page.content(), "token guardado só no servidor")
+    expect(page.get_by_role("button", name="Conectar este número")).to_be_disabled()
+    group.get_by_text("+55 51 3111-1111").click()
+    shots("seletor")
+    st, body = http("POST", BASE + "/api/configuracoes/whatsapp", {"acao": "escolher", "wabaId": TESTE, "phoneNumberId": "200000000000009"})
+    ok(st == 409 and "lista" in body["erro"], "servidor só aceita número da lista")
+    page.get_by_role("button", name="Conectar este número").click()
+    expect(page.get_by_text("WhatsApp conectado.")).to_be_visible(timeout=20000)
+    ok(waba() == f"{WABA2} +55 51 3111-1111" and pendente() == "0", "conecta a escolhida e apaga o acesso temporário")
+    ok(len(calls("/oauth/access_token")) == 1, "escolha não troca o código de novo")
+
+    sem_conta()
+    conectar([WABA, WABA2])
+    expect(group).to_be_visible(timeout=20000)
+    sql("delete from store_secrets where name like '%whatsapp_pendente'")
+    group.get_by_role("radio").first.check()
+    page.get_by_role("button", name="Conectar este número").click()
+    expect(page.get_by_text("A escolha expirou.")).to_be_visible()
+    ok(sql("select count(*) from wa_accounts") == "0", "sem o acesso temporário: erro claro, nada ligado")
+
+    conectar([TESTE])
+    expect(page.get_by_text("WhatsApp conectado.")).to_be_visible(timeout=20000)
+    ok(waba().startswith(TESTE), "só a conta de teste: usa ela")
+
+    sem_conta()
+    conectar([])
+    expect(page.get_by_text(NADA)).to_be_visible(timeout=20000)
+    ok(sql("select count(*) from wa_accounts") == "0", "nenhuma conta: mensagem clara")
+    expect(page.get_by_role("button", name="Conectar o WhatsApp da loja")).to_be_enabled()
+    shots("erro")
+
+    for mode, text in (("cancelar", "Conexão cancelada antes do fim."), ("erro", "A Meta informou um erro: erro de teste")):
+        conectar([WABA], mode)
+        expect(page.get_by_text(text)).to_be_visible()
+        page.wait_for_timeout(4500)
+        ok(not calls("/oauth/access_token") and sql("select count(*) from wa_accounts") == "0", f"evento {mode}: mensagem na tela e nada enviado")
+
+    conectar([WABA], "")
+    expect(page.get_by_text("WhatsApp conectado.")).to_be_visible(timeout=20000)
+    ok(not calls("/debug_token") or calls("/debug_token")[0]["query"]["input_token"] == "token-do-negocio", "com o evento, o fluxo de sempre")
+
+    # reconexão sem evento: volta direto para a mesma conta, sem seletor
+    expire_in("5 days")
+    ctl(wabas=[WABA2, WABA])
+    abrir()
+    page.evaluate("window.__waSimula = 'sem-evento'")
+    page.get_by_role("button", name="Reconectar").click()
+    expect(page.get_by_text("WhatsApp reconectado.")).to_be_visible(timeout=20000)
+    ok(waba().startswith(WABA) and group.count() == 0, "reconexão sem evento mantém o mesmo número")
+    ctl(wabas=[WABA])
+    page.goto(BASE + "/loja/clientes")
+    # as recusas esperadas (409) aparecem no console do navegador
+    errors[before:] = [e for e in errors[before:] if "409 (Conflict)" not in e]
 
     # ---------- desconexão ----------
     wh.post(BASE, wh.payload("account_update", {"event": "PARTNER_REMOVED", "waba_info": {"waba_id": wh.WABA}}))
