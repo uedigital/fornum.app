@@ -109,7 +109,7 @@ function track(n: AudioScheduledSourceNode) {
 }
 
 /** Recados de voz gravados para a loja. */
-export type Voice = "pedido-chegou" | "loja-aberta" | "loja-fechada";
+export type Voice = "pedido-chegou" | "loja-aberta" | "loja-fechada" | "whatsapp-chegou";
 type Clip = Voice | "telefone";
 const clips = new Map<Clip, AudioBuffer>();
 const loading = new Map<Clip, Promise<AudioBuffer | null>>();
@@ -133,7 +133,7 @@ function loadVoice(v: Clip): Promise<AudioBuffer | null> {
 
 /** Baixa os recados antes do primeiro uso, para o aviso não atrasar. */
 export function preloadVoices() {
-  for (const v of ["telefone", "pedido-chegou", "loja-aberta", "loja-fechada"] as Clip[]) void loadVoice(v);
+  for (const v of ["telefone", "pedido-chegou", "loja-aberta", "loja-fechada", "whatsapp-chegou"] as Clip[]) void loadVoice(v);
 }
 
 function voiceAt(c: AudioContext, buf: AudioBuffer, startAt: number, volume: number) {

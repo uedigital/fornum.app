@@ -9,7 +9,7 @@ import { money, km } from "@/lib/money";
 import { quote } from "@/lib/delivery";
 import type { MenuDoc } from "@/lib/menu-price";
 import { NewOrderDialog } from "./new-order";
-import { announce, playHandoff, playOrderAlert, preloadVoices, startOrderLoop, stopOrderLoop, unlockSound } from "@/lib/chime";
+import { announce, playHandoff, playVoice, playOrderAlert, preloadVoices, startOrderLoop, stopOrderLoop, unlockSound } from "@/lib/chime";
 import { hhmm } from "@/lib/hours";
 import type { StoreClock } from "@/lib/data/schedule";
 import { detectAddress } from "@/lib/address-detect";
@@ -488,6 +488,16 @@ export function Board({ initial, products, menu, bands, settings, whatsapp, wa, 
     needsSeen.current = new Set(ids);
     if (before && soundOnRef.current && ids.some((id) => !before.has(id))) playHandoff();
   }, [needsKey]);
+  // mensagem nova de cliente no WhatsApp: recado de voz, com a mesma chave de som (não toca no primeiro carregamento)
+  const unreadKey = inbox.contacts?.map((c) => `${c.id}:${c.unread}`).join(",");
+  const unreadSeen = useRef<Map<string, number> | null>(null);
+  useEffect(() => {
+    if (unreadKey === undefined) return;
+    const now = new Map(unreadKey ? unreadKey.split(",").map((p) => { const [id, n] = p.split(":"); return [id, Number(n)] as [string, number]; }) : []);
+    const before = unreadSeen.current;
+    unreadSeen.current = now;
+    if (before && soundOnRef.current && [...now].some(([id, n]) => n > (before.get(id) ?? 0))) void playVoice("whatsapp-chegou");
+  }, [unreadKey]);
   const say = (v: "loja-aberta" | "loja-fechada") => { if (soundOnRef.current) void announce(v); };
   const [finalOpen, setFinalOpen] = useState(false);
   const [sent, setSent] = useState<{ orderId: string; courierId: string } | null>(null);
