@@ -4,6 +4,7 @@ import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { getStoreBySlug } from "@/lib/data";
+import { coverPhoto, logoPhoto } from "@/lib/img";
 import { addressLine, coverOf, getFlags, logoOf, marketingOf } from "@/lib/data/flags";
 import { storeClock } from "@/lib/data/schedule";
 import { bioUrl, menuUrl } from "@/lib/store-url";
@@ -57,10 +58,10 @@ async function Bio({ params, searchParams }: { params: Promise<{ loja: string }>
     <div className="cx cx-bio" style={{ ["--store-accent" as string]: store.accent }}>
       <MarketingTags slug={store.slug} storeName={store.name} metaPixelId={mk.metaPixelId} tiktokPixelId={mk.tiktokPixelId} gtmId={mk.gtmId} />
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      {cover ? <img className="cx-cover cx-cover--img" src={cover} alt="" width={1600} height={800} /> : <div className="cx-cover" aria-hidden="true" />}
+      {cover ? <img className="cx-cover cx-cover--img" alt="" width={1600} height={800} fetchPriority="high" {...coverPhoto(cover)} /> : <div className="cx-cover" aria-hidden="true" />}
       <main className="cx-bio-main">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        {logo ? <img className="cx-logo cx-logo--img" src={logo} alt={`Logo da ${store.name}`} width={160} height={160} /> : <span className="cx-logo" aria-hidden="true">{store.name.slice(0, 1)}</span>}
+        {logo ? <img className="cx-logo cx-logo--img" alt={`Logo da ${store.name}`} width={160} height={160} {...logoPhoto(logo)} /> : <span className="cx-logo" aria-hidden="true">{store.name.slice(0, 1)}</span>}
         <h1>{store.name}</h1>
         <p className="cx-bio-sub">{status}{where ? `. ${where}` : ""}</p>
         <ul className="cx-bio-links">

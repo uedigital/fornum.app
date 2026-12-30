@@ -25,7 +25,7 @@ export function FornumSymbol({ size = 28, title }: { size?: number; title?: stri
   );
 }
 
-/** "fornum" em contornos; `size` funciona como o corpo da fonte. */
+/** "fornum" em contornos; `size` funciona como o corpo da fonte. Leva o nome da marca para o leitor de tela. */
 export function Wordmark({ size = 22 }: { size?: number }) {
   return (
     <svg
@@ -34,7 +34,8 @@ export function Wordmark({ size = 22 }: { size?: number }) {
       width={(size * 3445) / 1000}
       height={(size * 721) / 1000}
       fill="currentColor"
-      aria-hidden="true"
+      role="img"
+      aria-label="Fornum"
     >
       <path d={WORD} />
     </svg>

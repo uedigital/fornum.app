@@ -6,7 +6,7 @@ export function AuthShell({ title, lead, step, children }: { title: string; lead
   return (
     <main className="login">
       <div className="login-card">
-        <span className="brand" aria-label="Fornum">
+        <span className="brand">
           <FornumSymbol size={30} />
           <Wordmark size={22} />
         </span>

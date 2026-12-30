@@ -1,12 +1,15 @@
+import { cacheLife } from "next/cache";
 import { supabaseEnv } from "@/lib/supabase/env";
 import { entrarGoogle } from "../actions";
 
 /** O botão só aparece com o Google ligado no Supabase (Sign In / Providers). Confere a cada 5 minutos. */
 async function googleOn(): Promise<boolean> {
+  "use cache";
+  cacheLife({ stale: 300, revalidate: 300, expire: 86400 });
   const env = supabaseEnv();
   if (!env) return false;
   try {
-    const res = await fetch(`${env.url}/auth/v1/settings`, { headers: { apikey: env.key }, next: { revalidate: 300 } });
+    const res = await fetch(`${env.url}/auth/v1/settings`, { headers: { apikey: env.key } });
     if (!res.ok) return false;
     const s = (await res.json()) as { external?: { google?: boolean } };
     return s.external?.google === true;
@@ -27,16 +30,19 @@ function GoogleG() {
   );
 }
 
-export async function GoogleButton({ volta, convite, label = "Continuar com Google", fallback = null }: { volta?: string; convite?: string; label?: string; fallback?: React.ReactNode }) {
-  if (!(await googleOn())) return fallback;
+export async function GoogleButton({ convite, label = "Continuar com Google", campos, depois }: { convite?: string; label?: string; campos?: React.ReactNode; depois?: React.ReactNode }) {
+  if (!(await googleOn())) return null;
   return (
-    <form action={entrarGoogle}>
-      {volta && <input type="hidden" name="volta" value={volta} />}
-      {convite && <input type="hidden" name="convite" value={convite} />}
-      <button type="submit" className="btn btn-google">
-        <GoogleG />
-        {label}
-      </button>
-    </form>
+    <>
+      <form action={entrarGoogle}>
+        {campos}
+        {convite && <input type="hidden" name="convite" value={convite} />}
+        <button type="submit" className="btn btn-google">
+          <GoogleG />
+          {label}
+        </button>
+      </form>
+      {depois}
+    </>
   );
 }
