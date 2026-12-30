@@ -3,9 +3,9 @@
 // Para uma marca fora do pacote (99Food, Keeta), coloque o arquivo oficial em public/marcas/<nome>.svg
 // ou .png e publique de novo. Sem arquivo, o cartão mostra só o nome. Não desenhar logotipo.
 
-import { siGoogle, siGoogletagmanager, siIfood, siMeta, siTiktok } from "simple-icons";
+import { siGoogle, siGoogletagmanager, siIfood, siMeta, siTiktok, siWhatsapp } from "simple-icons";
 
-const ICONS = { ifood: siIfood, meta: siMeta, tiktok: siTiktok, tagmanager: siGoogletagmanager, google: siGoogle };
+const ICONS = { ifood: siIfood, meta: siMeta, tiktok: siTiktok, tagmanager: siGoogletagmanager, google: siGoogle, whatsapp: siWhatsapp };
 const NAMES = { "99food": "99Food", keeta: "Keeta" };
 
 export type BrandName = keyof typeof ICONS | keyof typeof NAMES;

@@ -1,0 +1,88 @@
+# WhatsApp Cloud API no Fornum
+
+Referência usada na integração (consulta em 30/12/2026). O que a documentação oficial não confirmou está marcado com **conferir**: o código aceita variações nesses pontos, mas é preciso testar com a Meta de verdade.
+
+## Modelo de operação
+
+- O Fornum é o app da Meta (Tech Provider). Cada loja conecta a própria conta pelo Embedded Signup, no fluxo de **coexistência**: o número continua no app WhatsApp Business do celular e passa a funcionar também pela API.
+- Graph API `v25.0` (trocável por `WHATSAPP_GRAPH_BASE`).
+- Token do negócio de cada loja: Vault (`whatsapp_token`). Variáveis do app: só no servidor.
+
+## Conexão
+
+1. No navegador, SDK do Facebook e `FB.login` com `config_id`, `response_type: "code"`, `override_default_response_type: true` e `extras: { setup: {}, featureType: "whatsapp_business_app_onboarding", sessionInfoVersion: "3" }`.
+2. O evento `WA_EMBEDDED_SIGNUP` devolve `waba_id` (e às vezes `phone_number_id`; no fim da coexistência pode vir só o `waba_id`, **conferir**). Sem ele, o Fornum procura o número em `GET /{waba}/phone_numbers`.
+3. Servidor: `GET /oauth/access_token?client_id&client_secret&code` (o código vale cerca de 30 s), `POST /{waba}/subscribed_apps`.
+4. Sincronização, nas primeiras 24 h e uma vez cada: `POST /{phone_number_id}/smb_app_data` com `smb_app_state_sync` e depois `history` (até 180 dias, se a loja aceitar compartilhar).
+5. **Não** chamar `/register` em número em coexistência.
+
+`sessionInfoVersion` e `extras` no Embedded Signup v4: a página de versões mostra `extras: {}` com `featureType` opcional, e a de coexistência ainda usa `sessionInfoVersion: "3"`. **Conferir** no primeiro teste real. Existe uma v5 em que a coexistência é o padrão. v2 e v3 saem do ar em 15/10/2026.
+
+**Conferir**: validade do token do negócio (se expirar, o cartão mostra erro e a loja reconecta).
+
+## Limites da coexistência
+
+- App WhatsApp Business 2.24.17 ou mais novo.
+- 20 mensagens por segundo.
+- Grupos não passam pela API. O número não pode ser "desregistrado" pela API.
+- Para desfazer pelo celular: WhatsApp Business > Configurações > Conta > Plataforma do WhatsApp Business (chega `account_update` com `PARTNER_REMOVED`).
+
+## Webhook
+
+`GET /api/whatsapp/webhook` confirma com `WHATSAPP_VERIFY_TOKEN`. `POST` confere `X-Hub-Signature-256` (HMAC-SHA256 do corpo cru com `META_APP_SECRET`), grava o evento, responde 200 e processa depois.
+
+Campos a assinar: `messages`, `message_template_status_update`, `account_update`, `history`, `smb_app_state_sync`, `smb_message_echoes`, `user_preferences`.
+
+**Conferir** o formato exato de `history`, `smb_message_echoes`, `smb_app_state_sync` e `user_preferences`, e os identificadores de usuário sem telefone (business-scoped user id): o Fornum hoje identifica o contato pelo telefone.
+
+Mídia: só o tipo, o id e a legenda são guardados. O arquivo não é baixado.
+
+## Envio
+
+- `POST /{phone_number_id}/messages`.
+- Texto livre: só até 24 h depois da última mensagem do cliente (erro 131047). Fora disso, só modelo aprovado.
+- Modelos (`POST /{waba}/message_templates`, `pt_BR`, nome com minúsculas, números e `_`):
+  - Utilidade: `fornum_pedido_confirmado`, `fornum_pedido_saiu`, `fornum_pedido_pronto`, `fornum_pedido_cancelado`.
+  - Marketing: criados pelo dono em Clientes > Campanhas, com rodapé "Responda SAIR para não receber mais." e botão opcional para o cardápio com UTM.
+- Se o nome já existe, o Fornum consulta o modelo que está lá (**conferir** a resposta real para duplicado).
+- Erros tratados: 131047 (janela), 131050 (parou de receber marketing), 130429 (limite de envio). A Meta também limita marketing por pessoa (131049) e o volume de conta nova (250 ou 2.000 por 24 h): **conferir** no WhatsApp Manager antes de campanha grande.
+
+## Preços (Brasil, por mensagem entregue)
+
+A Meta mudou a cobrança em **01/10/2026**: mensagens de atendimento (dentro das 24 h) passaram a ser cobradas, com 1.000 gratuitas por número por mês, e modelos de utilidade passaram a ser cobrados também dentro da janela.
+
+| Categoria | Usado no projeto | Outra referência | Situação |
+| --- | --- | --- | --- |
+| Utilidade e atendimento | US$ 0,0078 (cerca de R$ 0,04) | cerca de US$ 0,0068 | conferir |
+| Marketing | US$ 0,0718 (R$ 0,32 na estimativa da tela) | US$ 0,0625 (fonte de terceiros) | conferir |
+
+Há cobrança em reais desde 01/07/2026. A loja precisa cadastrar forma de pagamento no WhatsApp Manager; sem isso as mensagens param. O valor da tela é estimativa (`MARKETING_CENTS` em `src/lib/whatsapp/types.ts`).
+
+## Fila e repetição
+
+`wa_outbox` guarda avisos, campanhas e a resposta ao SAIR. Aviso vence em 3 horas. Falha passageira é repetida (1, 5, 15, 60 minutos..., até 8 vezes). Campanha sem resposta da Meta não é repetida, para não mandar duas vezes. Em produção com o Vault, o `pg_cron` do Supabase chama `/api/whatsapp/enviar` a cada minuto; o quadro aberto e os webhooks também adiantam a fila.
+
+## Privacidade
+
+Conversas e envios são apagados depois de 12 meses. Quem respondeu SAIR, PARAR ou CANCELAR continua marcado para não receber campanha.
+
+## Testar sem a Meta
+
+```
+npm run build
+scripts/whatsapp-teste/rodar.sh
+```
+
+Sobe um Graph falso (porta 3998), o Fornum (porta 3100) num banco temporário do Postgres local (porta 5433) e derruba o que subiu. `WHATSAPP_ES_SIMULATE=1` faz o botão de conectar simular o Embedded Signup; é ignorado quando `VERCEL_ENV=production`. `scripts/whatsapp-teste/webhooks.py` dispara webhooks assinados à mão.
+
+## Fontes
+
+Em `developers.facebook.com/documentation/business-messaging/whatsapp/`:
+
+- `embedded-signup/onboarding-business-app-users`
+- `embedded-signup/implementation`
+- `embedded-signup/versions/`
+- `embedded-signup/onboarding-customers-as-a-tech-provider`
+- `pricing` e `pricing/non-template-messages/`
+- `templates/overview`
+- `webhooks/reference/` (`messages/status`, `message_template_status_update`, `history`, `smb_message_echoes`, `smb_app_state_sync`)

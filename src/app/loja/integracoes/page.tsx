@@ -16,11 +16,16 @@ import { bioUrl, menuUrl, storeBase } from "@/lib/store-url";
 import { Card } from "./card";
 import { IfoodPanel } from "./ifood-panel";
 import { IntegrationsForm } from "./integrations-form";
+import { WhatsAppPanel } from "./whatsapp-panel";
+import { getAccount } from "@/lib/whatsapp/account";
+import { esSimulated, waOn } from "@/lib/whatsapp/graph";
+import { fill, listTemplates, NOTICES, refreshTemplates } from "@/lib/whatsapp/templates";
 
 export const metadata: Metadata = { title: "Integrações" };
 
 const BLOCKS = [
   { id: "apps", label: "Apps de delivery" },
+  { id: "whatsapp", label: "WhatsApp" },
   { id: "anuncios", label: "Anúncios e medição" },
   { id: "catalogo", label: "Catálogo e links" },
   { id: "google", label: "Google" },
@@ -38,6 +43,27 @@ async function Ifood() {
     .map((c) => ({ id: c.id, name: c.name, products: menu.products.filter((p) => p.categoryId === c.id).map((p) => ({ id: p.id, name: p.name, code: codes.get(p.id)! })) }))
     .filter((c) => c.products.length);
   return <IfoodPanel credentials={ifoodOn()} link={link} status={status} errors={errors} job={job} steps={flags.ifoodSteps ?? {}} categories={categories} />;
+}
+
+async function WhatsApp() {
+  await connection();
+  const store = await getCurrentStore();
+  const on = waOn();
+  const account = on ? await getAccount(store.slug) : null;
+  let templates = account ? await listTemplates(store.slug) : [];
+  // enquanto houver modelo em análise, abrir a tela já confere na Meta
+  if (templates.some((t) => t.status !== "APPROVED") && account?.status !== "desconectado") {
+    await refreshTemplates(store.slug).catch((e) => console.error("[whatsapp] modelos", e));
+    templates = await listTemplates(store.slug);
+  }
+  const notices = NOTICES.map((n) => {
+    const t = templates.find((x) => x.name === n.name);
+    return {
+      kind: n.kind, label: n.label, example: fill(n.body, ["Maria", "A-1234", store.name]), status: t?.status ?? null, reason: t?.reason ?? null,
+      marketing: t?.category === "MARKETING", on: account?.notices[n.kind] ?? true,
+    };
+  });
+  return <WhatsAppPanel enabled={on} simulate={esSimulated()} appId={process.env.META_APP_ID ?? ""} configId={process.env.WHATSAPP_ES_CONFIG_ID ?? ""} account={account} notices={notices} />;
 }
 
 async function Marketing() {
@@ -95,6 +121,13 @@ export default function IntegracoesPage() {
             <p className="muted">Os pedidos da Keeta vão entrar no mesmo quadro de pedidos da loja.</p>
           </Card>
         </div>
+      </section>
+
+      <section className="panel settings-section int-anchor" id="whatsapp" aria-labelledby="whatsapp-t">
+        <h2 id="whatsapp-t">WhatsApp</h2>
+        <Suspense fallback={<p className="muted">Carregando o WhatsApp…</p>}>
+          <WhatsApp />
+        </Suspense>
       </section>
 
       <Suspense fallback={<p className="muted">Carregando…</p>}>

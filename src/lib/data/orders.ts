@@ -4,6 +4,7 @@
 import type { PendingQuery, Row } from "postgres";
 import { isDrinkName } from "@/lib/order-format";
 import { queuePurchase } from "./conversions";
+import { queueOrderNotice } from "@/lib/whatsapp/outbox";
 import { ready } from "@/lib/db";
 import { quote } from "@/lib/delivery";
 import { priceLine, type MenuDoc, type MenuPick } from "@/lib/menu-price";
@@ -268,6 +269,8 @@ export async function setOrderStatus(storeSlug: string, code: string, status: Or
     const q = o?.distance_km != null ? quote(delivery.bands, delivery.settings, Number(o.distance_km)) : null;
     await sql`update orders set courier_payout_cents = ${q && q.ok ? q.payoutCents : 0} where store_slug = ${storeSlug} and code = ${code}`;
   }
+  // aviso no WhatsApp (só cardápio e telefone; a fila confere o resto)
+  await queueOrderNotice(storeSlug, code, status);
   return true;
 }
 

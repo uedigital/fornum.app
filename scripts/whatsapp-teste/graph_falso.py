@@ -1,0 +1,87 @@
+#!/usr/bin/env python3
+"""Graph API falso para testar o WhatsApp sem a Meta. Sobe em http://127.0.0.1:3998.
+
+Controle do teste: POST /_ctl {"aprovar": [nomes], "falhar": n, "codigo": 2, "status": 500, "limpar": true}
+GET /_log devolve as chamadas recebidas."""
+import json
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, urlparse
+
+WABA, PNID, TOKEN = "100000000000001", "200000000000002", "token-do-negocio"
+log, templates = [], {}
+state = {"falhar": 0, "codigo": 2, "status": 500, "n": 0}
+
+
+class H(BaseHTTPRequestHandler):
+    def log_message(self, *a):
+        pass
+
+    def send(self, code, data):
+        body = json.dumps(data).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def error(self, status, code, msg):
+        self.send(status, {"error": {"message": msg, "code": code}})
+
+    def route(self, method):
+        u = urlparse(self.path)
+        parts = [p for p in u.path.split("/") if p]
+        size = int(self.headers.get("Content-Length") or 0)
+        body = json.loads(self.rfile.read(size) or b"null") if size else None
+        if parts == ["_log"]:
+            return self.send(200, log)
+        if parts == ["_ctl"]:
+            for name in body.get("aprovar", []):
+                templates[name]["status"] = "APPROVED"
+            for k in ("falhar", "codigo", "status"):
+                if k in body:
+                    state[k] = body[k]
+            if body.get("limpar"):
+                log.clear()
+            return self.send(200, {"ok": True})
+        query = {k: v[0] for k, v in parse_qs(u.query).items()}
+        log.append({"method": method, "path": u.path, "query": query, "body": body, "auth": self.headers.get("Authorization")})
+        if parts == ["oauth", "access_token"]:
+            if query.get("client_secret") != "segredo-de-teste" or query.get("code") != "codigo-de-teste":
+                return self.error(400, 100, "code inválido")
+            return self.send(200, {"access_token": TOKEN})
+        if self.headers.get("Authorization") != f"Bearer {TOKEN}":
+            return self.error(401, 190, "token inválido")
+        what = parts[-1]
+        if what == "phone_numbers" and parts[0] == WABA:
+            return self.send(200, {"data": [{"id": PNID, "display_phone_number": "+55 51 3000-0000", "verified_name": "Loja de teste", "is_on_biz_app": True, "platform_type": "CLOUD_API"}]})
+        if what == "subscribed_apps":
+            return self.send(200, {"success": True})
+        if what == "smb_app_data":
+            return self.send(200, {"messaging_product": "whatsapp", "request_id": "req-1"})
+        if what == "message_templates" and method == "POST":
+            if body["name"] in templates:
+                return self.error(400, 100, "Content in this language already exists")
+            templates[body["name"]] = {"id": f"t{len(templates) + 1}", "name": body["name"], "status": "PENDING", "category": body["category"], "language": body["language"], "components": body["components"]}
+            return self.send(200, {k: templates[body["name"]][k] for k in ("id", "status", "category")})
+        if what == "message_templates":
+            data = [t for t in templates.values() if "name" not in query or t["name"] == query["name"]]
+            return self.send(200, {"data": data})
+        if what == "messages" and parts[0] == PNID:
+            if state["falhar"] > 0:
+                state["falhar"] -= 1
+                return self.error(state["status"], state["codigo"], "falha de teste")
+            state["n"] += 1
+            return self.send(200, {"messaging_product": "whatsapp", "contacts": [{"input": body["to"], "wa_id": body["to"]}], "messages": [{"id": f"wamid.FALSO{state['n']}"}]})
+        return self.error(404, 100, f"rota desconhecida {u.path}")
+
+    def do_GET(self):
+        self.route("GET")
+
+    def do_POST(self):
+        self.route("POST")
+
+    def do_DELETE(self):
+        self.route("DELETE")
+
+
+ThreadingHTTPServer(("127.0.0.1", 3998), H).serve_forever()

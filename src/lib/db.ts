@@ -339,6 +339,128 @@ export async function ready(): Promise<Sql | null> {
           alter table orders add constraint orders_payment_method_check check (payment_method in ('pix', 'credito', 'maquininha', 'dinheiro', 'ifood'));
         end if;
       end $$;
+      -- WhatsApp (Cloud API, coexistência): conta da loja, conversas, modelos, fila de saída, campanhas e eventos
+      create table if not exists wa_accounts (
+        store_slug text primary key,
+        waba_id text not null,
+        phone_number_id text not null unique,
+        display_phone text not null default '',
+        verified_name text not null default '',
+        status text not null default 'conectado' check (status in ('conectado', 'sincronizando', 'erro', 'desconectado')),
+        error text,
+        coexistence boolean not null default true,
+        sync_requested_at timestamptz,
+        history_progress integer not null default 0,
+        history_declined boolean not null default false,
+        notices jsonb not null default '{}',
+        connected_by text,
+        connected_at timestamptz not null default now()
+      );
+      alter table wa_accounts enable row level security;
+      create table if not exists wa_contacts (
+        id bigint generated always as identity primary key,
+        store_slug text not null,
+        wa_id text not null,
+        phone_key text not null,
+        profile_name text,
+        saved_name text,
+        customer_id uuid references customers(id) on delete set null,
+        last_message_at timestamptz,
+        last_inbound_at timestamptz,
+        last_text text,
+        unread integer not null default 0,
+        opted_out_at timestamptz,
+        created_at timestamptz not null default now(),
+        unique (store_slug, phone_key)
+      );
+      create index if not exists wa_contacts_recent on wa_contacts (store_slug, last_message_at desc);
+      alter table wa_contacts enable row level security;
+      create table if not exists wa_messages (
+        id bigint generated always as identity primary key,
+        store_slug text not null,
+        contact_id bigint not null references wa_contacts(id) on delete cascade,
+        wamid text unique,
+        direction text not null check (direction in ('in', 'out')),
+        source text not null check (source in ('cliente', 'fornum', 'celular')),
+        type text not null default 'text',
+        text text,
+        media_id text,
+        status text,
+        error text,
+        order_code text,
+        campaign_id bigint,
+        at timestamptz not null default now()
+      );
+      create index if not exists wa_messages_chat on wa_messages (contact_id, at);
+      create index if not exists wa_messages_old on wa_messages (at);
+      alter table wa_messages enable row level security;
+      create table if not exists wa_templates (
+        store_slug text not null,
+        name text not null,
+        kind text not null,
+        label text not null,
+        category text not null,
+        body text not null,
+        button_text text,
+        button_url text,
+        meta_id text,
+        status text not null default 'PENDING',
+        reason text,
+        created_at timestamptz not null default now(),
+        primary key (store_slug, name)
+      );
+      alter table wa_templates enable row level security;
+      create table if not exists wa_campaigns (
+        id bigint generated always as identity primary key,
+        store_slug text not null,
+        name text not null,
+        template_name text not null,
+        audience text not null,
+        days integer,
+        total integer not null default 0,
+        scheduled_at timestamptz not null default now(),
+        canceled_at timestamptz,
+        created_by text,
+        created_at timestamptz not null default now()
+      );
+      create index if not exists wa_campaigns_store on wa_campaigns (store_slug, created_at desc);
+      alter table wa_campaigns enable row level security;
+      create table if not exists wa_outbox (
+        id bigint generated always as identity primary key,
+        store_slug text not null,
+        kind text not null check (kind in ('aviso', 'campanha', 'descadastro')),
+        dedupe text not null,
+        phone text not null,
+        template_name text,
+        params jsonb not null default '[]',
+        text text,
+        order_code text,
+        campaign_id bigint,
+        customer_id uuid,
+        status text not null default 'pendente' check (status in ('pendente', 'enviado', 'erro', 'cancelado')),
+        attempts integer not null default 0,
+        last_error text,
+        wamid text,
+        next_try_at timestamptz not null default now(),
+        expires_at timestamptz,
+        sent_at timestamptz,
+        created_at timestamptz not null default now(),
+        unique (store_slug, dedupe)
+      );
+      create index if not exists wa_outbox_queue on wa_outbox (next_try_at) where status = 'pendente';
+      create index if not exists wa_outbox_campaign on wa_outbox (campaign_id);
+      alter table wa_outbox enable row level security;
+      create table if not exists wa_events (
+        id text primary key,
+        payload jsonb,
+        received_at timestamptz not null default now(),
+        processed_at timestamptz,
+        claimed_until timestamptz,
+        attempts integer not null default 0,
+        error text
+      );
+      create index if not exists wa_events_pending on wa_events (received_at) where processed_at is null;
+      alter table wa_events enable row level security;
       alter table store_members enable row level security;
       alter table access_log enable row level security;
       alter table customers enable row level security;

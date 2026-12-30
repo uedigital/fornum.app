@@ -5,7 +5,7 @@ export const LEGAL_UPDATED = "29 de dezembro de 2026";
 export const LEGAL_CONTACT = "contato@uedigital.com.br";
 
 /** Moldura das páginas de política e termos: texto corrido, largura de leitura. */
-export function LegalPage({ title, children }: { title: string; children: React.ReactNode }) {
+export function LegalPage({ title, updated = LEGAL_UPDATED, children }: { title: string; updated?: string; children: React.ReactNode }) {
   return (
     <main className="legal">
       <header className="legal-head">
@@ -20,7 +20,7 @@ export function LegalPage({ title, children }: { title: string; children: React.
       </header>
       <article className="legal-body">
         <h1>{title}</h1>
-        <p className="legal-date">Atualizado em {LEGAL_UPDATED}.</p>
+        <p className="legal-date">Atualizado em {updated}.</p>
         {children}
       </article>
     </main>

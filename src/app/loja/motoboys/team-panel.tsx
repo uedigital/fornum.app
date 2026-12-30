@@ -5,6 +5,7 @@ import dynamic from "next/dynamic";
 import type { MapPoint } from "./couriers-map";
 import { IconCopy, IconPlus } from "@/components/icons";
 import { km } from "@/lib/money";
+import { openOnDesktop } from "@/lib/desktop";
 import type { CourierCheck } from "@/lib/data/courier-checks";
 import type { StoreCourier } from "@/lib/data/couriers";
 import { cadastrarMotoboy, removerMotoboy, trocarLink } from "./actions";
@@ -146,7 +147,7 @@ export function TeamPanel({ couriers: initial, locations: examples, storeLocatio
                   <td>
                     <div className="row-actions">
                       <button type="button" className="btn btn--sm" onClick={() => copy(c)}><IconCopy size={14} />{copied === c.id ? "Copiado" : "Copiar"}</button>
-                      <a className="btn btn--sm" href={sendLink(c)} target="_blank" rel="noreferrer">Mandar no WhatsApp</a>
+                      <a className="btn btn--sm" href={sendLink(c)} target="_blank" rel="noreferrer" onClick={(e) => openOnDesktop(e, c.phone, decodeURIComponent(sendLink(c).split("?text=")[1]))}>Mandar no WhatsApp</a>
                       <button
                         type="button"
                         className="btn btn--sm btn--ghost"

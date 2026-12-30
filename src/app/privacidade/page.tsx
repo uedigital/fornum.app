@@ -7,7 +7,7 @@ export const metadata: Metadata = { title: "Política de privacidade", descripti
 
 export default function Privacidade() {
   return (
-    <LegalPage title="Política de privacidade">
+    <LegalPage title="Política de privacidade" updated="30 de dezembro de 2026">
       <p>
         O Fornum é um sistema de pedidos, cardápio digital e gestão para pizzarias e restaurantes, desenvolvido e operado pela Ué Digital. Esta política explica quais dados
         pessoais o Fornum trata, para quê, com quem compartilha e como você exerce seus direitos, conforme a Lei Geral de Proteção de Dados (Lei 13.709/2018, LGPD).
@@ -39,6 +39,18 @@ export default function Privacidade() {
       </p>
       <p>
         Os dados do cartão são digitados direto no formulário seguro do Mercado Pago. O Fornum não recebe nem guarda o número do cartão nem o código de segurança.
+      </p>
+      <h3>Conversas no WhatsApp da loja</h3>
+      <p>Nas lojas que ligam o número ao Fornum pela API oficial do WhatsApp, a Meta é a operadora do canal: as mensagens passam pelos sistemas dela. O Fornum guarda:</p>
+      <ul>
+        <li>o seu número e o nome do seu perfil no WhatsApp (ou o nome salvo nos contatos do celular da loja);</li>
+        <li>as mensagens trocadas com a loja, com horários e status (enviada, entregue, lida ou não entregue). De imagens, áudios, vídeos e documentos fica só a identificação e o tipo, não o arquivo;</li>
+        <li>na conexão do número, os contatos do celular da loja e, se a loja autorizar, o histórico recente de conversas que a Meta enviar;</li>
+        <li>se você pediu para não receber promoções, e quando.</li>
+      </ul>
+      <p>
+        Os avisos do pedido (confirmado, saiu para entrega, pronto para retirada ou cancelado) fazem parte do atendimento do seu pedido. Promoções só vão para quem aceitou
+        recebê-las. Para sair, responda <strong>SAIR</strong> (ou PARAR, ou CANCELAR) na conversa: as promoções param, o aceite é desligado e os avisos dos seus pedidos continuam.
       </p>
       <h3>Equipe da loja</h3>
       <ul>
@@ -85,7 +97,11 @@ export default function Privacidade() {
         <li><strong>iFood</strong>, só nas lojas que vendem por lá: o Fornum recebe os pedidos e devolve o andamento deles (aceito, pronto, saiu para entrega ou cancelado).</li>
         <li><strong>Mercado Pago</strong>, para processar Pix e cartão (nome, e-mail, telefone e valor do pedido).</li>
         <li><strong>Google</strong> (Maps e login com Google), para calcular a distância até o endereço e permitir a entrada no painel com a conta Google.</li>
-        <li><strong>WhatsApp</strong>, quando a loja ou o motoboy fala com você por lá, ou quando você toca em um botão de WhatsApp do cardápio.</li>
+        <li>
+          <strong>WhatsApp (Meta)</strong>, quando a loja ou o motoboy fala com você por lá, quando você toca em um botão de WhatsApp do cardápio e, nas lojas conectadas pela
+          API oficial, nos avisos do pedido, nas conversas e nas promoções que você aceitou. A Meta trata esses dados conforme a{" "}
+          <a href="https://www.whatsapp.com/legal/business-data-processing-terms" target="_blank" rel="noreferrer">política dela para empresas</a>.
+        </li>
         <li>
           <strong>Meta, TikTok e Google</strong> (Tag Manager, Google Ads e Analytics), só se você aceitar os cookies e só nas lojas que ligam a medição de anúncios, como
           explicado no item 3. Ao receber
@@ -106,6 +122,7 @@ export default function Privacidade() {
       <ul>
         <li>Pedidos, pagamentos e notas fiscais: pelo prazo exigido pelas leis fiscais e de defesa do consumidor.</li>
         <li>IP, navegador e cookies de anúncios gravados no pedido, e o registro dos envios ao Meta e ao TikTok: 90 dias.</li>
+        <li>Conversas e registro de envios do WhatsApp: 12 meses, apagados automaticamente. O pedido de não receber promoções fica guardado para continuar valendo.</li>
         <li>Registros de acesso ao painel: no mínimo 6 meses, como exige o Marco Civil da Internet.</li>
         <li>Cadastro do cliente: enquanto a loja usar o Fornum, ou até você pedir a exclusão, quando não houver obrigação legal de guardar.</li>
         <li>Localização do motoboy: só a última posição, durante o turno; não é guardada como histórico.</li>

@@ -12,6 +12,8 @@ import { hhmm } from "@/lib/hours";
 import type { StoreClock } from "@/lib/data/schedule";
 import { detectAddress } from "@/lib/address-detect";
 import { courierMessage, deliveryCode, routeUrl, waLink } from "@/lib/courier-message";
+import { openOnDesktop, useDesktop } from "@/lib/desktop";
+import { LiveChats, useInbox, type InboxState } from "./wa-live";
 import { DeliveryCodeForm } from "@/components/delivery-code-form";
 import { openChannel, type LojaMsg } from "@/lib/channel";
 import { useDiningSettings } from "@/lib/store-settings";
@@ -417,13 +419,16 @@ export interface BoardProps {
   bands: DistanceBand[];
   settings: DeliverySettings;
   whatsapp: string;
+  /** API oficial do WhatsApp: ligada no servidor e loja conectada */
+  wa: { enabled: boolean; connected: boolean };
   store: Store;
   dining: DiningSettings;
   /** a loja como o cliente vê agora (horário salvo, aberta ou pausada pelo quadro) */
   clock: StoreClock;
 }
 
-export function Board({ initial, products, menu, bands, settings, whatsapp, store, dining, clock: initialClock }: BoardProps) {
+export function Board({ initial, products, menu, bands, settings, whatsapp, wa, store, dining, clock: initialClock }: BoardProps) {
+  const inbox = useInbox(wa.enabled, wa.connected);
   const [newOpen, setNewOpen] = useState(false);
   const [diningNow] = useDiningSettings(dining);
   const params = useSearchParams();
@@ -1050,7 +1055,7 @@ export function Board({ initial, products, menu, bands, settings, whatsapp, stor
         </div>
       </section>
 
-      {waOpen && waMode === "web" ? (
+      {waOpen && (waMode === "web" || wa.enabled) ? (
         <WebPanel
           order={s.orders.find((o) => o.id === s.selOrder) ?? s.finalized.find((o) => o.id === s.selOrder) ?? null}
           customer={(() => {
@@ -1061,7 +1066,8 @@ export function Board({ initial, products, menu, bands, settings, whatsapp, stor
           bands={bands}
           settings={settings}
           courierName={courierName}
-          modeSwitch={<ModeSwitch mode={waMode} onMode={setWaMode} />}
+          inbox={wa.enabled && inbox.connected ? inbox : null}
+          modeSwitch={wa.enabled ? null : <ModeSwitch mode={waMode} onMode={setWaMode} />}
           onClose={() => setWaOpen(false)}
           onAdvance={(id) => dispatch({ t: "advance", id })}
           onFinish={finish}
@@ -1099,7 +1105,7 @@ export function Board({ initial, products, menu, bands, settings, whatsapp, stor
       ) : (
         <button type="button" className="strip strip--wa" onClick={() => setWaOpen(true)} aria-label="Abrir o WhatsApp da loja">
           WhatsApp da loja
-          {s.threads.some((t) => t.unread) && <span className="strip-n num">{s.threads.reduce((n, t) => n + t.unread, 0)}</span>}
+          {(wa.enabled ? inbox.unread > 0 : s.threads.some((t) => t.unread)) && <span className="strip-n num">{wa.enabled ? inbox.unread : s.threads.reduce((n, t) => n + t.unread, 0)}</span>}
         </button>
       )}
 
@@ -1816,8 +1822,8 @@ function CustomerView(props: {
   );
 }
 
-/** Fase atual: o WhatsApp da loja continua no Brendi (coexistência), então o Fornum só abre o WhatsApp Web ao lado.
- *  O Fornum não lê as mensagens: pedido e cadastro vêm do que o cliente preencheu no cardápio. */
+/** Painel ao lado do quadro. Com a API oficial conectada, mostra as conversas; sem ela, só abre o WhatsApp Web
+ *  (pedido e cadastro vêm do que o cliente preencheu no cardápio). No Fornum para computador o WhatsApp Web já fica ao lado. */
 function WebPanel(props: {
   onFinish: (o: Order, how: { code: boolean; reason?: string }) => void;
   codeOf: (o: Order) => string;
@@ -1828,49 +1834,56 @@ function WebPanel(props: {
   settings: DeliverySettings;
   courierName: (id: string | null) => string;
   modeSwitch: React.ReactNode;
+  inbox: InboxState | null;
   onClose: () => void;
   onAdvance: (id: string) => void;
   onSaveCustomer: (c: Customer) => void;
   onAddAddress: (customerId: string, a: SavedAddress) => void;
 }) {
-  const { order, customer } = props;
-  const [view, setView] = useState<"whatsapp" | "pedido" | "cliente">("whatsapp");
-  const current = !order ? "whatsapp" : view;
+  const { order, customer, inbox } = props;
+  const desktop = useDesktop();
+  const [view, setView] = useState<"conversas" | "whatsapp" | "pedido" | "cliente" | null>(null);
+  const home = inbox ? "conversas" : "whatsapp";
+  const current = view === null || ((view === "pedido" || view === "cliente") && !order) || (view === "conversas" && !inbox) || (view === "whatsapp" && desktop && inbox) ? home : view;
   // no iFood o telefone é um 0800 com localizador: não tem conversa no WhatsApp
   const digits = order?.ifood ? "" : customer?.phone.replace(/\D/g, "") ?? "";
   const pseudo: WaThread | null = customer
     ? { id: `web-${customer.id}`, customerId: customer.id, name: customer.name, phone: customer.phone, kind: "cliente", kindLabel: "", info: "", orderCode: order?.code ?? null, unread: 0, messages: [] }
     : null;
   return (
-    <aside className="wa" aria-label="WhatsApp Web da loja">
+    <aside className="wa" aria-label={inbox ? "WhatsApp da loja" : "WhatsApp Web da loja"}>
       <div className="wa-head">
         <div className="wa-title">
           <strong>WhatsApp da loja</strong>
-          <span className="wa-on">WhatsApp Web</span>
+          <span className="wa-on">{inbox ? `API oficial${inbox.phone ? `, ${inbox.phone}` : ""}` : "WhatsApp Web"}</span>
         </div>
         {props.modeSwitch}
         <button type="button" className="btn btn--ghost btn--sm" onClick={props.onClose}>Recolher</button>
       </div>
       <div className="wa-chat">
         <div className="wa-chat-head">
-          {order ? (
+          {current === "conversas" ? null : order ? (
             <>
               <div>
                 <strong>{order.customerName}</strong>
                 <span className="muted num" style={{ fontSize: "var(--t-xs)" }}>{order.code}</span>
               </div>
               <p className="num">{order.ifood ? (order.ifood.localizer ? `${order.customerPhone}, localizador ${order.ifood.localizer}` : order.customerPhone) : customer?.phone ?? "Telefone não informado"}</p>
+              {desktop && digits && <button type="button" className="btn btn--sm" onClick={(e) => openOnDesktop(e, digits)}>Abrir no WhatsApp</button>}
             </>
           ) : (
             <p>Clique num pedido do kanban para ver os detalhes e abrir a conversa do cliente.</p>
           )}
           <div className="wa-tabs" role="tablist" aria-label="Painel ao lado do kanban">
-            <button type="button" role="tab" aria-selected={current === "whatsapp"} onClick={() => setView("whatsapp")}>WhatsApp</button>
+            {inbox && <button type="button" role="tab" aria-selected={current === "conversas"} onClick={() => setView("conversas")}>Conversas{inbox.unread > 0 && <span className="ct-badge num">{inbox.unread}</span>}</button>}
+            {!desktop && <button type="button" role="tab" aria-selected={current === "whatsapp"} onClick={() => setView("whatsapp")}>{inbox ? "WhatsApp Web" : "WhatsApp"}</button>}
             {order && <button type="button" role="tab" aria-selected={current === "pedido"} onClick={() => setView("pedido")}>Pedido {order.code}</button>}
             {order && customer && !order.ifood && <button type="button" role="tab" aria-selected={current === "cliente"} onClick={() => setView("cliente")}>Cliente</button>}
           </div>
         </div>
-        {current === "whatsapp" && (
+        {current === "conversas" && inbox && <LiveChats inbox={inbox} />}
+        {current === "whatsapp" && desktop && <p className="empty">O WhatsApp Web está aberto ao lado, no app do Fornum.</p>}
+        {current === "whatsapp" && !desktop && (
           <div className="web-slot">
             <div className="web-slot-frame">
               <strong>Aqui fica o WhatsApp Web da loja</strong>
@@ -1887,7 +1900,11 @@ function WebPanel(props: {
             <p className="notice">
               <IconInfo size={18} />
               <span>
-                <strong>Enquanto o WhatsApp estiver no Brendi, o Fornum não lê as conversas.</strong> Nome, telefone e endereço vêm do pedido feito no cardápio. A lista de contatos com cadastro automático entra quando o número passar para a API oficial no Fornum.
+                {inbox ? (
+                  <><strong>WhatsApp conectado ao Fornum.</strong> As conversas, inclusive o que sair pelo celular, ficam na aba Conversas.</>
+                ) : (
+                  <><strong>O WhatsApp da loja ainda não está conectado ao Fornum.</strong> Nome, telefone e endereço vêm do pedido feito no cardápio. O Administrador conecta o número em Integrações para ver as conversas aqui.</>
+                )}
               </span>
             </p>
           </div>
@@ -2008,6 +2025,7 @@ function CourierPickDialog({ order, couriers, onCancel, onPick }: { order: Order
 
 /** Resumo que sai para o motoboy quando o pedido sai para entrega. Agora: mensagem pronta no WhatsApp; com a API oficial, vai sozinha. */
 function CourierMessageDialog({ order, courier, store, onClose }: { order: Order | null; courier: Courier; store: Store; onClose: () => void }) {
+  const desktop = useDesktop();
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const d = ref.current;
@@ -2026,7 +2044,7 @@ function CourierMessageDialog({ order, courier, store, onClose }: { order: Order
         <button type="button" className="btn btn--ghost btn--sm" onClick={onClose}>Fechar</button>
       </div>
       <div className="modal-body">
-        <p className="muted" style={{ fontSize: "var(--t-sm)" }}>{order.code} saiu com {courier.name}. A mensagem já está pronta: no WhatsApp, é só apertar enviar.</p>
+        <p className="muted" style={{ fontSize: "var(--t-sm)" }}>{order.code} saiu com {courier.name}. {desktop ? "No app, a mensagem é copiada: cole na conversa e envie." : "A mensagem já está pronta: no WhatsApp, é só apertar enviar."}</p>
         <pre className="msg-preview">{text}</pre>
         {order.address && (
           <a className="btn" href={routeUrl(store, order.address)} target="_blank" rel="noreferrer">Ver a rota no Google Maps</a>
@@ -2034,7 +2052,7 @@ function CourierMessageDialog({ order, courier, store, onClose }: { order: Order
       </div>
       <div className="modal-foot">
         <a className="btn" href={`/m/${courier.token}`} target="_blank" rel="noreferrer">Ver o app do motoboy</a>
-        <a className="btn btn--primary" href={waLink(courier.phone, text)} target="_blank" rel="noreferrer" onClick={onClose}>Enviar no WhatsApp</a>
+        <a className="btn btn--primary" href={waLink(courier.phone, text)} target="_blank" rel="noreferrer" onClick={(e) => { openOnDesktop(e, courier.phone, text); onClose(); }}>Enviar no WhatsApp</a>
       </div>
     </dialog>
   );

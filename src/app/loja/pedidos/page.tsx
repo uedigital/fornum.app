@@ -2,6 +2,8 @@ import { Suspense } from "react";
 import type { Metadata } from "next";
 import { getCurrentStore, getDelivery, getDining, getMenu, getShiftBoard } from "@/lib/data";
 import { storeClock } from "@/lib/data/schedule";
+import { getAccount } from "@/lib/whatsapp/account";
+import { waOn } from "@/lib/whatsapp/graph";
 import { Board } from "./board";
 
 export const metadata: Metadata = { title: "Pedidos" };
@@ -9,6 +11,7 @@ export const metadata: Metadata = { title: "Pedidos" };
 async function Loaded() {
   const [store, board, menu, delivery, dining] = await Promise.all([getCurrentStore(), getShiftBoard(), getMenu(), getDelivery(), getDining()]);
   const clock = await storeClock(store.slug);
+  const account = waOn() ? await getAccount(store.slug) : null;
   return (
     <Board
       initial={board}
@@ -17,6 +20,7 @@ async function Loaded() {
       bands={delivery.bands}
       settings={delivery.settings}
       whatsapp={store.whatsapp}
+      wa={{ enabled: waOn(), connected: !!account && account.status !== "desconectado" }}
       store={store}
       dining={dining.settings}
       clock={clock}
