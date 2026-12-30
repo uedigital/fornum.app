@@ -22,8 +22,7 @@ export function canOpen(role: Role, path: string): boolean {
   // gerente: a operação e o caixa. Fica de fora: o índice de telas (inclusive as do cliente),
   // o Financeiro (CMV, notas XML), as Integrações, as Campanhas, a importação e as etiquetas de clientes, as Configurações e a gestão da equipe.
   // No cardápio a rota aceita, mas só grava o disponível / em falta.
-  if (path === "/") return false;
-  return !["/loja/configuracoes", "/loja/integracoes", "/loja/clientes/campanhas", "/api/clientes/importar", "/api/clientes/etiquetas", "/loja/financeiro", "/api/equipe", "/api/financeiro", "/api/configuracoes"].some((p) => path.startsWith(p));
+  return !["/loja/telas", "/loja/configuracoes", "/loja/integracoes", "/loja/clientes/campanhas", "/api/clientes/importar", "/api/clientes/etiquetas", "/loja/financeiro", "/api/equipe", "/api/financeiro", "/api/configuracoes"].some((p) => path.startsWith(p));
 }
 
 /** O que cada nível pode mudar dentro das telas. */

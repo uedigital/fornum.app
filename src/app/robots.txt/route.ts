@@ -8,7 +8,6 @@ Allow: /
 Disallow: /loja
 Disallow: /cozinha
 Disallow: /api/
-Disallow: /entrar
 Disallow: /convite
 Disallow: /m/
 

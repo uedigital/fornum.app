@@ -11,7 +11,7 @@ npm install
 npm run dev
 ```
 
-Abra http://localhost:3000. A página inicial lista todas as telas e os estados de erro e vazio.
+Abra http://localhost:3000. A página inicial é a de vendas do Fornum; a lista de todas as telas e dos estados de erro e vazio fica em `/loja/telas`.
 
 ## Telas
 

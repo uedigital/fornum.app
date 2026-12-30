@@ -239,6 +239,11 @@ export default async function ConfiguracoesPage() {
         </Suspense>
       </section>
 
+      <section className="panel settings-section" aria-labelledby="leads-t">
+        <h2 id="leads-t">Página de vendas do Fornum</h2>
+        <p>Quem pediu o preço de lançamento no site: <Link href="/loja/configuracoes/leads">Contatos do site</Link>.</p>
+      </section>
+
       <section className="panel settings-section" aria-labelledby="rec">
         <h2 id="rec">Recebimento de Pix e cartão</h2>
         <Suspense fallback={<p className="muted">Carregando…</p>}>

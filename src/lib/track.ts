@@ -153,3 +153,12 @@ export function track(event: "view_item" | "add_to_cart" | "begin_checkout" | "p
     w.dataLayer.push({ event, ecommerce: { currency: "BRL", value, transaction_id: d.orderId, items: items.map((i) => ({ item_id: i.id, item_name: i.name, price: i.priceCents / 100, quantity: i.qty ?? 1 })) } });
   }
 }
+
+/** Contato enviado na página de vendas. Só sai com o aceite de cookies (sem os scripts, não faz nada). */
+export function trackLead(slug: string) {
+  if (getConsent(slug) !== "aceito") return;
+  const w = window as W;
+  try { w.fbq?.("track", "Lead"); } catch { /* script com problema: não trava o envio */ }
+  try { w.ttq?.track("SubmitForm"); } catch { /* idem */ }
+  w.dataLayer?.push({ event: "generate_lead" });
+}

@@ -615,6 +615,30 @@ export async function ready(): Promise<Sql | null> {
       create index if not exists roulette_spins_order on roulette_spins (store_slug, used_order);
       create index if not exists roulette_spins_date on roulette_spins (store_slug, created_at);
       alter table roulette_spins enable row level security;
+
+      -- página de vendas do Fornum: contatos interessados (vão para o CRM da Ué Digital)
+      create table if not exists vendas_leads (
+        id bigint generated always as identity primary key,
+        criado_em timestamptz not null default now(),
+        nome text not null,
+        whatsapp text not null,
+        email text not null default '',
+        restaurante text not null default '',
+        cidade text not null default '',
+        sistema_atual text not null default '',
+        pedidos_mes text not null default '',
+        utm jsonb,
+        pagina text not null default '',
+        consentimento_em timestamptz not null default now(),
+        consentimento_texto text not null,
+        status text not null default 'pendente' check (status in ('pendente', 'enviado')),
+        tentativas integer not null default 0,
+        ultimo_erro text,
+        enviado_em timestamptz,
+        proxima_tentativa timestamptz not null default now()
+      );
+      create index if not exists vendas_leads_fila on vendas_leads (proxima_tentativa) where status = 'pendente';
+      alter table vendas_leads enable row level security;
       `,
       );
     })

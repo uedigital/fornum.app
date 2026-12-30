@@ -10,28 +10,28 @@ import { captureUtm, getConsent, onConsent, setConsent } from "@/lib/track";
  * Os códigos vêm da aba Integrações; vazio = o script nem é carregado.
  * Também guarda de onde o cliente veio (UTM), para o pedido sair com a origem.
  */
-export function MarketingTags({ slug, storeName, metaPixelId, tiktokPixelId, gtmId }: { slug: string; storeName: string; metaPixelId: string; tiktokPixelId: string; gtmId: string }) {
+export function MarketingTags({ slug, storeName, metaPixelId, tiktokPixelId, gtmId, bannerText }: { slug: string; storeName: string; metaPixelId: string; tiktokPixelId: string; gtmId: string; bannerText?: string }) {
   // "pendente" no servidor e até ler o navegador: nada de pixel antes da escolha do cliente
   const consent = useSyncExternalStore(onConsent, () => getConsent(slug) ?? "pendente", () => "carregando");
   const ok = consent === "aceito";
   useEffect(() => captureUtm(slug), [slug, consent]);
   return (
     <>
-      {consent === "pendente" && <CookieBanner slug={slug} storeName={storeName} />}
+      {consent === "pendente" && <CookieBanner slug={slug} storeName={storeName} text={bannerText} />}
       {ok && <Tags metaPixelId={metaPixelId} tiktokPixelId={tiktokPixelId} gtmId={gtmId} />}
     </>
   );
 }
 
 /** Aviso de cookies no início do cardápio: o cliente aceita ou rejeita antes de seguir. */
-function CookieBanner({ slug, storeName }: { slug: string; storeName: string }) {
+function CookieBanner({ slug, storeName, text }: { slug: string; storeName: string; text?: string }) {
   return (
     <div className="cx-cookies" role="dialog" aria-modal="true" aria-labelledby="cx-cookies-t" aria-describedby="cx-cookies-d">
       <div className="cx-cookies-box">
         <h2 id="cx-cookies-t">Cookies</h2>
         <p id="cx-cookies-d">
-          A {storeName} usa cookies para lembrar de você, mostrar ofertas que combinam com o que você gosta e saber quais anúncios funcionam. Você pode mudar a escolha
-          depois em Cookies, no fim do cardápio. <Link href="/privacidade" target="_blank">Política de privacidade</Link>.
+          {text ?? `A ${storeName} usa cookies para lembrar de você, mostrar ofertas que combinam com o que você gosta e saber quais anúncios funcionam. Você pode mudar a escolha depois em Cookies, no fim do cardápio.`}{" "}
+          <Link href="/privacidade" target="_blank">Política de privacidade</Link>.
         </p>
         <div className="cx-cookies-actions">
           <button type="button" className="cx-cta" onClick={() => setConsent(slug, "aceito")}>Aceitar cookies</button>

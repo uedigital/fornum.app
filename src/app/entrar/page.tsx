@@ -4,7 +4,7 @@ import { AuthShell } from "./_ui/shell";
 import { GoogleButton } from "./_ui/google-button";
 import { LoginForm } from "./login-form";
 
-export const metadata: Metadata = { title: "Entrar no painel" };
+export const metadata: Metadata = { title: "Entrar no painel", robots: { index: false, follow: false } };
 
 async function Google({ searchParams }: { searchParams: PageProps<"/entrar">["searchParams"] }) {
   const sp = await searchParams;

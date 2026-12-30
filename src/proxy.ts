@@ -9,8 +9,8 @@ import { RESERVED } from "@/lib/short-link";
 /**
  * Painel, cozinha, lista de pedidos e equipe só com login e no nível certo:
  * Administrador (com 2ª etapa), Gerente e Cozinha. O cardápio, o pagamento,
- * o envio de pedido e o link do motoboy continuam abertos. O índice de telas
- * (a página inicial) é só do Administrador.
+ * o envio de pedido e o link do motoboy continuam abertos. A raiz do domínio principal
+ * é a página de vendas do Fornum; o índice de telas (/loja/telas) é só do Administrador.
  */
 /** Loja pelo subdomínio (minha-loja.fornum.com.br), quando FORNUM_DOMAIN está configurado. */
 function storeFromHost(host: string | null): string | null {
@@ -68,6 +68,8 @@ async function guard(req: NextRequest) {
     url.pathname = `/c/${slug}${pathname.startsWith("/cardapio") ? pathname.slice("/cardapio".length) : ""}`;
     return NextResponse.rewrite(url);
   }
+  // domínio principal (sem loja no endereço): a página de vendas do Fornum, pública
+  if (!sub && pathname === "/") return NextResponse.next();
   // o cliente manda o pedido com pagamento na entrega por aqui
   if (pathname === "/api/pedidos" && req.method === "POST") return NextResponse.next();
 

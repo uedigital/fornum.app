@@ -4,6 +4,21 @@ import { addressLine, getFlags } from "@/lib/data/flags";
 import { money } from "@/lib/money";
 import { onlinePayOn } from "@/lib/payments/mercadopago";
 import { menuUrl } from "@/lib/store-url";
+import { PRECO, SITE } from "@/lib/vendas";
+
+const SOBRE = `# Fornum
+
+> Cardápio digital próprio e sistema de gestão para pizzarias e restaurantes, com mensalidade fixa e sem comissão do Fornum por pedido.
+
+- Lançamento: R$ ${PRECO.lancamento} por mês durante 1 ano para os ${PRECO.vagas} primeiros clientes. Preço original: R$ ${PRECO.cheio} por mês.
+- Recursos: cardápio online com link e QR, quadro de pedidos, cozinha (KDS), entrega por km, motoboys, caixa, financeiro, WhatsApp oficial, atendente com IA, cashback, roleta de prêmios e iFood.
+
+## Páginas
+
+- [Fornum](${SITE}/): recursos, preço e contato
+- [Política de privacidade](${SITE}/privacidade)
+- [Termos de uso](${SITE}/termos)
+`;
 
 /**
  * llms.txt no subdomínio da loja: resumo em texto simples para assistentes de IA
@@ -15,7 +30,7 @@ export async function GET(req: NextRequest) {
   const base = (process.env.FORNUM_DOMAIN ?? "").toLowerCase();
   const sub = base && host.endsWith(`.${base}`) ? host.slice(0, -(base.length + 1)) : req.nextUrl.searchParams.get("loja");
   const store = sub ? await getStoreBySlug(sub) : null;
-  if (!store) return new Response("# Fornum\n\n> Sistema de pedidos, entrega e cardápio digital para pizzarias.\n", { headers: { "Content-Type": "text/plain; charset=utf-8" } });
+  if (!store) return new Response(SOBRE, { headers: { "Content-Type": "text/plain; charset=utf-8" } });
   const [menu, flags] = await Promise.all([getMenu(store.slug), getFlags(store.slug)]);
   const where = flags.address ? addressLine(flags.address) : store.address;
   const lines = [`# ${store.name}`, "", `> Pizzaria em ${flags.address?.city ?? store.city}. Pedidos pelo cardápio digital, com entrega ou retirada.`, "", `- Cardápio e pedidos: ${menuUrl(store.slug, origin)}`, `- Endereço: ${where}`];

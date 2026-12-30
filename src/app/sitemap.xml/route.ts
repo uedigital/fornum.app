@@ -1,6 +1,7 @@
 import type { NextRequest } from "next/server";
 import { getStoreBySlug } from "@/lib/data";
 import { menuUrl } from "@/lib/store-url";
+import { SITE } from "@/lib/vendas";
 
 /**
  * Sitemap por endereço. No subdomínio da loja: o cardápio (a página da bio é noindex e fica de fora).
@@ -16,7 +17,9 @@ export async function GET(req: NextRequest) {
     const store = await getStoreBySlug(sub);
     if (store) urls.push(menuUrl(store.slug, origin));
   } else {
-    urls.push(`${origin}/`, `${origin}/privacidade`, `${origin}/termos`);
+    // endereços de produção apontam para o canônico
+    const main = /(^|\.)fornum\.com\.br$|^fornum\.vercel\.app$/.test(host) ? SITE : origin;
+    urls.push(`${main}/`, `${main}/privacidade`, `${main}/termos`);
   }
   const xml = `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">

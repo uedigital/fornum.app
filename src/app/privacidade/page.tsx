@@ -19,9 +19,18 @@ export default function Privacidade() {
         é ela quem decide como atender, entregar, divulgar e se comunicar com você. A Ué Digital atua como <strong>operadora</strong>: trata os dados em nome da loja, só para
         fazer o sistema funcionar.
       </p>
-      <p>Para o cadastro das equipes das lojas (login no painel) e para a segurança do sistema, a Ué Digital é a controladora.</p>
+      <p>Para o cadastro das equipes das lojas (login no painel), para os contatos de quem tem interesse em contratar o Fornum e para a segurança do sistema, a Ué Digital é a controladora.</p>
 
       <h2>2. Quais dados tratamos</h2>
+      <h3>Quem pede contato na página de vendas do Fornum</h3>
+      <p>
+        No formulário da página do Fornum, a Ué Digital recebe o nome e o WhatsApp e, se a pessoa informar, o e-mail, o nome do restaurante, a cidade, o sistema que usa hoje
+        e a faixa de pedidos por mês, além da data do aceite e da origem da visita (link ou anúncio). A finalidade é o contato comercial sobre o Fornum, com base no
+        consentimento (atualizado em 30/12/2026). Os dados são registrados no Fornum e no sistema de relacionamento com clientes (CRM) da Ué Digital. O endereço IP é usado
+        por pouco tempo para barrar envios automáticos. Guardamos o contato enquanto durar a conversa comercial ou até você pedir a exclusão pelo e-mail do item 6. Se você
+        aceitar os cookies nessa página, o Meta, o TikTok e o Google também são avisados de que houve um contato, sem os dados do formulário.
+      </p>
+
       <h3>Clientes que pedem pelo cardápio, telefone ou balcão</h3>
       <ul>
         <li>Nome, sobrenome, WhatsApp e e-mail, informados no cadastro para fazer o pedido.</li>
