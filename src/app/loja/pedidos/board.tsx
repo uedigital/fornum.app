@@ -10,6 +10,7 @@ import { money, km } from "@/lib/money";
 import { quote } from "@/lib/delivery";
 import type { MenuDoc } from "@/lib/menu-price";
 import { NewOrderDialog } from "./new-order";
+import { WhatsButton, WhatsContext } from "@/components/whats-button";
 import { announce, playHandoff, playVoice, playOrderAlert, preloadVoices, startOrderLoop, stopOrderLoop, unlockSound } from "@/lib/chime";
 import { hhmm } from "@/lib/hours";
 import type { StoreClock } from "@/lib/data/schedule";
@@ -441,10 +442,15 @@ export function Board({ initial, products, menu, bands, settings, whatsapp, wa, 
   const printNext = useCallback(() => setPrintQueue((q) => q.slice(1)), []);
   const printPrefs = usePrintPrefs();
   const [printOpen, setPrintOpen] = useState(false);
-  const inbox = useInbox(wa.enabled, wa.connected);
-  const [newOpen, setNewOpen] = useState(false);
-  const diningNow = useDiningSettings(dining);
   const params = useSearchParams();
+  // vindo de Clientes: ?conversa=id já abre a conversa no painel
+  const asked = Number(params.get("conversa")) || null;
+  const inbox = useInbox(wa.enabled, wa.connected, asked);
+  const [panelView, setPanelView] = useState<WebView>(asked ? "conversas" : null);
+  const [newOpen, setNewOpen] = useState(false);
+  // o "Novo pedido" fica guardado enquanto o atendente lê a conversa
+  const [newHidden, setNewHidden] = useState(false);
+  const diningNow = useDiningSettings(dining);
   const estado = params.get("estado");
   const [s, rawDispatch] = useReducer(reducer, undefined, () => ({
     orders: estado === "vazio" ? [] : initial.orders,
@@ -829,10 +835,30 @@ export function Board({ initial, products, menu, bands, settings, whatsapp, wa, 
   const courierName = (id: string | null) => initial.couriers.find((c) => c.id === id)?.name ?? "";
   // pedido real só sai com motoboy real; pedido de exemplo, com qualquer um
   const couriersFor = (o: Order) => (o.id.startsWith("db_") ? initial.couriers.filter((c) => !("example" in c && c.example)) : initial.couriers);
+  // no iFood o telefone é um 0800: não tem WhatsApp
+  const phoneOf = (o: Order & { print?: { phone?: string } }) => (o.ifood ? "" : o.print ? o.print.phone ?? "" : s.customers[o.customerId]?.phone ?? "");
   const codeOf = (o: Order) => deliveryCode(s.customers[o.customerId]?.phone ?? "");
   const finish = (o: Order, how: { code: boolean; reason?: string }) => {
     dispatch({ t: "advance", id: o.id });
     setToast(how.code ? `${o.code} entregue, código conferido.` : `${o.code} finalizado sem código: ${how.reason}.`);
+  };
+
+  const openChat = (id: number) => {
+    inbox.setOpen(id);
+    setWaOpen(true);
+    setPanelView("conversas");
+    if (newOpen) setNewHidden(true);
+    // em tela estreita o painel fica abaixo do quadro
+    window.setTimeout(() => document.querySelector(".wa")?.scrollIntoView({ block: "nearest" }), 0);
+  };
+  const acts: PanelActions = {
+    accept: (id) => dispatch({ t: "accept", id }),
+    advance: (id) => dispatch({ t: "advance", id }),
+    sendOut: (o) => {
+      if (!couriersFor(o).length) return setToast("Cadastre um motoboy em Motoboys para despachar.");
+      moveTo(o.id, "entrega");
+    },
+    finishHere: setFinishFor,
   };
 
   // arrastar: regras para cada coluna de destino
@@ -901,6 +927,7 @@ export function Board({ initial, products, menu, bands, settings, whatsapp, wa, 
 
   return (
     <StoreSlug.Provider value={store.slug}>
+    <WhatsContext.Provider value={wa.enabled && inbox.connected ? { contacts: inbox.contacts, onChat: openChat } : {}}>
     <main className={`work${waOpen ? "" : " work--wa-closed"}`}>
       <section className="board" aria-labelledby="board-title">
         <div className="board-head">
@@ -957,7 +984,7 @@ export function Board({ initial, products, menu, bands, settings, whatsapp, wa, 
             <button type="button" className="btn btn--ghost" disabled={storeBusy} onClick={() => (store_.open ? setCloseOpen(true) : void setStoreState("abrir"))}>
               {store_.open ? "Fechar loja" : "Abrir loja"}
             </button>
-            <button type="button" className="btn btn--primary" onClick={() => setNewOpen(true)}>
+            <button type="button" className="btn btn--primary" onClick={() => { setNewHidden(false); setNewOpen(true); }}>
               <IconPlus />
               Novo pedido
             </button>
@@ -1028,7 +1055,7 @@ export function Board({ initial, products, menu, bands, settings, whatsapp, wa, 
               ) : (
                 analise.map((o) => (
                   <div key={o.id} className="card-wrap" {...dragProps(o)}>
-                    <OrderCard o={o} now={s.now} selected={s.selOrder === o.id} onPick={() => dispatch({ t: "pickOrder", id: o.id })} courier="" />
+                    <OrderCard phone={phoneOf(o)} o={o} now={s.now} selected={s.selOrder === o.id} onPick={() => dispatch({ t: "pickOrder", id: o.id })} courier="" />
                     <div className="card-actions">
                       <button type="button" className="btn btn--sm" disabled={!!o.ifood?.waiting} onClick={() => dispatch({ t: "reject", id: o.id })}>Recusar</button>
                       <button type="button" className="btn btn--sm btn--strong" disabled={!!o.ifood?.waiting} onClick={() => dispatch({ t: "accept", id: o.id })}>
@@ -1051,7 +1078,7 @@ export function Board({ initial, products, menu, bands, settings, whatsapp, wa, 
             {by("preparo").length === 0 && <p className="empty">Cozinha livre.</p>}
             {by("preparo").map((o) => (
               <div key={o.id} className="card-wrap" {...dragProps(o)}>
-                <OrderCard o={o} now={s.now} selected={s.selOrder === o.id} onPick={() => dispatch({ t: "pickOrder", id: o.id })} courier="" />
+                <OrderCard phone={phoneOf(o)} o={o} now={s.now} selected={s.selOrder === o.id} onPick={() => dispatch({ t: "pickOrder", id: o.id })} courier="" />
                 {s.selOrder === o.id && (
                   <button type="button" className="btn btn--sm btn--block" disabled={!!o.ifood?.waiting} onClick={() => dispatch({ t: "advance", id: o.id })}>
                     <IconCheck size={14} /> Marcar como pronto
@@ -1067,7 +1094,7 @@ export function Board({ initial, products, menu, bands, settings, whatsapp, wa, 
             {by("pronto").length === 0 && <p className="empty">Nada esperando motoboy, retirada ou mesa.</p>}
             {by("pronto").map((o) => (
               <div key={o.id} className="card-wrap" {...dragProps(o)}>
-                <OrderCard o={o} now={s.now} selected={s.selOrder === o.id} onPick={() => dispatch({ t: "pickOrder", id: o.id })} courier="" />
+                <OrderCard phone={phoneOf(o)} o={o} now={s.now} selected={s.selOrder === o.id} onPick={() => dispatch({ t: "pickOrder", id: o.id })} courier="" />
                 {o.ifood?.deliveredBy === "IFOOD" ? (
                   <IfoodPickup code={o.ifood.pickupCode} app={appOf(o.ifood)} />
                 ) : o.type === "delivery" ? (
@@ -1100,7 +1127,7 @@ export function Board({ initial, products, menu, bands, settings, whatsapp, wa, 
             {by("entrega").length === 0 && <p className="empty">Nenhum motoboy na rua.</p>}
             {by("entrega").map((o) => (
               <div key={o.id} className="card-wrap" {...dragProps(o)}>
-                <OrderCard o={o} now={s.now} selected={s.selOrder === o.id} onPick={() => dispatch({ t: "pickOrder", id: o.id })} courier={courierName(o.courierId)} />
+                <OrderCard phone={phoneOf(o)} o={o} now={s.now} selected={s.selOrder === o.id} onPick={() => dispatch({ t: "pickOrder", id: o.id })} courier={courierName(o.courierId)} />
                 {s.selOrder === o.id && !o.ifood && <DeliveryCodeForm compact expected={codeOf(o)} onDone={(how) => finish(o, how)} />}
                 {s.selOrder === o.id && o.ifood && o.ifood.deliveredBy !== "IFOOD" && (
                   <button type="button" className="btn btn--sm btn--block" onClick={() => dispatch({ t: "advance", id: o.id })}>
@@ -1139,7 +1166,9 @@ export function Board({ initial, products, menu, bands, settings, whatsapp, wa, 
           inbox={wa.enabled && inbox.connected ? inbox : null}
           modeSwitch={wa.enabled ? null : <ModeSwitch mode={waMode} onMode={setWaMode} />}
           onClose={() => setWaOpen(false)}
-          onAdvance={(id) => dispatch({ t: "advance", id })}
+          view={panelView}
+          onView={setPanelView}
+          acts={acts}
           onFinish={finish}
           codeOf={codeOf}
           onSaveCustomer={(customer) => dispatch({ t: "saveCustomer", customer, threadId: "" })}
@@ -1166,7 +1195,7 @@ export function Board({ initial, products, menu, bands, settings, whatsapp, wa, 
           bands={bands}
           settings={settings}
           courierName={courierName}
-          onAdvance={(id) => dispatch({ t: "advance", id })}
+          acts={acts}
           onFinish={finish}
           codeOf={codeOf}
           onSaveCustomer={(customer) => thread && dispatch({ t: "saveCustomer", customer, threadId: thread.id })}
@@ -1230,10 +1259,12 @@ export function Board({ initial, products, menu, bands, settings, whatsapp, wa, 
       {newOpen && (
         <NewOrderDialog
           storeSlug={store.slug}
+          city={store.city}
           menu={menu}
           bands={bands}
           settings={settings}
           dining={diningNow}
+          hidden={newHidden}
           onClose={() => setNewOpen(false)}
           onCreated={(code) => {
             ownCodes.current.add(code);
@@ -1242,10 +1273,14 @@ export function Board({ initial, products, menu, bands, settings, whatsapp, wa, 
           }}
         />
       )}
+      {newOpen && newHidden && (
+        <button type="button" className="btn btn--primary no-resume" onClick={() => setNewHidden(false)}>Voltar ao novo pedido</button>
+      )}
       {closeOpen && <CloseStoreDialog busy={storeBusy} onCancel={() => setCloseOpen(false)} onConfirm={(m, min) => void setStoreState("fechar", m, min)} />}
       <FinalizedDialog open={finalOpen} onClose={() => setFinalOpen(false)} list={s.finalized} base={s.finalizedBase} courierName={courierName} />
       {toast && <div className="toast" role="status">{toast}</div>}
     </main>
+    </WhatsContext.Provider>
     </StoreSlug.Provider>
   );
 }
@@ -1267,12 +1302,13 @@ function Column({ title, count, onCollapse, children, drop }: { title: string; c
   );
 }
 
-function OrderCard({ o, now, selected, onPick, courier }: { o: Order; now: number; selected: boolean; onPick: () => void; courier: string }) {
+function OrderCard({ o, now, selected, onPick, courier, phone }: { phone: string; o: Order; now: number; selected: boolean; onPick: () => void; courier: string }) {
   const age = now - o.createdAt;
   const late = lateBy(o, now);
   const pay = orderPayment(o);
   const x = o.ifood;
   return (
+    <div className={`order-box${phone ? " order-box--phone" : ""}`}>
     <button type="button" className="order" aria-current={selected || undefined} onClick={onPick}>
       <span className="order-top">
         <strong className="num">{o.code}</strong>
@@ -1360,6 +1396,8 @@ function OrderCard({ o, now, selected, onPick, courier }: { o: Order; now: numbe
         )}
       </span>
     </button>
+    <WhatsButton phone={phone} name={o.customerName} compact />
+    </div>
   );
 }
 
@@ -1381,6 +1419,9 @@ function Dispatch({ couriers, onGo, busy }: { couriers: Courier[]; onGo: (id: st
 }
 
 type PanelView = "conversa" | "pedido" | "cadastro";
+type WebView = "conversas" | "whatsapp" | "pedido" | "cliente" | null;
+/** As mesmas ações dos cartões do quadro, para a barra do pedido no painel. */
+type PanelActions = { accept: (id: string) => void; advance: (id: string) => void; sendOut: (o: Order) => void; finishHere: (o: Order) => void };
 
 const STATUS_LABEL: Record<OrderStatus, string> = {
   analise: "Em análise",
@@ -1422,7 +1463,7 @@ function WhatsAppPanel(props: {
   onSend: (text: string) => void;
   onClose: () => void;
   onOpenOrder: (code: string) => void;
-  onAdvance: (id: string) => void;
+  acts: PanelActions;
   onSaveCustomer: (c: Customer) => void;
   onAddAddress: (customerId: string, a: SavedAddress) => void;
 }) {
@@ -1501,7 +1542,7 @@ function WhatsAppPanel(props: {
                   <strong>{customer?.registered ? customer.name : thread.name}</strong>
                   <span className={`ct-kind ct-kind--${thread.kind}`}>{thread.kindLabel}</span>
                 </div>
-                <p className="num">{thread.phone}{thread.info ? `. ${thread.info}` : ""}</p>
+                <p className="num wa-phone">{thread.phone}{thread.info ? `. ${thread.info}` : ""}<WhatsButton phone={thread.phone} /></p>
                 <div className="wa-tabs" role="tablist" aria-label={`Conversa com ${thread.name}`}>
                   <button type="button" role="tab" aria-selected={current === "conversa"} onClick={() => setView("conversa")}>Conversa</button>
                   {order && (
@@ -1538,7 +1579,7 @@ function WhatsAppPanel(props: {
                 />
               )}
               {current === "pedido" && order && (
-                <OrderView order={order} now={props.now} courier={props.courierName(order.courierId)} onAdvance={() => props.onAdvance(order.id)} code={props.codeOf(order)} onFinish={(how) => props.onFinish(order, how)} />
+                <OrderView order={order} now={props.now} courier={props.courierName(order.courierId)} acts={props.acts} code={props.codeOf(order)} onFinish={(how) => props.onFinish(order, how)} />
               )}
               {current === "cadastro" && thread.customerId && (
                 <CustomerView
@@ -1701,17 +1742,39 @@ function CancelAnswer({ code, app }: { code: string; app: MarketApp }) {
   );
 }
 
-function OrderView({ order: o, now, courier, onAdvance, code, onFinish }: { order: Order; now: number; courier: string; onAdvance: () => void; code: string; onFinish: (how: { code: boolean; reason?: string }) => void }) {
+function OrderView({ order: o, now, courier, acts, code, onFinish }: { order: Order; now: number; courier: string; acts: PanelActions; code: string; onFinish: (how: { code: boolean; reason?: string }) => void }) {
   const subtotal = o.items.reduce((t, i) => t + i.qty * i.unitCents, 0);
   const pay = orderPayment(o);
   const x = o.ifood;
   const late = lateBy(o, now);
-  const next: Partial<Record<OrderStatus, string>> = {
-    preparo: "Marcar como pronto",
-    pronto: o.type === "retirada" ? "Cliente retirou" : "",
-    ...(x && x.deliveredBy !== "IFOOD" ? { entrega: "Marcar como entregue" } : {}),
-  };
+  // a próxima etapa, igual ao cartão do quadro; entrega da loja só finaliza com o código do cliente
+  const [asking, setAsking] = useState<string | null>(null);
+  const ownDelivery = o.status === "entrega" && !x;
+  const advance = () => acts.advance(o.id);
+  const next: { label: string; run: () => void; off?: boolean } | null =
+    o.status === "analise" ? { label: "Aceitar", run: () => acts.accept(o.id), off: !!x?.waiting }
+      : o.status === "preparo" ? { label: "Marcar pronto", run: advance, off: !!x?.waiting }
+      : o.status === "pronto" && o.type !== "delivery" ? { label: o.type === "mesa" ? `Servido na mesa ${o.tableNumber}` : "Cliente retirou", run: advance }
+      : o.status === "pronto" && x?.deliveredBy !== "IFOOD" ? { label: "Saiu para entrega", run: () => acts.sendOut(o), off: !!x?.waiting }
+      : ownDelivery ? { label: "Finalizar", run: () => setAsking(asking === o.code ? null : o.code) }
+      : o.status === "entrega" && x && x.deliveredBy !== "IFOOD" ? { label: "Marcar como entregue", run: advance }
+      : null;
   return (
+    <>
+    <div className="od-bar">
+      <div className="od-actions">
+        {next && (
+          <button type="button" className="btn btn--primary od-next" disabled={next.off} aria-expanded={ownDelivery ? asking === o.code : undefined} onClick={next.run}>
+            <IconCheck size={14} /> {next.label}
+          </button>
+        )}
+        <PrintComanda key={o.code} order={o} />
+      </div>
+      {x?.canFinish && (o.status === "pronto" || o.status === "entrega") && (
+        <button type="button" className="btn btn--sm btn--block" disabled={!!x.waiting} onClick={() => acts.finishHere(o)}>Finalizar</button>
+      )}
+      {ownDelivery && asking === o.code && <DeliveryCodeForm expected={code} onDone={onFinish} />}
+    </div>
     <div className="wa-detail">
       <div className="detail-top">
         <span className={`tag${o.status === "finalizado" ? " tag--ok" : " tag--accent"}`}>{STATUS_LABEL[o.status]}</span>
@@ -1799,18 +1862,8 @@ function OrderView({ order: o, now, courier, onAdvance, code, onFinish }: { orde
         )}
       </section>
 
-      <PrintComanda order={o} />
-
-      {next[o.status] && (
-        <button type="button" className="btn btn--block btn--strong" onClick={onAdvance}>
-          <IconCheck size={14} /> {next[o.status]}
-        </button>
-      )}
-      {o.status === "entrega" && !x && <DeliveryCodeForm expected={code} onDone={onFinish} />}
-      {o.status === "pronto" && o.type === "delivery" && x?.deliveredBy !== "IFOOD" && (
-        <p className="muted" style={{ fontSize: "var(--t-xs)" }}>Escolha o motoboy no cartão do pedido, na coluna Pronto.</p>
-      )}
     </div>
+    </>
   );
 }
 
@@ -1948,13 +2001,15 @@ function WebPanel(props: {
   modeSwitch: React.ReactNode;
   inbox: InboxState | null;
   onClose: () => void;
-  onAdvance: (id: string) => void;
+  view: WebView;
+  onView: (v: WebView) => void;
+  acts: PanelActions;
   onSaveCustomer: (c: Customer) => void;
   onAddAddress: (customerId: string, a: SavedAddress) => void;
 }) {
   const { order, customer, inbox } = props;
   const desktop = useDesktop();
-  const [view, setView] = useState<"conversas" | "whatsapp" | "pedido" | "cliente" | null>(null);
+  const { view, onView: setView } = props;
   const home = inbox ? "conversas" : "whatsapp";
   const current = view === null || ((view === "pedido" || view === "cliente") && !order) || (view === "conversas" && !inbox) || (view === "whatsapp" && desktop && inbox) ? home : view;
   // no iFood o telefone é um 0800 com localizador: não tem conversa no WhatsApp
@@ -1986,8 +2041,10 @@ function WebPanel(props: {
                 <strong>{order.customerName}</strong>
                 <span className="muted num" style={{ fontSize: "var(--t-xs)" }}>{order.code}</span>
               </div>
-              <p className="num">{order.ifood ? (order.ifood.localizer ? `${order.customerPhone}, localizador ${order.ifood.localizer}` : order.customerPhone) : customer?.phone ?? "Telefone não informado"}</p>
-              {desktop && digits && <button type="button" className="btn btn--sm" onClick={(e) => openOnDesktop(e, digits)}>Abrir no WhatsApp</button>}
+              <p className="num wa-phone">
+                {order.ifood ? (order.ifood.localizer ? `${order.customerPhone}, localizador ${order.ifood.localizer}` : order.customerPhone) : customer?.phone || "Telefone não informado"}
+                <WhatsButton phone={digits} />
+              </p>
             </>
           ) : (
             <p>Clique num pedido do kanban para ver os detalhes e abrir a conversa do cliente.</p>
@@ -2028,7 +2085,7 @@ function WebPanel(props: {
           </div>
         )}
         {current === "pedido" && order && (
-          <OrderView order={order} now={props.now} courier={props.courierName(order.courierId)} onAdvance={() => props.onAdvance(order.id)} code={props.codeOf(order)} onFinish={(how) => props.onFinish(order, how)} />
+          <OrderView order={order} now={props.now} courier={props.courierName(order.courierId)} acts={props.acts} code={props.codeOf(order)} onFinish={(how) => props.onFinish(order, how)} />
         )}
         {current === "cliente" && pseudo && !order?.ifood && (
           <CustomerView

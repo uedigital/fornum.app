@@ -2,6 +2,7 @@
 
 import { createContext, useContext, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
+import { Kbd, typing } from "@/components/kbd";
 import { appName } from "@/lib/delivery-apps/apps";
 import { money } from "@/lib/money";
 import { clock, dueCents, orderPayment } from "@/lib/order-format";
@@ -73,9 +74,19 @@ export function PrintComanda({ order: o }: { order: Order }) {
     window.print();
     return () => window.removeEventListener("afterprint", end);
   }, [job]);
+  // atalho P, só com o foco fora de campos e sem janela aberta (Ctrl+P continua sendo o do navegador)
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key.toLowerCase() !== "p" || e.ctrlKey || e.metaKey || e.altKey || e.repeat || typing(e) || document.querySelector("dialog[open]")) return;
+      e.preventDefault();
+      setJob((n) => n + 1);
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, []);
   return (
     <>
-      <button type="button" className="btn btn--block" onClick={() => setJob((n) => n + 1)}>Imprimir comanda</button>
+      <button type="button" className="btn od-print" aria-keyshortcuts="P" title="Atalho: P" onClick={() => setJob((n) => n + 1)}>Imprimir comanda<Kbd>P</Kbd></button>
       {job > 0 && createPortal(<Vias order={o} info={info} />, document.body)}
     </>
   );

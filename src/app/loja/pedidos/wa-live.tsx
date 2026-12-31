@@ -6,9 +6,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { money } from "@/lib/money";
 import { TEST_WINDOW, WINDOW_CLOSED, type Inbox, type InboxMessage, type InboxThread } from "@/lib/whatsapp/types";
 
-export function useInbox(on: boolean, initiallyConnected: boolean) {
+export function useInbox(on: boolean, initiallyConnected: boolean, initialOpen: number | null = null) {
   const [data, setData] = useState<Inbox>({ connected: initiallyConnected });
-  const [open, setOpen] = useState<number | null>(null);
+  const [open, setOpen] = useState<number | null>(initialOpen);
   const seq = useRef(0);
   const refresh = useCallback(async () => {
     if (!on) return;

@@ -1,7 +1,8 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { IconPlus, IconSearch } from "@/components/icons";
+import { Kbd, typing } from "@/components/kbd";
 import { priceLine, type MenuDoc, type MenuPick, type PricedLine } from "@/lib/menu-price";
 import { money } from "@/lib/money";
 import { activeCrusts } from "@/lib/pizza";
@@ -23,6 +24,16 @@ export function ItemPicker({ menu, onAdd }: { menu: MenuDoc; onAdd: (l: Line) =>
   const [cat, setCat] = useState(cats[0]?.id ?? "");
   const [q, setQ] = useState("");
   const [open, setOpen] = useState<Product | null>(null);
+  const search = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "/" || e.ctrlKey || e.metaKey || e.altKey || typing(e)) return;
+      e.preventDefault();
+      search.current?.focus();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, []);
   const term = fold(q.trim());
   const shown = term ? available.filter((p) => fold(`${p.name} ${p.description}`).includes(term)) : available.filter((p) => p.categoryId === cat);
 
@@ -30,7 +41,8 @@ export function ItemPicker({ menu, onAdd }: { menu: MenuDoc; onAdd: (l: Line) =>
     <section className="no-picker" aria-label="Itens do cardápio">
       <div className="picker-search">
         <IconSearch size={16} />
-        <input className="input" type="search" placeholder="Buscar pelo nome do produto" aria-label="Buscar produto" value={q} onChange={(e) => setQ(e.target.value)} />
+        <input ref={search} id="picker-q" className="input" type="search" aria-keyshortcuts="/" title="Atalho: /" placeholder="Buscar pelo nome do produto" aria-label="Buscar produto" value={q} onChange={(e) => setQ(e.target.value)} />
+        {!q && <Kbd>/</Kbd>}
       </div>
       {!term && (
         <div className="picker-cats" role="group" aria-label="Categorias">
@@ -41,7 +53,7 @@ export function ItemPicker({ menu, onAdd }: { menu: MenuDoc; onAdd: (l: Line) =>
       )}
       <ul className="no-products">
         {shown.map((p) => (
-          <li key={p.id}>
+          <li key={p.id} className={open?.id === p.id ? "is-open" : undefined}>
             <button type="button" className="no-product" aria-expanded={open?.id === p.id} onClick={() => setOpen(open?.id === p.id ? null : p)}>
               <span>{p.name}</span>
               <span className="num">{money(p.promoPriceCents ?? p.priceCents)}</span>

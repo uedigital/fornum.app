@@ -2,6 +2,7 @@
 // O celular do cliente nunca decide a distância: o servidor calcula, guarda em cache
 // por endereço (cliente que repete pedido não gera chamada nova) e é isso que vale.
 
+import { geoText, hasUf } from "@/lib/address";
 import { ready } from "@/lib/db";
 
 const KEY = () => process.env.GOOGLE_MAPS_API_KEY ?? "";
@@ -95,13 +96,14 @@ const mem = (g.__fornumGeo ??= new Map());
  * `origin` é o ponto da loja, salvo pelo Administrador em Entrega.
  */
 export async function distanceTo(storeSlug: string, origin: Point, address: string, cityHint: string): Promise<{ km: number; formatted: string }> {
-  const key = `${storeSlug}|${origin.lat.toFixed(5)},${origin.lng.toFixed(5)}|${norm(address)}`;
+  const text = geoText(address);
+  const key = `${storeSlug}|${origin.lat.toFixed(5)},${origin.lng.toFixed(5)}|${norm(text)}`;
   const sql = await ready();
   if (sql) {
     const [hit] = await sql<{ km: string; formatted: string }[]>`select km, formatted from geo_cache where key = ${key} and created_at > now() - interval '180 days'`;
     if (hit) return { km: Number(hit.km), formatted: hit.formatted };
   } else if (mem.has(key)) return mem.get(key)!;
-  const to = await geocode(address, cityHint);
+  const to = await geocode(text, hasUf(text) ? "" : cityHint);
   const km = await routeKm(origin, to);
   const out = { km, formatted: to.formatted };
   if (sql) await sql`insert into geo_cache (key, km, formatted) values (${key}, ${km}, ${to.formatted}) on conflict (key) do update set km = excluded.km, formatted = excluded.formatted, created_at = now()`;

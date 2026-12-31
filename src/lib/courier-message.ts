@@ -1,7 +1,11 @@
 import { appName, art } from "@/lib/delivery-apps/apps";
+import { geoText, hasUf } from "./address";
 import { money, km } from "./money";
 import { dueCents } from "./order-format";
 import type { Courier, Order, Store } from "./types";
+
+/** Destino da rota: sem complemento e referência, e com a cidade da loja só quando o endereço não diz a cidade. */
+const destination = (store: Store, address: string) => (hasUf(geoText(address)) ? geoText(address) : `${geoText(address)}, ${store.city}`);
 
 /**
  * Rota no Google Maps pelo link oficial de URL do Maps (sem chave de API). Sem origem: o Maps parte de onde o
@@ -10,7 +14,7 @@ import type { Courier, Order, Store } from "./types";
 export function routeUrl(store: Store, address: string): string {
   const p = new URLSearchParams({
     api: "1",
-    destination: `${address}, ${store.city}`,
+    destination: destination(store, address),
     travelmode: "driving",
   });
   return `https://www.google.com/maps/dir/?${p.toString()}`;
@@ -18,12 +22,12 @@ export function routeUrl(store: Store, address: string): string {
 
 /** Rota no Waze: abre o app (ou a página do Waze) já navegando até o endereço. */
 export function wazeUrl(store: Store, address: string): string {
-  return `https://waze.com/ul?${new URLSearchParams({ q: `${address}, ${store.city}`, navigate: "yes" }).toString()}`;
+  return `https://waze.com/ul?${new URLSearchParams({ q: destination(store, address), navigate: "yes" }).toString()}`;
 }
 
 /** Rota no Apple Maps (iPhone): parte de onde o motoboy está, de carro. */
 export function appleMapsUrl(store: Store, address: string): string {
-  return `https://maps.apple.com/?${new URLSearchParams({ daddr: `${address}, ${store.city}`, dirflg: "d" }).toString()}`;
+  return `https://maps.apple.com/?${new URLSearchParams({ daddr: destination(store, address), dirflg: "d" }).toString()}`;
 }
 
 /** O que o motoboy cobra na porta. */

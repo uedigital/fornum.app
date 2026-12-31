@@ -36,3 +36,12 @@ export const IconPause = (p: P) => base(<path d="M8 5v14M16 5v14" />, p);
 export const IconBag = (p: P) => base(<><path d="M5 8h14l-1 12H6z" /><path d="M9 8V6a3 3 0 016 0v2" /></>, p);
 export const IconGrip = (p: P) => base(<path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01" />, p);
 export const IconImage = (p: P) => base(<><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M3 16l5-5 4 4 3-3 6 6" /></>, p);
+
+export const IconWhatsApp = (p: P) =>
+  base(
+    <>
+      <path d="M3 21l1.65-4.2A9 9 0 1 1 8 19.9L3 21z" />
+      <path d="M9 8.5c-.3 3 3.5 6.8 6.5 6.5l1-1.5-2.2-1.1-.9 1c-1.3-.5-2.3-1.5-2.8-2.8l1-.9L10.500 7.500 9 8.500z" />
+    </>,
+    p,
+  );

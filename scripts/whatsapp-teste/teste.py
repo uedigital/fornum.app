@@ -366,7 +366,7 @@ with sync_playwright() as p:
     ok(pg.get_by_role("tab", name="WhatsApp Web").count() == 0, "no app do computador a aba WhatsApp Web some")
     pg.get_by_role("button", name="Ana Teste").filter(has_text="C-5").first.click() if False else pg.locator(".card-wrap").filter(has_text="C-5").first.click()
     pg.get_by_role("tab", name="Pedido C-5").click()
-    pg.get_by_role("button", name="Abrir no WhatsApp").click()
+    pg.get_by_role("button", name="Abrir no WhatsApp", exact=True).or_(pg.get_by_role("link", name="Abrir no WhatsApp", exact=True)).click()
     ok(pg.evaluate("window.__aberto") == "5551993334444", "no app, o botão chama fornumDesktop.openWhatsApp")
     ctx.close()
 

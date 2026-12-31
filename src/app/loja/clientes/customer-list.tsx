@@ -4,6 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { IconSearch, IconX } from "@/components/icons";
+import { WhatsButton, WhatsContext } from "@/components/whats-button";
+import type { Inbox } from "@/lib/whatsapp/types";
 import { money, parseCents, signedMoney } from "@/lib/money";
 import type { Statement } from "@/lib/data/loyalty";
 import { cleanTag, reservedTag } from "@/lib/customer-tags";
@@ -130,7 +132,7 @@ function Detail({ c, admin, onClose }: { c: Customer; admin: boolean; onClose: (
       </div>
       <div className="modal-body">
         <dl className="cli-facts">
-          <div><dt>WhatsApp</dt><dd className="num">{c.phone}</dd></div>
+          <div><dt>WhatsApp</dt><dd className="num cli-phone">{c.phone}<WhatsButton phone={c.phone} name={c.name} compact /></dd></div>
           {c.email && <div><dt>E-mail</dt><dd>{c.email}</dd></div>}
           {c.source && <div><dt>Origem</dt><dd>{ORIGIN[c.source]}</dd></div>}
           <div><dt>Promoções</dt><dd>{c.marketingOptIn ? "Aceita" : "Não aceitou"}</dd></div>
@@ -217,6 +219,15 @@ export function CustomerList({ customers, admin }: { customers: Customer[]; admi
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [open, setOpen] = useState<Customer | null>(null);
   const [limit, setLimit] = useState(PAGE);
+  // API oficial conectada: quem já tem conversa abre dentro do Fornum, em Pedidos
+  const router = useRouter();
+  const [contacts, setContacts] = useState<Inbox["contacts"]>();
+  useEffect(() => {
+    fetch("/api/conversas", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((b: Inbox | null) => setContacts(b?.contacts))
+      .catch(() => undefined);
+  }, []);
   const term = q.trim().toLowerCase();
   const origins = (Object.keys(ORIGIN) as Origin[]).filter((o) => all.some((c) => fromOrigin(c, o)));
   const tags = [...new Set(all.flatMap((c) => c.tags ?? []))].sort((a, b) => a.localeCompare(b, "pt-BR"));
@@ -226,7 +237,7 @@ export function CustomerList({ customers, admin }: { customers: Customer[]; admi
   );
 
   return (
-    <>
+    <WhatsContext.Provider value={{ contacts, onChat: (id) => router.push(`/loja/pedidos?conversa=${id}`) }}>
       <div className="filters">
         <label className="sr-only" htmlFor="busca-cliente">Buscar cliente por nome ou telefone</label>
         <span className="wa-search-box" style={{ flex: "0 1 280px" }}>
@@ -301,7 +312,7 @@ export function CustomerList({ customers, admin }: { customers: Customer[]; admi
                     {c.before && <small className="cell-sub">Veio do Brendi</small>}
                     {!!c.tags?.length && <span className="cli-tags">{c.tags.map((t) => <span key={t} className="tag tag--muted">{t}</span>)}</span>}
                   </td>
-                  <td className="num">{c.phone}</td>
+                  <td className="num"><span className="cli-phone">{c.phone}<WhatsButton phone={c.phone} name={c.name} compact /></span></td>
                   <td className="r" data-label="Pedidos">
                     {c.orders}
                     {!!c.before?.orders && <small className="cell-sub">antes: {c.before.orders}</small>}
@@ -338,7 +349,7 @@ export function CustomerList({ customers, admin }: { customers: Customer[]; admi
         <p className="notice"><span><strong>Aceitam promoções</strong> são os clientes que marcaram a caixa no cadastro. Só eles podem receber ofertas por WhatsApp ou e-mail; os outros recebem apenas os avisos do pedido. Passe o mouse em Aceita para ver quando e com que texto aceitaram.</span></p>
         <p className="notice"><span><strong>Novo contato</strong> é quem escreveu no WhatsApp e ainda não pediu. Aparece igual na lista de conversas do gestor de pedidos.</span></p>
       </section>
-    </>
+    </WhatsContext.Provider>
   );
 }
 
