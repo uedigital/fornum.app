@@ -295,8 +295,8 @@ function reducer(s: State, a: Action): State {
       const o = a.order;
       const age = Math.max(0, Math.round((Date.now() - Date.parse(o.scheduledFor ?? o.createdAtIso)) / 60000));
       const status: OrderStatus = o.status === "analise" && s.auto && !o.ifood ? "preparo" : o.status;
-      const { customerPhone, createdAtIso, ...order } = o;
-      void createdAtIso;
+      const { customerPhone, createdAtIso, ...rest } = o;
+      const order = { ...rest, print: { phone: customerPhone, createdAtIso } }; // só para a comanda impressa
       const customers = s.customers[o.customerId]
         ? s.customers
         : {

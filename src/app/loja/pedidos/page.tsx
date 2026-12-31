@@ -5,6 +5,7 @@ import { storeClock } from "@/lib/data/schedule";
 import { getAccount } from "@/lib/whatsapp/account";
 import { waOn } from "@/lib/whatsapp/graph";
 import { Board } from "./board";
+import { ComandaInfo } from "./comanda";
 
 export const metadata: Metadata = { title: "Pedidos" };
 
@@ -13,18 +14,20 @@ async function Loaded() {
   const clock = await storeClock(store.slug);
   const account = waOn() ? await getAccount(store.slug) : null;
   return (
-    <Board
-      initial={board}
-      products={menu.products}
-      menu={menu}
-      bands={delivery.bands}
-      settings={delivery.settings}
-      whatsapp={store.whatsapp}
-      wa={{ enabled: waOn(), connected: !!account && account.status !== "desconectado" }}
-      store={store}
-      dining={dining.settings}
-      clock={clock}
-    />
+    <ComandaInfo store={store.name} categories={menu.categories} products={menu.products}>
+      <Board
+        initial={board}
+        products={menu.products}
+        menu={menu}
+        bands={delivery.bands}
+        settings={delivery.settings}
+        whatsapp={store.whatsapp}
+        wa={{ enabled: waOn(), connected: !!account && account.status !== "desconectado" }}
+        store={store}
+        dining={dining.settings}
+        clock={clock}
+      />
+    </ComandaInfo>
   );
 }
 
