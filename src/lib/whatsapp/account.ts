@@ -6,6 +6,7 @@ import { getSecret, setSecret } from "@/lib/data/secrets";
 import { graph, GraphError } from "./graph";
 import { ensureRetryJob } from "./outbox";
 import { ensureNotices, TOKEN_KEY, type NoticeKind } from "./templates";
+import { storeToken, testEnv } from "./test-mode";
 import { tokenExpiry } from "./token";
 import { connectionState, type ConnectionState, type WaChoice } from "./types";
 
@@ -25,6 +26,8 @@ export interface WaAccount {
   /** quando o token da Meta vence; null: não vence */
   expiresAt: string | null;
   connection: ConnectionState;
+  /** número de teste da Meta (modo de teste) */
+  test: boolean;
 }
 
 export async function getAccount(store: string): Promise<WaAccount | null> {
@@ -33,7 +36,7 @@ export async function getAccount(store: string): Promise<WaAccount | null> {
   const [a] = await sql<{
     waba_id: string; phone_number_id: string; display_phone: string; verified_name: string; status: WaAccount["status"]; error: string | null; coexistence: boolean;
     history_progress: number; history_declined: boolean; notices: WaAccount["notices"]; connected_at: Date; connected_by: string | null; stale: boolean;
-    token_expira_em: Date | null; precisa_reconectar: boolean;
+    token_expira_em: Date | null; precisa_reconectar: boolean; teste: boolean;
   }[]>`select *, coalesce(sync_requested_at < now() - interval '24 hours', false) as stale from wa_accounts where store_slug = ${store}`;
   if (!a) return null;
   return {
@@ -43,6 +46,7 @@ export async function getAccount(store: string): Promise<WaAccount | null> {
     error: a.error, coexistence: a.coexistence, historyProgress: a.history_progress, historyDeclined: a.history_declined, notices: a.notices,
     connectedAt: a.connected_at.toISOString(), connectedBy: a.connected_by,
     expiresAt: a.token_expira_em?.toISOString() ?? null, connection: connectionState(a.token_expira_em, a.precisa_reconectar),
+    test: a.teste,
   };
 }
 
@@ -191,7 +195,7 @@ async function linkNumber(store: string, input: { token: string; expires: Date |
   await setSecret(store, TOKEN_KEY, token);
   if (current) {
     // a Meta aceita a sincronização uma vez só: na reconexão ela não é pedida de novo
-    await sql`update wa_accounts set token_expira_em = ${expires}, precisa_reconectar = false, connected_at = now(), connected_by = ${by},
+    await sql`update wa_accounts set token_expira_em = ${expires}, precisa_reconectar = false, teste = false, connected_at = now(), connected_by = ${by},
       error = case when status = 'erro' then error end where store_slug = ${store}`;
     await finishSetup(store);
     return null;
@@ -204,8 +208,38 @@ async function linkNumber(store: string, input: { token: string; expires: Date |
     values (${store}, ${input.wabaId}, ${number.id}, ${number.display_phone_number ?? ""}, ${number.verified_name ?? ""}, ${coex ? "sincronizando" : "conectado"}, ${coex}, ${by}, ${expires})
     on conflict (store_slug) do update set waba_id = excluded.waba_id, phone_number_id = excluded.phone_number_id, display_phone = excluded.display_phone,
       verified_name = excluded.verified_name, status = excluded.status, coexistence = excluded.coexistence, connected_by = excluded.connected_by,
-      connected_at = now(), token_expira_em = excluded.token_expira_em, precisa_reconectar = false, error = null, sync_requested_at = null, history_progress = 0, history_declined = false`;
+      connected_at = now(), token_expira_em = excluded.token_expira_em, precisa_reconectar = false, teste = false, error = null, sync_requested_at = null, history_progress = 0, history_declined = false`;
   if (coex) await syncPhone(store);
+  await finishSetup(store);
+  return null;
+}
+
+/**
+ * Liga o número de teste da Meta sem o Cadastro Incorporado: token, número e conta vêm das variáveis.
+ * O token não é copiado para o banco (storeToken lê da variável). Conta real conectada não é trocada.
+ */
+export async function connectTest(store: string, by: string | null): Promise<string | null> {
+  const env = testEnv();
+  const sql = await ready();
+  if (!env || !sql) return "O modo de teste não está ligado no servidor.";
+  const { token, wabaId, phoneNumberId } = env;
+  const [a] = await sql<{ teste: boolean }[]>`select teste from wa_accounts where store_slug = ${store} and status <> 'desconectado'`;
+  if (a && !a.teste) return "Desconecte o número atual antes de usar o número de teste.";
+  const number = (await listNumbers(wabaId, token)).find((n) => n.id === phoneNumberId);
+  if (!number) return "O número de WHATSAPP_TEST_PHONE_NUMBER_ID não pertence à conta de WHATSAPP_TEST_WABA_ID.";
+  const [other] = await sql`select 1 from wa_accounts where phone_number_id = ${number.id} and store_slug <> ${store}`;
+  if (other) return "Esse número já está ligado a outra loja no Fornum.";
+  const apps = await graph<{ data?: { whatsapp_business_api_data?: { id?: string } }[] }>(`/${wabaId}/subscribed_apps`, { token });
+  if (!apps.data?.some((x) => x.whatsapp_business_api_data?.id === process.env.META_APP_ID)) await graph(`/${wabaId}/subscribed_apps`, { token, method: "POST" });
+  await dropPending(store);
+  await setSecret(store, TOKEN_KEY, null);
+  await sql`delete from wa_templates where store_slug = ${store} and exists (select 1 from wa_accounts where store_slug = ${store} and waba_id <> ${wabaId})`;
+  await sql`
+    insert into wa_accounts (store_slug, waba_id, phone_number_id, display_phone, verified_name, status, coexistence, connected_by, teste)
+    values (${store}, ${wabaId}, ${number.id}, ${number.display_phone_number ?? ""}, ${number.verified_name ?? ""}, 'conectado', false, ${by}, true)
+    on conflict (store_slug) do update set waba_id = excluded.waba_id, phone_number_id = excluded.phone_number_id, display_phone = excluded.display_phone,
+      verified_name = excluded.verified_name, status = 'conectado', coexistence = false, connected_by = excluded.connected_by, teste = true,
+      connected_at = now(), token_expira_em = null, precisa_reconectar = false, error = null, sync_requested_at = null, history_progress = 0, history_declined = false`;
   await finishSetup(store);
   return null;
 }
@@ -221,7 +255,7 @@ async function finishSetup(store: string) {
 export async function syncPhone(store: string) {
   const sql = (await ready())!;
   const a = await getAccount(store);
-  const token = await getSecret(store, TOKEN_KEY);
+  const token = await storeToken(store);
   if (!a || !token) return;
   try {
     for (const sync_type of ["smb_app_state_sync", "history"]) {
@@ -240,7 +274,7 @@ export async function disconnectAccount(store: string) {
   const sql = await ready();
   if (!sql) return;
   const a = await getAccount(store);
-  const token = await getSecret(store, TOKEN_KEY);
+  const token = await storeToken(store);
   if (a && token) await graph(`/${a.wabaId}/subscribed_apps`, { token, method: "DELETE" }).catch((e) => console.error("[whatsapp] desinscrever", e));
   await dropConnection(store);
   await sql`delete from wa_accounts where store_slug = ${store}`;

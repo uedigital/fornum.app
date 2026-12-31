@@ -428,6 +428,7 @@ export async function ready(): Promise<Sql | null> {
         end if;
       end $$;
       alter table wa_accounts add column if not exists precisa_reconectar boolean not null default false;
+      alter table wa_accounts add column if not exists teste boolean not null default false;
       create table if not exists wa_contacts (
         id bigint generated always as identity primary key,
         store_slug text not null,

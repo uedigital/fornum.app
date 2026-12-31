@@ -53,9 +53,11 @@ function useFacebookSdk(appId: string, needed: boolean) {
   return ready;
 }
 
-export function WhatsAppPanel({ enabled, simulate, appId, configId, account, notices }: {
+export function WhatsAppPanel({ enabled, simulate, testAvailable, appId, configId, account, notices }: {
   enabled: boolean;
   simulate: boolean;
+  /** as três variáveis do número de teste existem no servidor (tela só do Administrador) */
+  testAvailable: boolean;
   appId: string;
   configId: string;
   account: WaAccount | null;
@@ -64,7 +66,8 @@ export function WhatsAppPanel({ enabled, simulate, appId, configId, account, not
   const router = useRouter();
   const connected = !!account && account.status !== "desconectado";
   const expiry = connected ? account.connection : "ok";
-  const sdk = useFacebookSdk(appId, enabled && (!connected || expiry !== "ok") && !simulate);
+  const isTest = connected && account.test;
+  const sdk = useFacebookSdk(appId, enabled && (!connected || (expiry !== "ok" && !isTest)) && !simulate);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok?: string; erro?: string }>({});
   const [leaving, setLeaving] = useState(false);
@@ -210,6 +213,11 @@ export function WhatsAppPanel({ enabled, simulate, appId, configId, account, not
     void send({ acao: "cancelar_escolha" }, "Conexão cancelada.", true);
   };
 
+  const [cell, setCell] = useState("");
+  const testButton = (
+    <button type="button" className="btn" disabled={busy} onClick={() => void send({ acao: "conectar_teste" }, "Número de teste conectado.", true)}>Conectar número de teste da Meta</button>
+  );
+
   const feedback = (
     <>
       {step && <p className="muted" role="status">{step === "janela" ? "Aguardando a janela da Meta…" : "Conectando ao WhatsApp…"}</p>}
@@ -243,11 +251,19 @@ export function WhatsAppPanel({ enabled, simulate, appId, configId, account, not
           {account?.error && <p className="notice notice--alert">{account.error}</p>}
           <p>Tenha o celular da loja à mão, com o WhatsApp Business atualizado. A janela da Meta pede para ligar o app que você já usa.</p>
           <div><button type="button" className="btn btn--primary" disabled={busy || (!simulate && !sdk)} onClick={connect}>{busy ? "Conectando…" : "Conectar o WhatsApp da loja"}</button></div>
+          {testAvailable && <div>{testButton}</div>}
           {feedback}
         </>
       ) : (
         <>
-          {expiry !== "ok" && (
+          {isTest && <div><span className="tag tag--muted">Número de teste da Meta</span></div>}
+          {isTest && (expiry !== "ok" || !testAvailable) && (
+            <div className="notice notice--alert wa-renew" role="alert">
+              <span>O token de teste não está valendo. Gere outro na Meta, troque na Vercel, publique de novo e conecte o número de teste.</span>
+              {testAvailable && testButton}
+            </div>
+          )}
+          {expiry !== "ok" && !isTest && (
             <div className="notice notice--alert wa-renew" role="alert">
               <span>
                 {expiry === "vencendo" ? <strong>{renewText(account.expiresAt!)}</strong> : (
@@ -284,6 +300,14 @@ export function WhatsAppPanel({ enabled, simulate, appId, configId, account, not
               <span>{account.error}</span>
               {account.status === "erro" && <button type="button" className="btn btn--sm" disabled={busy} onClick={() => void send({ acao: "sincronizar" }, "Pedido de sincronização reenviado.")}>Sincronizar de novo</button>}
             </div>
+          )}
+
+          {isTest && (
+            <form className="conv-token-row" onSubmit={(e) => { e.preventDefault(); void send({ acao: "teste_hello", celular: cell }, "hello_world enviado. Veja no celular e em Conversas."); }}>
+              <label className="sr-only" htmlFor="wa-teste-celular">Celular que vai receber o teste</label>
+              <input id="wa-teste-celular" className="input" inputMode="tel" autoComplete="off" placeholder="Celular com DDD" value={cell} onChange={(e) => setCell(e.target.value)} />
+              <button type="submit" className="btn btn--sm" disabled={busy || !cell.trim()}>Enviar hello_world</button>
+            </form>
           )}
 
           <div className="conv-list-head">

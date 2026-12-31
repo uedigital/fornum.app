@@ -1,10 +1,10 @@
 // Modelos de mensagem (templates): os avisos do pedido e os de marketing criados pela loja. Só no servidor.
 
 import { ready } from "@/lib/db";
-import { getSecret } from "@/lib/data/secrets";
 import { graph, GraphError } from "./graph";
+import { storeToken } from "./test-mode";
 
-export const TOKEN_KEY = "whatsapp_token";
+export { TOKEN_KEY } from "./test-mode";
 
 export type NoticeKind = "pedido_confirmado" | "pedido_saiu" | "pedido_pronto" | "pedido_cancelado";
 
@@ -31,7 +31,7 @@ export async function listTemplates(store: string): Promise<TemplateRow[]> {
 async function account(store: string) {
   const sql = (await ready())!;
   const [a] = await sql<{ waba_id: string }[]>`select waba_id from wa_accounts where store_slug = ${store} and status <> 'desconectado'`;
-  const token = await getSecret(store, TOKEN_KEY);
+  const token = await storeToken(store);
   if (!a || !token) throw new GraphError("Conecte o WhatsApp da loja antes.", null, 409);
   return { waba: a.waba_id, token };
 }

@@ -4,7 +4,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { money } from "@/lib/money";
-import { WINDOW_CLOSED, type Inbox, type InboxMessage, type InboxThread } from "@/lib/whatsapp/types";
+import { TEST_WINDOW, WINDOW_CLOSED, type Inbox, type InboxMessage, type InboxThread } from "@/lib/whatsapp/types";
 
 export function useInbox(on: boolean, initiallyConnected: boolean) {
   const [data, setData] = useState<Inbox>({ connected: initiallyConnected });
@@ -35,7 +35,7 @@ export function useInbox(on: boolean, initiallyConnected: boolean) {
   const unread = data.contacts?.reduce((n, c) => n + (c.id === open ? 0 : c.unread), 0) ?? 0;
   // conversas que o atendente passou para uma pessoa
   const needs = data.contacts?.filter((c) => c.needs).map((c) => c.id);
-  return { needs, renew: data.renew, connected: data.connected, phone: data.phone, contacts: data.contacts, thread: data.thread?.contact.id === open ? data.thread : null, open, setOpen, refresh, unread };
+  return { test: data.test, needs, renew: data.renew, connected: data.connected, phone: data.phone, contacts: data.contacts, thread: data.thread?.contact.id === open ? data.thread : null, open, setOpen, refresh, unread };
 }
 export type InboxState = ReturnType<typeof useInbox>;
 
@@ -134,6 +134,9 @@ function Thread({ thread, inbox }: { thread: InboxThread; inbox: InboxState }) {
     if (await post({ acao: "enviar", texto: text })) setDraft("");
   };
 
+  // número de teste fora da janela de 24 h (aqui, na resposta do servidor ou no aviso de entrega da Meta)
+  const needsHello = !!inbox.test && (!thread.windowOpen || error === TEST_WINDOW || !!messages[messages.length - 1]?.error?.includes("131047"));
+
   return (
     <div className="live">
       <div className="live-bar">
@@ -195,9 +198,14 @@ function Thread({ thread, inbox }: { thread: InboxThread; inbox: InboxState }) {
               <button type="submit" className="btn btn--primary" disabled={busy || !draft.trim()}>Enviar</button>
             </form>
           ) : (
-            <p className="live-closed">{WINDOW_CLOSED}</p>
+            <p className="live-closed">{inbox.test ? TEST_WINDOW : WINDOW_CLOSED}</p>
           )}
         </>
+      )}
+      {needsHello && view === "mensagens" && (
+        <div className="live-bar">
+          <button type="button" className="btn btn--sm btn--primary" disabled={busy} onClick={() => void post({ acao: "hello" })}>Enviar hello_world</button>
+        </div>
       )}
       {error && <p className="field-error live-error" role="alert">{error}</p>}
     </div>

@@ -5,8 +5,9 @@ import { getAccount } from "@/lib/whatsapp/account";
 import { resolverPeloQuadro } from "@/lib/whatsapp/atendente";
 import { whatsappOnPoll } from "@/lib/whatsapp/events";
 import { GraphError, waOn } from "@/lib/whatsapp/graph";
-import { getThread, listContacts, markRead, registerContact, reply } from "@/lib/whatsapp/inbox";
-import { WINDOW_CLOSED } from "@/lib/whatsapp/types";
+import { getThread, helloContact, listContacts, markRead, registerContact, reply } from "@/lib/whatsapp/inbox";
+import { isTestAccount } from "@/lib/whatsapp/test-mode";
+import { TEST_RECIPIENT, TEST_WINDOW, WINDOW_CLOSED } from "@/lib/whatsapp/types";
 
 // o ciclo depois da resposta pode incluir o atendente, que espera o modelo
 export const maxDuration = 60;
@@ -28,7 +29,7 @@ export async function GET(req: NextRequest) {
   const thread = Number.isInteger(id) && id > 0 ? await getThread(store, id) : null;
   // o aviso de reconexão no quadro é só do Administrador (o Gerente não mexe em integrações)
   const renew = req.headers.get(H_ROLE) !== "gerente" && account.connection !== "ok" ? { state: account.connection, until: account.expiresAt } : undefined;
-  return Response.json({ connected: true, renew, phone: account.phone, contacts: await listContacts(store), thread }, noStore);
+  return Response.json({ connected: true, test: account.test, renew, phone: account.phone, contacts: await listContacts(store), thread }, noStore);
 }
 
 export async function POST(req: NextRequest) {
@@ -52,10 +53,15 @@ export async function POST(req: NextRequest) {
       if (!text || text.length > 4096) return bad(400, "Escreva a mensagem.");
       const err = await reply(store, id, text);
       if (err) return bad(409, err);
+    } else if (b.acao === "hello") {
+      const err = await helloContact(store, id);
+      if (err) return bad(409, err);
     } else return bad(400, "Ação inválida.");
   } catch (e) {
     // 131047: a Meta considera a janela fechada
     if (e instanceof GraphError && e.code === 190) return bad(409, "A conexão do WhatsApp venceu. O Administrador precisa reconectar em Integrações.");
+    if (e instanceof GraphError && e.code === 131030) return bad(409, TEST_RECIPIENT);
+    if (e instanceof GraphError && e.code === 131047 && (await isTestAccount(store))) return bad(409, TEST_WINDOW);
     if (e instanceof GraphError) return bad(e.code === 131047 ? 409 : 502, e.code === 131047 ? WINDOW_CLOSED : `A Meta não aceitou: ${e.message}`);
     console.error("[whatsapp] conversa", e);
     return bad(500, "Não deu para concluir. Tente de novo.");

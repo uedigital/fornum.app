@@ -1968,6 +1968,7 @@ function WebPanel(props: {
         <div className="wa-title">
           <strong>WhatsApp da loja</strong>
           <span className="wa-on">{inbox ? `API oficial${inbox.phone ? `, ${inbox.phone}` : ""}` : "WhatsApp Web"}</span>
+          {inbox?.test && <span className="tag tag--muted" style={{ alignSelf: "flex-start" }}>Número de teste da Meta</span>}
         </div>
         {props.modeSwitch}
         <button type="button" className="btn btn--ghost btn--sm" onClick={props.onClose}>Recolher</button>

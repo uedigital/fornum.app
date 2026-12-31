@@ -24,6 +24,7 @@ import { IntegrationsForm } from "./integrations-form";
 import { WhatsAppPanel } from "./whatsapp-panel";
 import { getAccount } from "@/lib/whatsapp/account";
 import { esSimulated, waOn } from "@/lib/whatsapp/graph";
+import { testEnv } from "@/lib/whatsapp/test-mode";
 import { fill, listTemplates, NOTICES, refreshTemplates } from "@/lib/whatsapp/templates";
 
 export const metadata: Metadata = { title: "Integrações" };
@@ -75,7 +76,7 @@ async function WhatsApp() {
       marketing: t?.category === "MARKETING", on: account?.notices[n.kind] ?? true,
     };
   });
-  return <WhatsAppPanel enabled={on} simulate={esSimulated()} appId={process.env.META_APP_ID ?? ""} configId={process.env.WHATSAPP_ES_CONFIG_ID ?? ""} account={account} notices={notices} />;
+  return <WhatsAppPanel enabled={on} simulate={esSimulated()} testAvailable={!!testEnv()} appId={process.env.META_APP_ID ?? ""} configId={process.env.WHATSAPP_ES_CONFIG_ID ?? ""} account={account} notices={notices} />;
 }
 
 /** Espera no máximo `ms`; se falhar ou demorar, segue com o valor reserva e registra no log. */

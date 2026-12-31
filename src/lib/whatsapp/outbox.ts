@@ -10,7 +10,8 @@ import { getSecret, secretsPlace, systemSecret } from "@/lib/data/secrets";
 import { preview, touchContact, upsertContact } from "./contacts";
 import { GraphError, retryable, waOn } from "./graph";
 import { waNumber } from "./phone";
-import { fill, NOTICES, TOKEN_KEY, type NoticeKind } from "./templates";
+import { fill, NOTICES, type NoticeKind } from "./templates";
+import { storeToken } from "./test-mode";
 import { postMessage } from "./token";
 
 const MAX_ATTEMPTS = 8;
@@ -158,7 +159,7 @@ async function blocked(r: Row): Promise<string | null> {
 async function send(r: Row) {
   const sql = (await ready())!;
   const [a] = await sql<{ phone_number_id: string }[]>`select phone_number_id from wa_accounts where store_slug = ${r.store_slug} and status <> 'desconectado'`;
-  const token = await getSecret(r.store_slug, TOKEN_KEY);
+  const token = await storeToken(r.store_slug);
   if (!a || !token) throw new GraphError("WhatsApp desconectado.", null, 409);
   let body: object;
   let text = r.text ?? "";

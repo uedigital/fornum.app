@@ -21,9 +21,12 @@ export function connectionState(expiresAt: Date | null, refused: boolean, now = 
 export const longDay = (iso: string) => new Date(iso).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "America/Sao_Paulo" });
 export const renewText = (iso: string) => `Reconecte o WhatsApp até ${longDay(iso).slice(0, 5)} para não parar os avisos e o atendente`;
 
-export interface Inbox { renew?: { state: ConnectionState; until: string | null }; connected: boolean; phone?: string; contacts?: InboxContact[]; thread?: InboxThread | null }
+export interface Inbox { test?: boolean; renew?: { state: ConnectionState; until: string | null }; connected: boolean; phone?: string; contacts?: InboxContact[]; thread?: InboxThread | null }
 
 export const WINDOW_CLOSED = "O cliente não mandou mensagem nas últimas 24 horas. Pelo WhatsApp oficial, só dá para responder dentro desse prazo.";
+
+export const TEST_WINDOW = "Para iniciar a conversa, mande antes uma mensagem do seu celular para o número de teste ou use um modelo aprovado, como hello_world.";
+export const TEST_RECIPIENT = "Esse celular não está na lista de destinatários do número de teste. Adicione em WhatsApp, Configuração da API, na Meta.";
 
 // Preços estimados da Meta no Brasil, num lugar só (ver docs/whatsapp-api.md). Quem cobra é a Meta.
 /** por mensagem de marketing entregue, em centavos de real */

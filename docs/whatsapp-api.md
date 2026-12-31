@@ -78,6 +78,51 @@ Há cobrança em reais desde 01/07/2026. A loja precisa cadastrar forma de pagam
 
 Conversas e envios são apagados depois de 12 meses. Quem respondeu SAIR, PARAR ou CANCELAR continua marcado para não receber campanha.
 
+## Modo de teste (vídeo do App Review)
+
+Enquanto a Meta não aprova o App Review, o Embedded Signup não integra clientes. Para gravar o vídeo, o Fornum liga a loja ao **número de teste da Meta** (+1 555) com três variáveis. Elas são opcionais: o botão só aparece com as três (e com as quatro do app, já usadas na integração).
+
+| Variável | O que é |
+| --- | --- |
+| `WHATSAPP_TEST_TOKEN` | Token de usuário do sistema com `whatsapp_business_management` e `whatsapp_business_messaging` |
+| `WHATSAPP_TEST_PHONE_NUMBER_ID` | Phone number ID do número de teste |
+| `WHATSAPP_TEST_WABA_ID` | ID da conta do WhatsApp Business (WABA) de teste |
+
+O token fica só na variável: não vai para o banco nem para o navegador. O botão aparece para o Administrador de **qualquer loja**, e o número só liga a uma por vez: **apague as três variáveis depois de gravar** (antes, desconecte o número na tela).
+
+### Passo a passo do dono
+
+1. Em developers.facebook.com, abra o app do Fornum > WhatsApp > **Configuração da API**. Copie o **Phone number ID** e o **WhatsApp Business Account ID** do número de teste.
+2. Na mesma tela, em "Para" (destinatários), adicione o seu celular e confirme o código recebido.
+3. Em business.facebook.com > Configurações do negócio > Usuários > **Usuários do sistema**, crie um usuário com função de administrador.
+4. Em **Atribuir ativos**, dê a ele o app Fornum (controle total) e a conta do WhatsApp de teste (controle total).
+5. **Gerar token**: escolha o app Fornum, validade **nunca expira**, permissões `whatsapp_business_management` e `whatsapp_business_messaging`. Copie o token.
+6. Na Vercel > projeto > Settings > Environment Variables, cole as três variáveis (Production) e faça **Redeploy**.
+7. Confira no app da Meta > WhatsApp > Configuração que o webhook aponta para `https://<domínio>/api/whatsapp/webhook` e que o campo `messages` está assinado.
+8. No Fornum > Integrações > WhatsApp, clique em **Conectar número de teste da Meta**.
+
+Se a mensagem sai mas a resposta do celular não aparece em Conversas, confira o item 7 e se o app está publicado (Live): app não publicado pode receber só os webhooks de teste do painel (**conferir**).
+
+Fora da janela de 24 h só sai modelo: use **Enviar hello_world** (no cartão ou na conversa). Os avisos de pedido e as campanhas usam modelos criados na conta de teste e só saem depois de aprovados (botão **Atualizar aprovação**).
+
+### Roteiro do vídeo (cerca de 2 minutos)
+
+Grave a tela do computador com o celular visível (espelhado ou filmado ao lado). Se a Meta pedir um vídeo por permissão, corte nos pontos indicados.
+
+`whatsapp_business_messaging`:
+
+1. Entre no Fornum com o login de Administrador.
+2. Integrações > WhatsApp > **Conectar número de teste da Meta**.
+3. Digite o seu celular e clique em **Enviar hello_world**.
+4. Mostre a mensagem chegando no celular.
+5. Responda pelo celular.
+6. Pedidos > Conversas: mostre a resposta chegando, responda pelo Fornum e mostre chegando no celular.
+
+`whatsapp_business_management`:
+
+1. Integrações > WhatsApp: mostre o número, o nome, os modelos de aviso e **Atualizar aprovação**.
+2. Clientes > Campanhas no WhatsApp: crie um modelo, clique em **Enviar para aprovação** e mostre o estado dele.
+
 ## Testar sem a Meta
 
 ```

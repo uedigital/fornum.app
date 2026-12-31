@@ -1,14 +1,13 @@
 // Conversas do painel ao lado do quadro. Só no servidor.
 
 import { ready } from "@/lib/db";
-import { getSecret } from "@/lib/data/secrets";
 import { staffCustomer } from "@/lib/data/orders";
 import { humanoRespondeu } from "./atendente";
 import { customerPhone, showPhone } from "./phone";
 import { recordOutgoing } from "./outbox";
-import { TOKEN_KEY } from "./templates";
+import { isTestAccount, storeToken } from "./test-mode";
 import { postMessage } from "./token";
-import { WINDOW_CLOSED, type InboxContact, type InboxMessage, type InboxThread } from "./types";
+import { WINDOW_CLOSED, type InboxContact, type InboxMessage, type InboxThread, TEST_WINDOW } from "./types";
 
 interface Row {
   id: string; wa_id: string; profile_name: string | null; saved_name: string | null; last_text: string | null; last_message_at: Date; unread: number; open: boolean; opted_out_at: Date | null;
@@ -85,15 +84,32 @@ export async function reply(store: string, id: number, text: string): Promise<st
   const [c] = await sql<{ wa_id: string; open: boolean }[]>`
     select wa_id, coalesce(last_inbound_at > now() - interval '24 hours', false) as open from wa_contacts where id = ${id} and store_slug = ${store}`;
   if (!c) return "Conversa não encontrada.";
-  if (!c.open) return WINDOW_CLOSED;
+  if (!c.open) return (await isTestAccount(store)) ? TEST_WINDOW : WINDOW_CLOSED;
   const [a] = await sql<{ phone_number_id: string }[]>`select phone_number_id from wa_accounts where store_slug = ${store} and status <> 'desconectado'`;
-  const token = await getSecret(store, TOKEN_KEY);
+  const token = await storeToken(store);
   if (!a || !token) return "O WhatsApp da loja está desconectado.";
   const res = await postMessage(store, token, a.phone_number_id, { to: c.wa_id, type: "text", text: { body: text } });
   await recordOutgoing(store, c.wa_id, { wamid: res.messages?.[0]?.id ?? null, text });
   await humanoRespondeu(store, c.wa_id, text);
   await markRead(store, id);
   return null;
+}
+
+/** Número de teste: manda o modelo hello_world, que toda conta de teste tem, e abre a conversa no painel. */
+export async function sendHello(store: string, to: string): Promise<string | null> {
+  const sql = (await ready())!;
+  const [a] = await sql<{ phone_number_id: string }[]>`select phone_number_id from wa_accounts where store_slug = ${store} and teste and status <> 'desconectado'`;
+  const token = await storeToken(store);
+  if (!a || !token) return "O número de teste não está conectado.";
+  const res = await postMessage(store, token, a.phone_number_id, { to, type: "template", template: { name: "hello_world", language: { code: "en_US" } } });
+  await recordOutgoing(store, to, { wamid: res.messages?.[0]?.id ?? null, text: "Modelo hello_world (mensagem de exemplo da Meta)", type: "template" });
+  return null;
+}
+
+export async function helloContact(store: string, id: number): Promise<string | null> {
+  const sql = (await ready())!;
+  const [c] = await sql<{ wa_id: string }[]>`select wa_id from wa_contacts where id = ${id} and store_slug = ${store}`;
+  return c ? sendHello(store, c.wa_id) : "Conversa não encontrada.";
 }
 
 /** Contato novo vira cliente com o nome do perfil e o telefone. */

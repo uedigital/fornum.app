@@ -72,6 +72,8 @@ class H(BaseHTTPRequestHandler):
         what = parts[-1]
         if what == "phone_numbers" and parts[0] in NUMBERS:
             return self.send(200, {"data": NUMBERS[parts[0]]})
+        if what == "subscribed_apps" and method == "GET":
+            return self.send(200, {"data": []})
         if what == "subscribed_apps":
             return self.send(200, {"success": True})
         if what == "smb_app_data":
@@ -84,7 +86,7 @@ class H(BaseHTTPRequestHandler):
         if what == "message_templates":
             data = [t for t in templates.values() if "name" not in query or t["name"] == query["name"]]
             return self.send(200, {"data": data})
-        if what == "messages" and parts[0] == PNID:
+        if what == "messages" and parts[0] in (PNID, "200000000000009"):
             if state["falhar"] > 0:
                 state["falhar"] -= 1
                 return self.error(state["status"], state["codigo"], "falha de teste")
