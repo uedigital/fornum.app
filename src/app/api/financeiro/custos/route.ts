@@ -28,7 +28,7 @@ export async function PUT(req: NextRequest) {
     cardPixPct: pct(b.cardPixPct, 30), voucherPct: pct(b.voucherPct, 30),
     mixDebitPct: pct(b.mixDebitPct, 100), mixCreditPct: pct(b.mixCreditPct, 100), mixPixPct: pct(b.mixPixPct, 100), mixVoucherPct: pct(b.mixVoucherPct, 100),
     feesVersion: 2,
-    mpCreditPct: pct(b.mpCreditPct, 30), mpPixPct: pct(b.mpPixPct, 30), ifoodFeePct: pct(b.ifoodFeePct, 40),
+    mpCreditPct: pct(b.mpCreditPct, 30), mpPixPct: pct(b.mpPixPct, 30), ifoodFeePct: pct(b.ifoodFeePct, 40), food99FeePct: pct(b.food99FeePct, 40),
     taxPct: pct(b.taxPct, 40), resaleTaxPct: pct(b.resaleTaxPct, 40), profitPct: pct(b.profitPct ?? 20, 60),
     resaleCategoryIds: Array.isArray(b.resaleCategoryIds) ? b.resaleCategoryIds.filter((x) => typeof x === "string").slice(0, 50) : null,
   };

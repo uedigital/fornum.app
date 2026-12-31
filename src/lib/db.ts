@@ -356,15 +356,50 @@ export async function ready(): Promise<Sql | null> {
       alter table ifood_events enable row level security;
       create table if not exists ifood_state (key text primary key, at timestamptz not null);
       alter table ifood_state enable row level security;
+      -- apps pelo padrão Open Delivery (99Food hoje, Keeta depois): loja vinculada e eventos recebidos
+      create table if not exists od_stores (
+        app text not null,
+        store_slug text not null,
+        shop_id text not null,
+        merchant_id text,
+        auto_accept boolean not null default false,
+        -- minutos do aceite até o "pronto automático"; vazio = desligado
+        ready_min integer check (ready_min between 3 and 60),
+        linked_by text,
+        linked_at timestamptz not null default now(),
+        primary key (app, store_slug),
+        unique (app, shop_id)
+      );
+      alter table od_stores enable row level security;
+      create table if not exists od_events (
+        app text not null,
+        id text not null,
+        type text not null,
+        order_id text not null,
+        store_slug text not null,
+        payload jsonb not null,
+        event_at timestamptz not null default now(),
+        received_at timestamptz not null default now(),
+        processed_at timestamptz,
+        claimed_until timestamptz,
+        attempts integer not null default 0,
+        error text,
+        primary key (app, id)
+      );
+      create index if not exists od_events_pending on od_events (app, event_at) where processed_at is null;
+      create index if not exists od_events_order on od_events (app, order_id);
+      alter table od_events enable row level security;
+      create table if not exists od_state (key text primary key, at timestamptz not null);
+      alter table od_state enable row level security;
       alter table orders add column if not exists external_id text;
       alter table orders add column if not exists external_display_id text;
       alter table orders add column if not exists external jsonb;
       create unique index if not exists orders_external on orders (origin, external_id) where external_id is not null;
       -- só troca a regra do pagamento quando ainda não aceita 'ifood' (não trava a tabela a cada subida)
       do $$ begin
-        if not exists (select 1 from pg_constraint where conname = 'orders_payment_method_check' and conrelid = 'orders'::regclass and pg_get_constraintdef(oid) like '%ifood%') then
+        if not exists (select 1 from pg_constraint where conname = 'orders_payment_method_check' and conrelid = 'orders'::regclass and pg_get_constraintdef(oid) like '%99food%') then
           alter table orders drop constraint if exists orders_payment_method_check;
-          alter table orders add constraint orders_payment_method_check check (payment_method in ('pix', 'credito', 'maquininha', 'dinheiro', 'ifood'));
+          alter table orders add constraint orders_payment_method_check check (payment_method in ('pix', 'credito', 'maquininha', 'dinheiro', 'ifood', '99food'));
         end if;
       end $$;
       -- WhatsApp (Cloud API, coexistência): conta da loja, conversas, modelos, fila de saída, campanhas e eventos

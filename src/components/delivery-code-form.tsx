@@ -16,7 +16,10 @@ export function DeliveryCodeForm({
   compact,
   allowWithout = true,
   help = "Os 4 últimos números do celular do cliente.",
+  maxDigits = 4,
 }: {
+  /** 99Food: o código de entrega é dela e pode não ter 4 números */
+  maxDigits?: number;
   help?: string;
   /** código conhecido na tela (pedidos de exemplo); sem ele, `verify` confere no servidor */
   expected?: string | null;
@@ -63,7 +66,7 @@ export function DeliveryCodeForm({
       className={`code-form${compact ? " code-form--compact" : ""}`}
       onSubmit={(e) => {
         e.preventDefault();
-        if (code.length !== 4) return setError("O código tem 4 números.");
+        if (code.length < 4) return setError("O código tem pelo menos 4 números.");
         if (!verify && code !== expected) return setError("Código não confere. Peça de novo ao cliente.");
         void run({ code });
       }}
@@ -77,17 +80,17 @@ export function DeliveryCodeForm({
           className="input code-input num"
           inputMode="numeric"
           autoComplete="off"
-          maxLength={4}
+          maxLength={maxDigits}
           placeholder="0000"
           value={code}
           aria-invalid={error ? true : undefined}
           aria-describedby={`${id}-help`}
           onChange={(e) => {
-            setCode(e.target.value.replace(/\D/g, "").slice(0, 4));
+            setCode(e.target.value.replace(/\D/g, "").slice(0, maxDigits));
             setError(null);
           }}
         />
-        <button type="submit" className="btn btn--sm btn--strong" disabled={code.length !== 4 || busy}>
+        <button type="submit" className="btn btn--sm btn--strong" disabled={code.length < 4 || busy}>
           <IconCheck size={14} /> {busy ? "Conferindo…" : "Finalizar"}
         </button>
       </div>

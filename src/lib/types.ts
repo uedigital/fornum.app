@@ -137,8 +137,8 @@ export type OrderType = "delivery" | "retirada" | "mesa";
 export type PaymentMethod = "pix" | "credito" | "maquininha" | "dinheiro";
 
 export interface Payment {
-  /** ifood = já resolvido pelo iFood (pago no app ou recebido pelo entregador deles) */
-  method: PaymentMethod | "ifood";
+  /** ifood/99food = já resolvido pelo app (pago lá ou recebido pelo entregador deles) */
+  method: PaymentMethod | "ifood" | "99food";
   /** online = Mercado Pago; na_entrega = maquininha ou dinheiro */
   channel: "online" | "na_entrega";
   status: "aprovado" | "pendente" | "recusado" | "na_entrega";
@@ -150,8 +150,16 @@ export interface Payment {
 
 export type IfoodAction = "confirm" | "readyToPickup" | "dispatch" | "cancel";
 
-/** Dados do pedido do iFood guardados junto com o pedido (orders.external). */
+/**
+ * Dados do pedido de app de delivery guardados junto com o pedido (orders.external).
+ * Nasceu no iFood; a 99Food usa o mesmo formato com `app` preenchido. "IFOOD" (deliveredBy, ifoodCents) = a plataforma.
+ */
 export interface IfoodInfo {
+  app?: "99food";
+  /** 99Food: o app pediu o cancelamento e espera a loja aceitar ou recusar */
+  cancelRequest?: boolean;
+  /** 99Food: "sim"/"não" para talheres */
+  cutlery?: string | null;
   displayId: string;
   orderType: string;
   /** quem leva: entregador do iFood ou motoboy da loja (null = retirada ou consumo no local) */
@@ -207,8 +215,8 @@ export interface Order {
   /** de onde veio: cardápio próprio ou marketplace (integração depois que o MVP estiver redondo) */
   channel?: "proprio" | "ifood" | "99food";
   /** quem lançou: o cliente pelo cardápio ou a equipe (balcão, telefone) */
-  origin?: "cardapio" | "telefone" | "balcao" | "ifood";
-  /** só pedido do iFood */
+  origin?: "cardapio" | "telefone" | "balcao" | "ifood" | "99food";
+  /** só pedido de app de delivery (iFood ou 99Food) */
   ifood?: IfoodInfo;
   status: OrderStatus;
   type: OrderType;

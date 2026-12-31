@@ -13,7 +13,7 @@ import { CloseCash, OpenCash } from "./session-forms";
 export const metadata: Metadata = { title: "Caixa" };
 
 const TZ = "America/Sao_Paulo";
-const SALE_LABEL = { pix: "Pix online", credito: "Crédito online", maquininha: "Maquininha na entrega", dinheiro: "Dinheiro na entrega", ifood: "Pago no iFood" } as const;
+const SALE_LABEL = { pix: "Pix online", credito: "Crédito online", maquininha: "Maquininha na entrega", dinheiro: "Dinheiro na entrega", ifood: "Pago no iFood", "99food": "Pago na 99Food" } as const;
 const hhmm = (iso: string) => new Date(iso).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: TZ });
 const when = (iso: string) => new Date(iso).toLocaleString("pt-BR", { weekday: "short", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: TZ });
 const diffOf = (s: CashSession) => (s.countedCents ?? 0) - (s.expectedCents ?? 0);

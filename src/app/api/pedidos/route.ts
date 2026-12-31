@@ -2,6 +2,7 @@ import type { NextRequest } from "next/server";
 import { getStoreBySlug } from "@/lib/data";
 import { releaseOrder } from "@/lib/data/loyalty";
 import { listLiveOrders, saveOrder } from "@/lib/data/orders";
+import { odOnBoardPoll } from "@/lib/delivery-apps/events";
 import { ifoodOnBoardPoll } from "@/lib/ifood/events";
 import { closedIfood } from "@/lib/ifood/info";
 import { fail, readOrder } from "../pagamentos/shared";
@@ -28,6 +29,7 @@ export async function GET(req: NextRequest) {
   if (!store) return fail(404, "Loja não encontrada.");
   // quadro ou cozinha abertos: reserva do pg_cron para o ciclo do iFood (no máximo 1 vez a cada 30 s por servidor)
   ifoodOnBoardPoll();
+  odOnBoardPoll("99food");
   const orders = await listLiveOrders(store.slug);
   if (!orders) return fail(503, "sem_banco");
   // agora: relógio do servidor, para a contagem do pronto automático não depender do relógio do aparelho

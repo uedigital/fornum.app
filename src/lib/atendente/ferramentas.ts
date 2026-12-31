@@ -287,7 +287,7 @@ async function pedidos(ctx: Contexto) {
   if (!sql || !tel) return { pedidos: [], observacao: "Não há telefone para consultar nesta conversa." };
   const rows = await sql<{ code: string; status: string; payment_status: string; total_cents: number; type: string; created_at: Date; items: { qty: number; name: string }[] }[]>`
     select code, status, payment_status, total_cents, type, created_at, items from orders
-    where store_slug = ${ctx.slug} and origin <> 'ifood'
+    where store_slug = ${ctx.slug} and origin not in ('ifood', '99food')
       and length(customer_phone) in (10, 11) and left(customer_phone, 2) = ${tel.ddd} and right(customer_phone, 8) = ${tel.fim}
     order by created_at desc limit 3`;
   return {

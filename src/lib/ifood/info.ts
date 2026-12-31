@@ -1,6 +1,7 @@
 // Leituras simples dos pedidos do iFood usadas pelo resto do Fornum. Só no servidor.
 
 import { ready } from "@/lib/db";
+import { isMarketOrigin, type MarketApp, type OdAppId } from "@/lib/delivery-apps/apps";
 import type { IfoodInfo } from "@/lib/types";
 
 /** Depois disso sem o evento, os botões voltam (a loja pode mandar de novo). */
@@ -26,26 +27,29 @@ export function autoReadyAt(log: { status: string; at: string }[], scheduledFor:
 /** Sem o CON depois disso, a loja pode finalizar só no Fornum. */
 const STUCK_MS = 60 * 60_000;
 
-/** Entrega pelo iFood presa em Em entrega. A entrega própria já tem o "Marcar como entregue". */
+/** Entrega pela plataforma presa: a entrega própria já tem o "Marcar como entregue". Na 99Food vale também parado em Pronto. */
 export function stuckOnDelivery(status: string, log: { status: string; at: string }[], info: IfoodInfo): boolean {
-  const left = log.findLast((s) => s.status === "entrega");
-  return status === "entrega" && info.deliveredBy !== "MERCHANT" && !!left && Date.now() - Date.parse(left.at) > STUCK_MS;
+  if (info.deliveredBy === "MERCHANT" || (info.app && info.deliveredBy !== "IFOOD")) return false;
+  if (status !== "entrega" && !(info.app && status === "pronto")) return false;
+  const since = log.findLast((s) => s.status === status);
+  return !!since && Date.now() - Date.parse(since.at) > STUCK_MS;
 }
 
-export async function isIfoodOrder(storeSlug: string, code: string): Promise<boolean> {
+/** De qual app de delivery é o pedido (null = do próprio Fornum). */
+export async function marketOf(storeSlug: string, code: string): Promise<MarketApp | null> {
   const sql = await ready();
-  if (!sql) return false;
-  const [r] = await sql`select 1 from orders where store_slug = ${storeSlug} and code = ${code} and origin = 'ifood'`;
-  return !!r;
+  if (!sql) return null;
+  const [r] = await sql<{ origin: string }[]>`select origin from orders where store_slug = ${storeSlug} and code = ${code}`;
+  return r && isMarketOrigin(r.origin) ? r.origin : null;
 }
 
-export interface ClosedIfood { code: string; status: "cancelado" | "finalizado"; reason: string | null; concluded: boolean }
+export interface ClosedIfood { code: string; app?: OdAppId | null; status: "cancelado" | "finalizado"; reason: string | null; concluded: boolean }
 
-/** Pedidos do iFood que saíram do quadro há pouco, para avisar por quê. */
+/** Pedidos dos apps de delivery que saíram do quadro há pouco, para avisar por quê. */
 export async function closedIfood(storeSlug: string): Promise<ClosedIfood[]> {
   const sql = await ready();
   if (!sql) return [];
   return sql<ClosedIfood[]>`
-    select code, status, external->>'cancelReason' as reason, coalesce(external->>'concluded' = 'true', false) as concluded from orders
-    where store_slug = ${storeSlug} and origin = 'ifood' and status in ('cancelado', 'finalizado') and updated_at > now() - interval '18 hours'`;
+    select code, status, external->>'app' as app, external->>'cancelReason' as reason, coalesce(external->>'concluded' = 'true', false) as concluded from orders
+    where store_slug = ${storeSlug} and origin in ('ifood', '99food') and status in ('cancelado', 'finalizado') and updated_at > now() - interval '18 hours'`;
 }

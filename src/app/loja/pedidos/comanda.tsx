@@ -1,5 +1,6 @@
 "use client";
 
+import { appName } from "@/lib/delivery-apps/apps";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { money } from "@/lib/money";
@@ -28,10 +29,10 @@ export function PrintComanda({ order: o }: { order: Order }) {
 
 function Comanda({ order: o }: { order: Order }) {
   const x = o.ifood;
-  const where = o.type === "mesa" ? `Mesa ${o.tableNumber}` : o.type === "retirada" ? "Retirada na loja" : x?.deliveredBy === "IFOOD" ? "Entrega iFood" : "Entrega";
+  const where = o.type === "mesa" ? `Mesa ${o.tableNumber}` : o.type === "retirada" ? "Retirada na loja" : x?.deliveredBy === "IFOOD" ? `Entrega ${appName(x)}` : "Entrega";
   return (
     <div className="comanda">
-      <h2>{x ? `iFood #${x.displayId}` : `Pedido ${o.code}`}</h2>
+      <h2>{x ? `${appName(x)} #${x.displayId}` : `Pedido ${o.code}`}</h2>
       {x && <p>Pedido {o.code}</p>}
       <p><strong>{where}</strong>, feito às {clock(o.createdAt)}</p>
       {o.scheduledFor && <p><strong>Agendado para {scheduled(o.scheduledFor)}</strong></p>}

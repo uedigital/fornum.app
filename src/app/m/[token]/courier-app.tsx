@@ -1,5 +1,6 @@
 "use client";
 
+import { appName } from "@/lib/delivery-apps/apps";
 import { useEffect, useRef, useState } from "react";
 import { FornumSymbol } from "@/components/brand";
 import { DeliveryCodeForm } from "@/components/delivery-code-form";
@@ -92,9 +93,20 @@ export function CourierApp(props: {
             {market && (
               <p className="mb-hint">Retirada no {CHANNEL[o.channel!]} já confirmada pela loja. Você só precisa do código que aparece no app do cliente.</p>
             )}
-            {o.ifood?.localizer && <p className="mb-hint">Telefone do cliente pelo iFood: {o.customerPhone}, localizador {o.ifood.localizer}.</p>}
+            {o.ifood?.localizer && <p className="mb-hint">{o.ifood.app ? <>Localizador da {appName(o.ifood)}: {o.ifood.localizer}.</> : <>Telefone do cliente pelo iFood: {o.customerPhone}, localizador {o.ifood.localizer}.</>}</p>}
             {o.ifood?.notes && <p className="mb-hint">Observação: {o.ifood.notes}</p>}
-            {checked && o.ifood && <IfoodDelivered token={props.token} code={o.code} onDone={() => finished("iFood")} />}
+            {checked && o.ifood && !o.ifood.app && <IfoodDelivered token={props.token} code={o.code} onDone={() => finished("iFood")} />}
+            {checked && o.ifood?.app && <DeliveryCodeForm
+              expected={null}
+              maxDigits={8}
+              help={`O código de entrega que aparece no app da ${appName(o.ifood)} do cliente.`}
+              verify={async (how) => {
+                const res = await fetch("/api/motoboy/entrega", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token: props.token, pedido: o.code, ...how }) });
+                if (res.ok) return null;
+                return ((await res.json().catch(() => ({}))) as { erro?: string }).erro ?? "Não foi possível finalizar. Tente de novo.";
+              }}
+              onDone={(how) => finished(how.code ? `código ${appName(o.ifood)}` : `sem código: ${how.reason}`)}
+            />}
             {checked && !o.ifood && <DeliveryCodeForm
               expected={code}
               verify={

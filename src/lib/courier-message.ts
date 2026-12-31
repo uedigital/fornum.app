@@ -1,3 +1,4 @@
+import { appName, art } from "@/lib/delivery-apps/apps";
 import { money, km } from "./money";
 import { dueCents } from "./order-format";
 import type { Courier, Order, Store } from "./types";
@@ -28,7 +29,7 @@ export function appleMapsUrl(store: Store, address: string): string {
 /** O que o motoboy cobra na porta. */
 export function collectText(o: Order): string {
   const p = o.payment;
-  if (p.channel === "online") return o.ifood ? "Já pago no iFood. Não cobrar." : "Já pago online. Não cobrar.";
+  if (p.channel === "online") return o.ifood ? `Já pago ${art(o.ifood).pelo} ${appName(o.ifood)}. Não cobrar.` : "Já pago online. Não cobrar.";
   const due = dueCents(o);
   if (p.method === "maquininha") return `Cobrar ${money(due)} na maquininha (${p.cardOnDelivery === "debito" ? "débito" : "crédito"}).`;
   return p.changeForCents
@@ -46,8 +47,16 @@ export function courierMessage(o: Order, courier: Courier, store: Store, appUrl:
     collectText(o),
     o.address ? `Rota: ${routeUrl(store, o.address)}` : "",
     o.ifood?.notes ? `Observação: ${o.ifood.notes}` : "",
-    o.ifood?.localizer ? `Telefone do cliente pelo iFood: ${o.customerPhone ?? "0800 do iFood"}, localizador ${o.ifood.localizer}.` : "",
-    o.ifood ? `Depois de entregar, marque aqui: ${appUrl}` : `Na entrega, peça ao cliente o código (4 últimos números do celular dele) e finalize aqui: ${appUrl}`,
+    o.ifood?.localizer
+      ? o.ifood.app
+        ? `Localizador da ${appName(o.ifood)}: ${o.ifood.localizer}.`
+        : `Telefone do cliente pelo iFood: ${o.customerPhone ?? "0800 do iFood"}, localizador ${o.ifood.localizer}.`
+      : "",
+    !o.ifood
+      ? `Na entrega, peça ao cliente o código (4 últimos números do celular dele) e finalize aqui: ${appUrl}`
+      : o.ifood.app
+        ? `Na entrega, peça ao cliente o código de entrega da ${appName(o.ifood)} e finalize aqui: ${appUrl}`
+        : `Depois de entregar, marque aqui: ${appUrl}`,
   ]
     .filter(Boolean)
     .join("\n");

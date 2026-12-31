@@ -308,6 +308,8 @@ export interface MonthTotals {
   /** quanto das vendas veio do iFood e quanto disso é comissão */
   ifoodSalesCents: Cents;
   ifoodFeesCents: Cents;
+  food99SalesCents: Cents;
+  food99FeesCents: Cents;
   /** vendas de revenda (bebidas), com imposto menor */
   resaleCents: Cents;
   taxCents: Cents;
@@ -334,6 +336,7 @@ export function resaleCategories(s: FinanceSettings, categories: { id: string; n
 export function feeOf(s: FinanceSettings, method: string, status: string, monthSalesCents = 0, origin: string | null = null) {
   // pedido do iFood: só a comissão do plano da loja (o dinheiro não passa pelo Mercado Pago nem pela maquininha)
   if (origin === "ifood") return s.ifoodFeePct ?? 0;
+  if (origin === "99food") return s.food99FeePct ?? 0;
   // pelo cardápio: Mercado Pago (crédito à vista na hora ou Pix); boleto não é oferecido
   if (status === "aprovado") return method === "pix" ? s.mpPixPct : s.mpCreditPct;
   if (method === "dinheiro") return 0;
@@ -342,14 +345,19 @@ export function feeOf(s: FinanceSettings, method: string, status: string, monthS
 }
 
 const ifoodPart = (s: FinanceSettings, rows: { total_cents: number; origin: string | null }[]) => {
-  const sales = rows.filter((o) => o.origin === "ifood").reduce((t, o) => t + o.total_cents, 0);
-  return { ifoodSalesCents: sales, ifoodFeesCents: Math.round((sales * (s.ifoodFeePct ?? 0)) / 100) };
+  const of = (app: string) => rows.filter((o) => o.origin === app).reduce((t, o) => t + o.total_cents, 0);
+  const sales = of("ifood");
+  const sales99 = of("99food");
+  return {
+    ifoodSalesCents: sales, ifoodFeesCents: Math.round((sales * (s.ifoodFeePct ?? 0)) / 100),
+    food99SalesCents: sales99, food99FeesCents: Math.round((sales99 * (s.food99FeePct ?? 0)) / 100),
+  };
 };
 
 export async function monthTotals(storeSlug: string, month: string, s: FinanceSettings, resaleIds: Set<string> = new Set(), comboDrinkCents: Map<string, number> = new Map()): Promise<MonthTotals> {
   const sql = await ready();
   const base = { month, label: monthLabel(month), fixedCostsCents: fixedTotal(s) };
-  if (!sql) return { ...base, salesCents: 0, orders: 0, loyaltyCents: 0, feesCents: 0, ifoodSalesCents: 0, ifoodFeesCents: 0, resaleCents: 0, taxCents: 0, purchasesCents: 0, purchasesByCategory: {}, couriersCents: 0 };
+  if (!sql) return { ...base, salesCents: 0, orders: 0, loyaltyCents: 0, feesCents: 0, ifoodSalesCents: 0, ifoodFeesCents: 0, food99SalesCents: 0, food99FeesCents: 0, resaleCents: 0, taxCents: 0, purchasesCents: 0, purchasesByCategory: {}, couriersCents: 0 };
   // mês no horário de Brasília (UTC−3, sem horário de verão)
   const [y, mo] = month.split("-").map(Number);
   const start = new Date(Date.UTC(y, mo - 1, 1, 3));

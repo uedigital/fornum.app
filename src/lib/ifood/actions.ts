@@ -11,8 +11,8 @@ import { markWaiting } from "./events";
 import { liveIfood, stuckOnDelivery } from "./info";
 import { claim, sendReady, STALE_MS } from "./ready";
 
-export type BoardAction = "aceitar" | "pronto" | "despachar" | "entregue" | "finalizar" | "motivos" | "cancelar";
-export const TARGET: Record<BoardAction, OrderStatus> = { aceitar: "preparo", pronto: "pronto", despachar: "entrega", entregue: "finalizado", finalizar: "finalizado", motivos: "cancelado", cancelar: "cancelado" };
+export type BoardAction = "aceitar" | "pronto" | "despachar" | "entregue" | "finalizar" | "motivos" | "cancelar" | "aceitarCancelamento" | "recusarCancelamento";
+export const TARGET: Record<BoardAction, OrderStatus> = { aceitar: "preparo", pronto: "pronto", despachar: "entrega", entregue: "finalizado", finalizar: "finalizado", motivos: "cancelado", cancelar: "cancelado", aceitarCancelamento: "cancelado", recusarCancelamento: "cancelado" };
 
 export class ActionError extends Error {
   constructor(message: string, public status = 409) {
@@ -31,6 +31,7 @@ export async function ifoodBoardAction(storeSlug: string, code: string, action: 
   const id = o.external_id;
 
   if (action === "motivos") return { motivos: await cancellationReasons(id) };
+  if (action === "aceitarCancelamento" || action === "recusarCancelamento") throw new ActionError("Responda no Portal do Parceiro do iFood.", 400);
   if (info.waiting) throw new ActionError("Aguardando o iFood responder à última ação. Tente de novo em instantes.");
 
   switch (action) {

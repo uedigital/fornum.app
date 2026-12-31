@@ -7,6 +7,9 @@ import { getFlags, marketingOf } from "@/lib/data/flags";
 import { ordersBySource } from "@/lib/data/orders";
 import { ensureRetryJob, recentConversions, TOKEN_KEY } from "@/lib/data/conversions";
 import { getSecret, secretsPlace } from "@/lib/data/secrets";
+import { odOn } from "@/lib/delivery-apps/config";
+import { ensureOdJob } from "@/lib/delivery-apps/events";
+import { eventErrors, getLink } from "@/lib/delivery-apps/stores";
 import { ifoodOn } from "@/lib/ifood/client";
 import { ensureIfoodJob } from "@/lib/ifood/events";
 import { getIfoodLink, ifoodErrors, ifoodStatus } from "@/lib/ifood/stores";
@@ -15,6 +18,7 @@ import { onlinePayOn } from "@/lib/payments/mercadopago";
 import { linkCodes } from "@/lib/short-link";
 import { bioUrl, menuUrl, storeBase } from "@/lib/store-url";
 import { Card } from "./card";
+import { Food99Panel } from "./food99-panel";
 import { IfoodPanel } from "./ifood-panel";
 import { IntegrationsForm } from "./integrations-form";
 import { WhatsAppPanel } from "./whatsapp-panel";
@@ -44,6 +48,13 @@ async function Ifood() {
     .map((c) => ({ id: c.id, name: c.name, products: menu.products.filter((p) => p.categoryId === c.id).map((p) => ({ id: p.id, name: p.name, code: codes.get(p.id)! })) }))
     .filter((c) => c.products.length);
   return <IfoodPanel credentials={ifoodOn()} link={link} status={status} errors={errors} job={job} steps={flags.ifoodSteps ?? {}} categories={categories} />;
+}
+
+async function Food99() {
+  await connection();
+  const store = await getCurrentStore();
+  const [link, errors, job, flags] = await Promise.all([getLink("99food", store.slug), eventErrors("99food", store.slug), ensureOdJob("99food"), getFlags(store.slug)]);
+  return <Food99Panel credentials={odOn("99food")} shopId={store.slug} link={link} errors={errors} job={job} steps={flags.food99Steps ?? {}} />;
 }
 
 async function WhatsApp() {
@@ -133,10 +144,10 @@ export default function IntegracoesPage() {
         <Suspense fallback={<p className="muted">Carregando o iFood…</p>}>
           <Ifood />
         </Suspense>
+        <Suspense fallback={<p className="muted">Carregando a 99Food…</p>}>
+          <Food99 />
+        </Suspense>
         <div className="fin-grid">
-          <Card title="99Food" brands={["99food"]} state="breve">
-            <p className="muted">Os pedidos da 99Food vão entrar no mesmo quadro de pedidos da loja.</p>
-          </Card>
           <Card title="Keeta" brands={["keeta"]} state="breve">
             <p className="muted">Os pedidos da Keeta vão entrar no mesmo quadro de pedidos da loja.</p>
           </Card>

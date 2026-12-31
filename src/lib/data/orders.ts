@@ -13,6 +13,7 @@ import { getFlags } from "./flags";
 import { earnedByOrder, settleOrderLoyalty } from "./loyalty";
 import type { Customer, CustomerSignup, DeliverySettings, DistanceBand, IfoodInfo, Order, OrderStatus, PaymentMethod } from "@/lib/types";
 import { autoReadyAt, liveIfood, stuckOnDelivery } from "@/lib/ifood/info";
+import { appOf, isMarketOrigin } from "@/lib/delivery-apps/apps";
 import * as mock from "./mock";
 
 /** O pedido como a tela do cliente manda. O servidor refaz a taxa e o total. */
@@ -246,7 +247,7 @@ export async function saveOrder(o: SaveOrder): Promise<boolean> {
       mp_order_id = excluded.mp_order_id,
       change_for_cents = excluded.change_for_cents,
       updated_at = now()
-    where orders.payment_status <> 'aprovado' and orders.origin <> 'ifood' and orders.access_token = excluded.access_token`;
+    where orders.payment_status <> 'aprovado' and orders.origin not in ('ifood', '99food') and orders.access_token = excluded.access_token`;
   // compra confirmada vai para a API de Conversões do Meta e a Events API do TikTok
   if ((o.origin ?? "cardapio") === "cardapio" && (o.paymentStatus === "aprovado" || o.paymentStatus === "na_entrega")) await queuePurchase(o.storeSlug, d.code);
   return true;
@@ -309,7 +310,7 @@ export async function listLiveOrders(storeSlug: string): Promise<LiveOrder[] | n
     id: string; code: string; customer_id: string; customer_name: string; customer_phone: string; type: "delivery" | "retirada";
     address: string | null; distance_km: string | null; delivery_fee_cents: number; items: CheckedOrder["lines"]; total_cents: number;
     payment_method: Order["payment"]["method"]; payment_status: "aprovado" | "na_entrega"; change_for_cents: number | null; status: OrderStatus;
-    promised_min: number; created_at: Date; scheduled_for: Date | null; courier_id: string | null; origin: "cardapio" | "telefone" | "balcao" | "ifood" | null;
+    promised_min: number; created_at: Date; scheduled_for: Date | null; courier_id: string | null; origin: "cardapio" | "telefone" | "balcao" | "ifood" | "99food" | null;
     external: IfoodInfo | null; status_log: { status: string; at: string }[]; cashback_cents: number; prize_cents: number; loyalty: { prizeLabel?: string } | null;
   }[]>`
     select * from orders
@@ -319,18 +320,21 @@ export async function listLiveOrders(storeSlug: string): Promise<LiveOrder[] | n
       and (created_at > now() - interval '18 hours' or scheduled_for > now() - interval '6 hours')
     order by coalesce(scheduled_for, created_at)`;
   const { delivery } = await getFlags(storeSlug);
-  const [link] = await sql<{ ready_min: number }[]>`select ready_min from ifood_stores where store_slug = ${storeSlug}`;
+  const links = await sql<{ app: string; ready_min: number | null }[]>`
+    select 'ifood' as app, ready_min from ifood_stores where store_slug = ${storeSlug}
+    union all select app, ready_min from od_stores where store_slug = ${storeSlug}`;
   return rows.map((r) => {
     const km = r.distance_km === null ? null : Number(r.distance_km);
     const band = km !== null ? quote(delivery.bands, delivery.settings, km) : null;
-    let ifood = r.origin === "ifood" && r.external ? liveIfood(r.external) : undefined;
-    if (ifood && link && r.status === "preparo") ifood = { ...ifood, autoReadyAt: autoReadyAt(r.status_log, r.scheduled_for, ifood, link.ready_min)?.toISOString() ?? null };
+    let ifood = isMarketOrigin(r.origin) && r.external ? liveIfood(r.external) : undefined;
+    const readyMin = links.find((l) => l.app === r.origin)?.ready_min;
+    if (ifood && readyMin && r.status === "preparo") ifood = { ...ifood, autoReadyAt: autoReadyAt(r.status_log, r.scheduled_for, ifood, readyMin)?.toISOString() ?? null };
     if (ifood && stuckOnDelivery(r.status, r.status_log, ifood)) ifood = { ...ifood, canFinish: true };
     return {
       id: `db_${r.id}`,
       code: r.code,
       origin: r.origin ?? "cardapio",
-      channel: ifood ? ("ifood" as const) : ("proprio" as const),
+      channel: ifood ? appOf(ifood) : ("proprio" as const),
       ...(ifood ? { ifood } : {}),
       status: r.status,
       type: r.type,
@@ -447,7 +451,7 @@ export async function getTracking(storeSlug: string, code: string, token = ""): 
   }[]>`
     select *, coalesce(access_token = ${token}, false) as owner,
       greatest(created_at, coalesce(scheduled_for, created_at)) > now() - make_interval(days => ${OPEN_DAYS}) as recent
-    from orders where store_slug = ${storeSlug} and code = ${code} and origin <> 'ifood'`;
+    from orders where store_slug = ${storeSlug} and code = ${code} and origin not in ('ifood', '99food')`;
   if (!r || (!r.owner && !r.recent)) return null;
   const items = r.items.map((l) => {
     // a observação é texto livre do cliente: só para quem tem a chave
@@ -504,7 +508,7 @@ export async function findByPhone(storeSlug: string, phone: string) {
   if (!sql || p.length < 10) return null;
   const [c] = await sql<{ first_name: string; last_name: string }[]>`select first_name, last_name from customers where store_slug = ${storeSlug} and phone = ${p}`;
   const addrs = await sql<{ address: string }[]>`
-    select address from orders where store_slug = ${storeSlug} and customer_phone = ${p} and origin <> 'ifood' and address is not null
+    select address from orders where store_slug = ${storeSlug} and customer_phone = ${p} and origin not in ('ifood', '99food') and address is not null
     group by address order by max(created_at) desc limit 3`;
   if (!c && addrs.length === 0) return null;
   return { name: c ? `${c.first_name} ${c.last_name}`.trim() : "", addresses: addrs.map((a) => a.address) };

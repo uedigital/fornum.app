@@ -6,6 +6,8 @@ import { isDrinkName } from "@/lib/order-format";
 import { randomBytes } from "node:crypto";
 import { ready } from "@/lib/db";
 import { quote } from "@/lib/delivery";
+import { odCourierFinish } from "@/lib/delivery-apps/actions";
+import { isMarketOrigin } from "@/lib/delivery-apps/apps";
 import type { Courier, DeliverySettings, DistanceBand, IfoodInfo, Order, OrderStatus } from "@/lib/types";
 import { getFlags } from "./flags";
 import * as mock from "./mock";
@@ -108,8 +110,8 @@ const toOrder = (r: ORow, delivery: { bands: DistanceBand[]; settings: DeliveryS
   const km = r.distance_km === null ? null : Number(r.distance_km);
   const band = km !== null ? quote(delivery.bands, delivery.settings, km) : null;
   return {
-    id: `db_${r.id}`, code: r.code, channel: r.origin === "ifood" ? "ifood" : "proprio",
-    ...(r.origin === "ifood" && r.external ? { ifood: r.external, origin: "ifood" as const, customerPhone: r.customer_phone } : {}), status: r.status, type: "delivery", customerId: `db_${r.customer_id}`, customerName: r.customer_name,
+    id: `db_${r.id}`, code: r.code, channel: isMarketOrigin(r.origin) ? r.origin : "proprio",
+    ...(isMarketOrigin(r.origin) && r.external ? { ifood: r.external, origin: r.origin, customerPhone: r.customer_phone } : {}), status: r.status, type: "delivery", customerId: `db_${r.customer_id}`, customerName: r.customer_name,
     address: r.address, distanceKm: km, deliveryFeeCents: r.delivery_fee_cents,
     courierPayoutCents: r.courier_payout_cents ?? (band && band.ok ? band.payoutCents : 0), courierId: null, totalCents: r.total_cents,
     items: r.items.map((l) => ({ qty: l.qty, name: l.detail ? `${l.name} (${l.detail})` : l.name, unitCents: l.unitCents, drink: l.drink ?? isDrinkName(l.name) })),
@@ -141,7 +143,12 @@ export async function finishDelivery(storeSlug: string, courierId: string, code:
     select customer_phone, origin from orders where store_slug = ${storeSlug} and code = ${code} and courier_id = ${courierId} and status = 'entrega'`;
   if (!o) return "Esse pedido não está mais com você. Atualize a página.";
   let proof: string;
-  if (o.origin === "ifood") {
+  if (o.origin === "99food") {
+    // o código de entrega da 99Food é conferido na própria 99Food
+    const r = await odCourierFinish("99food", storeSlug, code, how);
+    if ("erro" in r) return r.erro;
+    proof = r.proof;
+  } else if (o.origin === "ifood") {
     // no iFood o telefone é um 0800: não existe o código dos 4 últimos números
     proof = "pedido iFood";
   } else if (how.code !== undefined) {

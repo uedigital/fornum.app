@@ -46,9 +46,9 @@ async function Loaded({ searchParams }: { searchParams: Promise<{ mes?: string; 
     pizzasLast30(store.slug, pizzaIds, comboPizzas),
   ]);
   // taxa usada no preço sugerido: a que de fato saiu nas vendas (este mês e o anterior); sem vendas, a da maquininha
-  // sem o iFood: o preço sugerido é o do cardápio próprio, a comissão de lá não entra
-  const sales = totals.salesCents + prev.salesCents - totals.ifoodSalesCents - prev.ifoodSalesCents;
-  const feePct = sales > 0 ? Math.round(((totals.feesCents + prev.feesCents - totals.ifoodFeesCents - prev.ifoodFeesCents) / sales) * 10000) / 100 : Math.round(cardFeePct(settings, prev.salesCents) * 100) / 100;
+  // sem o iFood e a 99Food: o preço sugerido é o do cardápio próprio, a comissão de lá não entra
+  const sales = totals.salesCents + prev.salesCents - totals.ifoodSalesCents - prev.ifoodSalesCents - totals.food99SalesCents - prev.food99SalesCents;
+  const feePct = sales > 0 ? Math.round(((totals.feesCents + prev.feesCents - totals.ifoodFeesCents - prev.ifoodFeesCents - totals.food99FeesCents - prev.food99FeesCents) / sales) * 10000) / 100 : Math.round(cardFeePct(settings, prev.salesCents) * 100) / 100;
   return (
     <FinanceView
       feeFromSales={sales > 0}

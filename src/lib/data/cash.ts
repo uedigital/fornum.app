@@ -35,7 +35,7 @@ export interface CashSession {
 
 export interface Sales {
   /** recebido: online aprovado, ou na entrega com o pedido finalizado */
-  byMethod: { method: "pix" | "credito" | "maquininha" | "dinheiro" | "ifood"; count: number; cents: number }[];
+  byMethod: { method: "pix" | "credito" | "maquininha" | "dinheiro" | "ifood" | "99food"; count: number; cents: number }[];
   /** pago na entrega, ainda na rua ou na cozinha */
   pendingCount: number;
   pendingCents: number;
@@ -144,8 +144,8 @@ async function salesOf(storeSlug: string, s: CashSession): Promise<Sales> {
   // iFood cobrado na porta: o método leva o que se recebe (pendente); o que o cliente já pagou no app fica em "ifood"
   const rows = await sql<{ method: Sales["byMethod"][number]["method"]; paid: boolean; count: number; cents: number }[]>`
     with o as (
-      select payment_method, total_cents, (payment_status = 'aprovado' or status = 'finalizado') as paid,
-        case when origin = 'ifood' and payment_method <> 'ifood' then (external->'payment'->>'pendingCents')::int end as due
+      select origin, payment_method, total_cents, (payment_status = 'aprovado' or status = 'finalizado') as paid,
+        case when origin in ('ifood', '99food') and payment_method not in ('ifood', '99food') then (external->'payment'->>'pendingCents')::int end as due
       from orders
       where store_slug = ${storeSlug} and status <> 'cancelado'
         and payment_status in ('aprovado', 'na_entrega')
@@ -154,7 +154,7 @@ async function salesOf(storeSlug: string, s: CashSession): Promise<Sales> {
     select method, paid, sum(n)::int as count, sum(cents)::int as cents from (
       select payment_method as method, paid, 1 as n, coalesce(due, total_cents) as cents from o
       union all
-      select 'ifood', paid, 0, total_cents - due from o where due < total_cents
+      select origin, paid, 0, total_cents - due from o where due < total_cents
     ) x
     group by 1, 2`;
   const paid = rows.filter((r) => r.paid);

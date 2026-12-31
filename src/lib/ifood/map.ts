@@ -6,16 +6,16 @@ import { linkCodes } from "@/lib/short-link";
 import type { IfoodInfo } from "@/lib/types";
 
 type Obj = Record<string, unknown>;
-const obj = (v: unknown): Obj => (v && typeof v === "object" && !Array.isArray(v) ? (v as Obj) : {});
-const list = (v: unknown): Obj[] => (Array.isArray(v) ? v.map(obj) : []);
-const str = (v: unknown, max = 200) => (typeof v === "string" ? v.trim().slice(0, max) : typeof v === "number" ? String(v) : "");
-const num = (v: unknown) => {
+export const obj = (v: unknown): Obj => (v && typeof v === "object" && !Array.isArray(v) ? (v as Obj) : {});
+export const list = (v: unknown): Obj[] => (Array.isArray(v) ? v.map(obj) : []);
+export const str = (v: unknown, max = 200) => (typeof v === "string" ? v.trim().slice(0, max) : typeof v === "number" ? String(v) : "");
+export const num = (v: unknown) => {
   const n = typeof v === "number" ? v : typeof v === "string" ? Number(v) : typeof obj(v).value !== "undefined" ? Number(obj(v).value) : NaN;
   return Number.isFinite(n) ? n : null;
 };
 /** reais (decimal) → centavos */
-const cents = (v: unknown) => Math.round((num(v) ?? 0) * 100);
-const date = (v: unknown) => {
+export const cents = (v: unknown) => Math.round((num(v) ?? 0) * 100);
+export const date = (v: unknown) => {
   const d = typeof v === "string" ? new Date(v) : null;
   return d && !Number.isNaN(d.getTime()) ? d : null;
 };
@@ -54,7 +54,7 @@ export interface MappedOrder {
 const plainName = (s: string) =>
   s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim().replace(/^pizza /, "");
 
-function mapItems(raw: unknown, menu: Pick<MenuDoc, "products">, drinkCategories: Set<string>): MappedLine[] {
+export function mapItems(raw: unknown, menu: Pick<MenuDoc, "products">, drinkCategories: Set<string>): MappedLine[] {
   const byCode = new Map<string, MenuDoc["products"][number]>();
   for (const p of menu.products) byCode.set(p.id.toLowerCase(), p);
   // o mesmo cálculo da tela do cardápio: vale mesmo para o cardápio que nunca foi salvo com os links

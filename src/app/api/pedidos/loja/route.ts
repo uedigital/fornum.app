@@ -3,6 +3,7 @@ import { flushOnPoll } from "@/lib/data/conversions";
 import { getStoreBySlug } from "@/lib/data";
 import { getFlags, setFlags } from "@/lib/data/flags";
 import { storeClock } from "@/lib/data/schedule";
+import { odOnBoardPoll } from "@/lib/delivery-apps/events";
 import { ifoodOnBoardPoll } from "@/lib/ifood/events";
 import { whatsappOnPoll } from "@/lib/whatsapp/events";
 import { currentPeriod, nextBoundary, nextOpening } from "@/lib/hours";
@@ -18,6 +19,7 @@ export async function GET(req: NextRequest) {
   // quadro aberto: aproveita para reenviar conversão que ficou pendente
   flushOnPoll(store.slug);
   ifoodOnBoardPoll();
+  odOnBoardPoll("99food");
   whatsappOnPoll(store.slug);
   return Response.json(await storeClock(store.slug), { headers: { "Cache-Control": "no-store" } });
 }

@@ -12,9 +12,12 @@ export { cardFeePct, cardTierFor, CARD_TIERS_DEFAULT, type CardTier } from "@/li
 
 /** passos do iFood que o Fornum não consegue conferir sozinho: o lojista marca */
 export interface IfoodSteps { autorizado?: boolean; aceite?: boolean }
+export interface Food99Steps { conta?: boolean; teste?: boolean; homologado?: boolean }
 
 export interface StoreFlags {
   ifoodSteps?: IfoodSteps;
+  /** passos da 99Food que o Fornum não consegue conferir sozinho */
+  food99Steps?: Food99Steps;
   /** mostra os pedidos, conversas, clientes e mesas de exemplo junto com os reais */
   demo: boolean;
   /** horário de funcionamento; null enquanto o Administrador não definir (aí a loja conta como sempre aberta) */
@@ -106,6 +109,8 @@ export interface FinanceSettings {
   mpPixPct: number;
   /** comissão do iFood sobre o pedido, em % (depende do plano da loja) */
   ifoodFeePct: number;
+  /** comissão da 99Food sobre o pedido, em % */
+  food99FeePct: number;
   /** imposto sobre a venda do que a loja produz (pizza, doce), em %: no Simples, Anexo I começa em 4% */
   taxPct: number;
   /** imposto sobre a revenda de bebidas industrializadas, em %: menor, porque PIS, Cofins e ICMS já foram pagos antes (monofásico e ST) */
@@ -119,7 +124,7 @@ export interface FinanceSettings {
 export const FINANCE_DEFAULT: FinanceSettings = {
   rentCents: 0, powerCents: 0, internetCents: 0, proLaboreCents: 0, salariesCents: 0, otherCents: 0,
   pizzasPerMonth: null, paymentFeePct: 3,
-  cardTiers: CARD_TIERS_DEFAULT, cardPixPct: 0, voucherPct: 0, mixDebitPct: 40, mixCreditPct: 50, mixPixPct: 0, mixVoucherPct: 10, feesVersion: 2, mpCreditPct: 4.98, mpPixPct: 0.99, ifoodFeePct: 0, taxPct: 0, resaleTaxPct: 0, resaleCategoryIds: null, profitPct: 20,
+  cardTiers: CARD_TIERS_DEFAULT, cardPixPct: 0, voucherPct: 0, mixDebitPct: 40, mixCreditPct: 50, mixPixPct: 0, mixVoucherPct: 10, feesVersion: 2, mpCreditPct: 4.98, mpPixPct: 0.99, ifoodFeePct: 0, food99FeePct: 0, taxPct: 0, resaleTaxPct: 0, resaleCategoryIds: null, profitPct: 20,
 };
 
 export interface StoreOverride {

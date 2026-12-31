@@ -126,7 +126,7 @@ function Result({ totals: t, prev, categories, settings }: { totals: MonthTotals
         <div className="result-list num">
           <div><span>Vendas no Fornum ({t.orders} {t.orders === 1 ? "pedido" : "pedidos"})</span><span>{money(t.salesCents + t.loyaltyCents)}</span></div>
           {t.loyaltyCents > 0 && <div><span>Custo de fidelização (cashback e prêmios)</span><span>−{money(t.loyaltyCents)}</span></div>}
-          <div><span>Taxas de cartão, Pix e iFood (pela forma de pagamento e pela comissão)</span><span>−{money(t.feesCents)}</span></div>
+          <div><span>Taxas de cartão, Pix, iFood e 99Food (pela forma de pagamento e pela comissão)</span><span>−{money(t.feesCents)}</span></div>
           {(settings.taxPct > 0 || settings.resaleTaxPct > 0) && (
             <div>
               <span>Imposto ({pct(settings.taxPct)} na produção, {pct(settings.resaleTaxPct)} nas bebidas de revenda: {money(t.resaleCents)} de bebidas no mês)</span>
@@ -471,7 +471,7 @@ function Costs({ settings, sold30, menuCategories, resaleIds, onSaved, feeUsed, 
   const set = (k: keyof FinanceSettings) => (v: number) => setS({ ...s, [k]: v });
   const total = fixedTotal(s);
   const pizzas = s.pizzasPerMonth ?? sold30;
-  type PctKey = "taxPct" | "resaleTaxPct" | "profitPct" | "cardPixPct" | "voucherPct" | "mixDebitPct" | "mixCreditPct" | "mixPixPct" | "mixVoucherPct" | "mpCreditPct" | "mpPixPct" | "ifoodFeePct";
+  type PctKey = "taxPct" | "resaleTaxPct" | "profitPct" | "cardPixPct" | "voucherPct" | "mixDebitPct" | "mixCreditPct" | "mixPixPct" | "mixVoucherPct" | "food99FeePct" | "mpCreditPct" | "mpPixPct" | "ifoodFeePct";
   const numField = (k: PctKey, label: string, hint?: string) => (
     <PctField key={k} label={label} hint={hint} value={s[k]} onChange={(v) => setS({ ...s, [k]: v })} />
   );
@@ -569,9 +569,10 @@ function Costs({ settings, sold30, menuCategories, resaleIds, onSaved, feeUsed, 
         {feeFromSales ? `Pelas vendas deste mês e do anterior, a taxa média que saiu foi de ${pct2(feeUsed)}. É essa que entra no preço sugerido.` : `Ainda sem vendas: o preço sugerido usa a taxa média da maquininha (${pct2(feeUsed)}).`}
       </p>
 
-      <h3>Comissão do iFood</h3>
+      <h3>Comissão dos apps de delivery</h3>
       <div className="fin-grid">
         {numField("ifoodFeePct", "Comissão do iFood", "Percentual sobre o pedido, conforme o seu plano no iFood. Vale para os pedidos que chegam pelo iFood, no resultado do mês.")}
+        {numField("food99FeePct", "Comissão da 99Food", "Percentual sobre o pedido, conforme o seu contrato com a 99Food. Vale para os pedidos que chegam pela 99Food, no resultado do mês.")}
       </div>
 
       <h3>Lucro desejado</h3>

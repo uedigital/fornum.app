@@ -1,5 +1,6 @@
 "use client";
 
+import { appName, art, appOf } from "@/lib/delivery-apps/apps";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { FornumSymbol } from "@/components/brand";
@@ -108,10 +109,10 @@ export function Kds({ initialOrders, initialNow, dining, storeSlug, account, can
   const bumpIfood = async (o: Order) => {
     setError(null);
     setSent((l) => [...l, o.id]);
-    const res = await fetch(`/api/pedidos/ifood/${encodeURIComponent(o.code)}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ loja: storeSlug, acao: "pronto" }) }).catch(() => null);
+    const res = await fetch(`/api/pedidos/${appOf(o.ifood)}/${encodeURIComponent(o.code)}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ loja: storeSlug, acao: "pronto" }) }).catch(() => null);
     const data = (await res?.json().catch(() => null)) as { erro?: string; naoAvisado?: boolean } | null;
     if (!res?.ok) setError(data?.erro ?? `Não deu para marcar o ${o.code}. Tente de novo.`);
-    else if (data?.naoAvisado) setError(`${o.code} está pronto, mas o iFood não foi avisado. O Fornum vai tentar de novo.`);
+    else if (data?.naoAvisado) setError(`${o.code} está pronto, mas ${art(o.ifood).o} ${appName(o.ifood)} não foi avisado. O Fornum vai tentar de novo.`);
     // a partir daqui quem segura o botão é o "aguardando" do pedido
     window.setTimeout(() => setSent((l) => l.filter((x) => x !== o.id)), 6000);
   };
@@ -180,13 +181,13 @@ export function Kds({ initialOrders, initialNow, dining, storeSlug, account, can
                   <strong className="num">{o.code}</strong>
                   <span className="ticket-age num">{age} min</span>
                 </header>
-                {canceled && <p className="ticket-canceled" role="alert">Cancelado pelo iFood</p>}
+                {canceled && <p className="ticket-canceled" role="alert">Cancelado {art(o.ifood).pelo} {appName(o.ifood)}</p>}
                 {o.type !== "mesa" && <p className="ticket-name">{o.customerName}</p>}
                 {o.scheduledFor && <p className="ticket-name">Agendado para {scheduleText(o.scheduledFor)}</p>}
                 {o.ifood && (
                   <div className="ticket-ifood">
-                    <span className="ticket-seal">iFood #{o.ifood.displayId}</span>
-                    <span>{o.ifood.deliveredBy === "IFOOD" ? "Entrega iFood" : o.ifood.deliveredBy === "MERCHANT" ? "Entrega própria" : "Retirada na loja"}{o.ifood.pickupCode ? `, coleta ${o.ifood.pickupCode}` : ""}</span>
+                    <span className="ticket-seal">{appName(o.ifood)} #{o.ifood.displayId}</span>
+                    <span>{o.ifood.deliveredBy === "IFOOD" ? `Entrega ${appName(o.ifood)}` : o.ifood.deliveredBy === "MERCHANT" ? "Entrega própria" : "Retirada na loja"}{o.ifood.pickupCode ? `, coleta ${o.ifood.pickupCode}` : ""}</span>
                     <span>{orderPayment(o).text}</span>
                     {!canceled && o.ifood.autoReadyAt && <AutoReady at={o.ifood.autoReadyAt} />}
                     {o.ifood.notes && <em>{o.ifood.notes}</em>}
@@ -219,7 +220,7 @@ export function Kds({ initialOrders, initialNow, dining, storeSlug, account, can
                 )}
                 {!canceled && (
                   <button type="button" className="ticket-bump" disabled={!!o.ifood?.waiting || sent.includes(o.id)} onClick={() => bump(o)}>
-                    <IconCheck size={20} /> {o.ifood?.waiting || sent.includes(o.id) ? "Aguardando o iFood" : "Pronto"}
+                    <IconCheck size={20} /> {o.ifood?.waiting || sent.includes(o.id) ? `Aguardando ${art(o.ifood).o} ${appName(o.ifood)}` : "Pronto"}
                   </button>
                 )}
               </article>

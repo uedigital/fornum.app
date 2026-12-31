@@ -1,5 +1,6 @@
 "use client";
 
+import { appName, art, appOf, type MarketApp } from "@/lib/delivery-apps/apps";
 import { createContext, useContext, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -80,7 +81,7 @@ type Action =
   | { t: "ifoodSync"; order: LiveOrder }
   | { t: "ifoodClosed"; list: ClosedIfood[] };
 
-type ClosedIfood = { code: string; status: "cancelado" | "finalizado"; reason: string | null; concluded: boolean };
+type ClosedIfood = { code: string; app?: "99food" | null; status: "cancelado" | "finalizado"; reason: string | null; concluded: boolean };
 
 /** Pedido do cardápio que veio do banco (GET /api/pedidos). */
 type LiveOrder = Order & { customerPhone: string; createdAtIso: string };
@@ -452,7 +453,7 @@ export function Board({ initial, products, menu, bands, settings, whatsapp, wa, 
   }));
   const [cancelFor, setCancelFor] = useState<string | null>(null);
   const [finishFor, setFinishFor] = useState<Order | null>(null);
-  const [canceled, setCanceled] = useState<{ code: string; reason: string | null }[]>([]);
+  const [canceled, setCanceled] = useState<{ code: string; app?: "99food" | null; reason: string | null }[]>([]);
   const [sim, setSim] = useState(false);
   const [waOpen, setWaOpen] = useState(true);
   const [waDown, setWaDown] = useState(estado === "erro");
@@ -512,14 +513,14 @@ export function Board({ initial, products, menu, bands, settings, whatsapp, wa, 
   // ---------- iFood: nada muda só na tela; a ação vai para o servidor e o quadro segue o banco ----------
   const pullNow = useRef<() => void>(() => {});
   const ifoodBusy = useRef(new Set<string>());
-  const ifoodAct = async (o: Order, acao: "aceitar" | "pronto" | "despachar" | "entregue" | "finalizar", motoboy?: string) => {
+  const ifoodAct = async (o: Order, acao: "aceitar" | "pronto" | "despachar" | "entregue" | "finalizar" | "aceitarCancelamento" | "recusarCancelamento", motoboy?: string) => {
     if (ifoodBusy.current.has(o.code)) return;
     ifoodBusy.current.add(o.code);
     try {
-      const res = await fetch(`/api/pedidos/ifood/${encodeURIComponent(o.code)}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ loja: store.slug, acao, motoboy }) });
+      const res = await fetch(`/api/pedidos/${appOf(o.ifood)}/${encodeURIComponent(o.code)}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ loja: store.slug, acao, motoboy }) });
       if (!res.ok) return setToast(((await res.json().catch(() => ({}))) as { erro?: string }).erro ?? `Não foi possível gravar ${o.code}.`);
       const { naoAvisado } = (await res.json().catch(() => ({}))) as { naoAvisado?: boolean };
-      setToast(naoAvisado ? `${o.code} pronto, mas o iFood não foi avisado. O Fornum vai tentar de novo.` : acao === "entregue" ? `${o.code} finalizado.` : acao === "finalizar" ? `${o.code} finalizado só no Fornum.` : `${o.code}: enviado ao iFood, aguardando a confirmação.`);
+      setToast(naoAvisado ? `${o.code} pronto, mas ${art(o.ifood).o} ${appName(o.ifood)} não foi avisado. O Fornum vai tentar de novo.` : acao === "entregue" ? `${o.code} finalizado.` : acao === "finalizar" ? `${o.code} finalizado só no Fornum.` : o.ifood?.app ? `${o.code}: a ${appName(o.ifood)} foi avisada.` : `${o.code}: enviado ao iFood, aguardando a confirmação.`);
       if (acao === "despachar" && motoboy) setSent({ orderId: o.id, courierId: motoboy });
       pullNow.current();
     } catch {
@@ -538,10 +539,10 @@ export function Board({ initial, products, menu, bands, settings, whatsapp, wa, 
         const to = a.t === "move" ? a.to : o.status === "pronto" ? (o.type === "delivery" ? "entrega" : "finalizado") : NEXT[o.status];
         const courier = a.courierId;
         if (o.status === "analise" && to === "preparo") return void ifoodAct(o, "aceitar");
-        if (ORDER_RANK[to] < ORDER_RANK[o.status]) return setToast(`${o.code} é do iFood: não volta de etapa.`);
+        if (ORDER_RANK[to] < ORDER_RANK[o.status]) return setToast(`${o.code} é ${art(o.ifood).do} ${appName(o.ifood)}: não volta de etapa.`);
         if (to === "pronto") return void ifoodAct(o, "pronto");
         if (to === "entrega") {
-          if (o.ifood.deliveredBy !== "MERCHANT") return setToast(`${o.code}: quem leva é o entregador do iFood.`);
+          if (o.ifood.deliveredBy !== "MERCHANT") return setToast(`${o.code}: quem leva é o entregador ${art(o.ifood).do} ${appName(o.ifood)}.`);
           return void ifoodAct(o, "despachar", courier);
         }
         if (to === "finalizado") return void ifoodAct(o, "entregue");
@@ -643,10 +644,10 @@ export function Board({ initial, products, menu, bands, settings, whatsapp, wa, 
             const closed = ifoodFechados.find((c) => c.code === local.code);
             if (closed?.status === "cancelado") {
               dispatch({ t: "drop", code: local.code });
-              setCanceled((l) => [...l.filter((c) => c.code !== local.code), { code: local.code, reason: closed.reason }]);
+              setCanceled((l) => [...l.filter((c) => c.code !== local.code), { code: local.code, reason: closed.reason, app: closed.app }]);
             } else {
               dispatch({ t: "gone", code: local.code });
-              setToast(closed?.concluded ? `${local.code} concluído no iFood.` : `${local.code} finalizado.`);
+              setToast(closed?.concluded ? `${local.code} concluído ${art(local.ifood).no} ${appName(local.ifood)}.` : `${local.code} finalizado.`);
             }
             continue;
           }
@@ -659,7 +660,7 @@ export function Board({ initial, products, menu, bands, settings, whatsapp, wa, 
         }
         for (const done of stateRef.current.finalized) {
           const c = done.ifood && ifoodFechados.find((x) => x.code === done.code);
-          if (c?.status === "cancelado") setCanceled((l) => [...l.filter((x) => x.code !== c.code), { code: c.code, reason: c.reason }]);
+          if (c?.status === "cancelado") setCanceled((l) => [...l.filter((x) => x.code !== c.code), { code: c.code, reason: c.reason, app: c.app }]);
         }
         dispatch({ t: "ifoodClosed", list: ifoodFechados });
         for (const o of orders) {
@@ -809,7 +810,7 @@ export function Board({ initial, products, menu, bands, settings, whatsapp, wa, 
     if (!o || o.status === to) return;
     if (o.ifood && (to === "finalizado" || ORDER_RANK[to] < ORDER_RANK[o.status])) return dispatch({ t: "move", id, to });
     if (to === "entrega") {
-      if (o.ifood && o.ifood.deliveredBy !== "MERCHANT") return setToast(`${o.code}: quem leva é o entregador do iFood.`);
+      if (o.ifood && o.ifood.deliveredBy !== "MERCHANT") return setToast(`${o.code}: quem leva é o entregador ${art(o.ifood).do} ${appName(o.ifood)}.`);
       if (o.type !== "delivery") return setToast(`${o.code} é ${o.type === "mesa" ? `da mesa ${o.tableNumber}` : "retirada"}: não sai para entrega.`);
       return setPickCourierFor(o.id);
     }
@@ -861,7 +862,7 @@ export function Board({ initial, products, menu, bands, settings, whatsapp, wa, 
   const cancelButton = (o: Order) =>
     s.selOrder === o.id && o.ifood ? (
       <button type="button" className="btn btn--ghost btn--sm back-btn" disabled={!!o.ifood.waiting} onClick={() => setCancelFor(o.code)}>
-        Cancelar no iFood
+        Cancelar {art(o.ifood).no} {appName(o.ifood)}
       </button>
     ) : null;
 
@@ -953,7 +954,7 @@ export function Board({ initial, products, menu, bands, settings, whatsapp, wa, 
             <IconAlert size={18} />
             <span>
               {canceled.map((c) => (
-                <span key={c.code} className="ifood-canceled"><strong>{c.code} foi cancelado no iFood.</strong> {c.reason ?? ""} Avise a cozinha.</span>
+                <span key={c.code} className="ifood-canceled"><strong>{c.code} foi cancelado {art(c.app ? { app: c.app } : null).no} {appName(c.app ? { app: c.app } : null)}.</strong> {c.reason ?? ""} Avise a cozinha.</span>
               ))}
             </span>
             <button type="button" className="btn btn--ghost" onClick={() => setCanceled([])}>Entendi</button>
@@ -1035,7 +1036,7 @@ export function Board({ initial, products, menu, bands, settings, whatsapp, wa, 
               <div key={o.id} className="card-wrap" {...dragProps(o)}>
                 <OrderCard o={o} now={s.now} selected={s.selOrder === o.id} onPick={() => dispatch({ t: "pickOrder", id: o.id })} courier="" />
                 {o.ifood?.deliveredBy === "IFOOD" ? (
-                  <IfoodPickup code={o.ifood.pickupCode} />
+                  <IfoodPickup code={o.ifood.pickupCode} app={appOf(o.ifood)} />
                 ) : o.type === "delivery" ? (
                   <Dispatch
                     couriers={couriersFor(o)}
@@ -1049,6 +1050,11 @@ export function Board({ initial, products, menu, bands, settings, whatsapp, wa, 
                 ) : (
                   <button type="button" className="btn btn--sm btn--block" onClick={() => dispatch({ t: "advance", id: o.id })}>
                     {o.type === "mesa" ? `Servido na mesa ${o.tableNumber}` : "Cliente retirou"}
+                  </button>
+                )}
+                {o.ifood?.canFinish && (
+                  <button type="button" className="btn btn--sm btn--block" disabled={!!o.ifood.waiting} onClick={() => setFinishFor(o)}>
+                    Finalizar
                   </button>
                 )}
                 {backButton(o)}
@@ -1165,9 +1171,11 @@ export function Board({ initial, products, menu, bands, settings, whatsapp, wa, 
         <CancelIfoodDialog
           storeSlug={store.slug}
           code={cancelFor}
+          app={appOf(s.orders.find((o) => o.code === cancelFor)?.ifood)}
+          confirms={s.orders.some((o) => o.code === cancelFor && !!o.ifood?.app && o.status === "analise")}
           onClose={() => setCancelFor(null)}
           onSent={() => {
-            setToast(`${cancelFor}: cancelamento enviado, aguardando o iFood.`);
+            setToast(`${cancelFor}: cancelamento enviado, aguardando a confirmação.`);
             setCancelFor(null);
             pullNow.current();
           }}
@@ -1176,6 +1184,7 @@ export function Board({ initial, products, menu, bands, settings, whatsapp, wa, 
       {finishFor && (
         <FinishIfoodDialog
           code={finishFor.code}
+          app={appOf(finishFor.ifood)}
           onClose={() => setFinishFor(null)}
           onConfirm={() => {
             void ifoodAct(finishFor, "finalizar");
@@ -1259,7 +1268,7 @@ function OrderCard({ o, now, selected, onPick, courier }: { o: Order; now: numbe
         ) : x?.deliveredBy === "IFOOD" ? (
           <>
             <dt>Entrega</dt>
-            <dd>{o.status === "entrega" ? "Entregador do iFood" : "pelo iFood"}</dd>
+            <dd>{o.status === "entrega" ? `Entregador ${art(x).do} ${appName(x)}` : `${art(x).pelo} ${appName(x)}`}</dd>
           </>
         ) : (
           <>
@@ -1299,13 +1308,13 @@ function OrderCard({ o, now, selected, onPick, courier }: { o: Order; now: numbe
           </span>
         )}
         {o.scheduledFor && <span className="tag">Agendado para {scheduleText(o.scheduledFor)}</span>}
-        {o.channel && o.channel !== "proprio" && <span className="tag tag--accent">{o.channel === "ifood" ? (x ? `iFood #${x.displayId}` : "iFood") : "99Food"}</span>}
-        {x?.deliveredBy === "IFOOD" && <span className="tag">Entrega iFood{x.pickupCode ? `, coleta ${x.pickupCode}` : ""}</span>}
+        {o.channel && o.channel !== "proprio" && <span className="tag tag--accent">{x ? `${appName(x)} #${x.displayId}` : o.channel === "ifood" ? "iFood" : "99Food"}</span>}
+        {x?.deliveredBy === "IFOOD" && <span className="tag">Entrega {appName(x)}{x.pickupCode ? `, coleta ${x.pickupCode}` : ""}</span>}
         {x?.deliveredBy === "MERCHANT" && <span className="tag">Entrega própria</span>}
         {x && o.type === "retirada" && x.pickupCode && <span className="tag">Coleta {x.pickupCode}</span>}
-        {x?.waiting && <span className="tag tag--muted">Aguardando o iFood</span>}
+        {x?.waiting && <span className="tag tag--muted">Aguardando {art(x).o} {appName(x)}</span>}
         {o.status === "preparo" && x?.autoReadyAt && <AutoReady at={x.autoReadyAt} className="tag tag--muted" />}
-        {x?.ready?.failed && <span className="tag tag--alert">Não avisado ao iFood</span>}
+        {x?.ready?.failed && <span className="tag tag--alert">Não avisado {art(x).ao} {appName(x)}</span>}
         {x?.notice && <span className="tag tag--alert">{x.notice}</span>}
         {o.status === "pronto" && o.customerNotified && <span className="tag">Cliente avisado</span>}
         {o.type === "mesa" ? (
@@ -1631,6 +1640,31 @@ function AddressHint({ text, saved, bands, settings, onSave }: { text: string; s
   );
 }
 
+/** A 99Food pediu o cancelamento: a loja aceita ou recusa. */
+function CancelAnswer({ code, app }: { code: string; app: MarketApp }) {
+  const slug = useContext(StoreSlug);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const send = async (acao: "aceitarCancelamento" | "recusarCancelamento") => {
+    setBusy(true);
+    setError(null);
+    const res = await fetch(`/api/pedidos/${app}/${encodeURIComponent(code)}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ loja: slug, acao }) }).catch(() => null);
+    if (res?.ok) return;
+    const data = (await res?.json().catch(() => null)) as { erro?: string } | null | undefined;
+    setError(data?.erro ?? "Sem conexão. Tente de novo.");
+    setBusy(false);
+  };
+  return (
+    <>
+      <div className="code-actions">
+        <button type="button" className="btn btn--sm" disabled={busy} onClick={() => void send("recusarCancelamento")}>Recusar o cancelamento</button>
+        <button type="button" className="btn btn--sm btn--danger" disabled={busy} onClick={() => void send("aceitarCancelamento")}>Aceitar o cancelamento</button>
+      </div>
+      {error && <p className="field-error" role="alert">{error}</p>}
+    </>
+  );
+}
+
 function OrderView({ order: o, now, courier, onAdvance, code, onFinish }: { order: Order; now: number; courier: string; onAdvance: () => void; code: string; onFinish: (how: { code: boolean; reason?: string }) => void }) {
   const subtotal = o.items.reduce((t, i) => t + i.qty * i.unitCents, 0);
   const pay = orderPayment(o);
@@ -1648,13 +1682,17 @@ function OrderView({ order: o, now, courier, onAdvance, code, onFinish }: { orde
         <span className="muted num">Feito às {clock(o.createdAt)}, há {now - o.createdAt} min</span>
         {late > 0 && <span className="tag tag--alert"><IconAlert size={12} />Passou {late} min do previsto</span>}
         {o.scheduledFor && <span className="tag">Agendado para {scheduleText(o.scheduledFor)}</span>}
-        {x && <span className="tag tag--accent">iFood #{x.displayId}</span>}
-        {x?.waiting && <span className="tag tag--muted">Aguardando o iFood</span>}
+        {x && <span className="tag tag--accent">{appName(x)} #{x.displayId}</span>}
+        {x?.waiting && <span className="tag tag--muted">Aguardando {art(x).o} {appName(x)}</span>}
         {o.status === "preparo" && x?.autoReadyAt && <AutoReady at={x.autoReadyAt} className="tag tag--muted" />}
-        {x?.ready?.failed && <span className="tag tag--alert">Não avisado ao iFood</span>}
+        {x?.ready?.failed && <span className="tag tag--alert">Não avisado {art(x).ao} {appName(x)}</span>}
       </div>
       {x?.notice && <p className="notice notice--alert">{x.notice}</p>}
       {x?.notes && <p className="notice">{x.notes}</p>}
+      {x?.app && (x.localizer || x.cutlery) && (
+        <p className="notice">{[x.localizer && `Localizador ${x.localizer}`, x.cutlery && `Talheres: ${x.cutlery}`].filter(Boolean).join(". ")}</p>
+      )}
+      {x?.cancelRequest && <CancelAnswer code={o.code} app={appOf(x)} />}
 
       <section aria-label="Itens">
         <h3>Itens</h3>
@@ -1673,7 +1711,13 @@ function OrderView({ order: o, now, courier, onAdvance, code, onFinish }: { orde
           {o.type === "delivery" && (
             <>
               <dt>Taxa de entrega{o.distanceKm !== null ? `, ${km(o.distanceKm)}` : ""}</dt>
-              <dd>{x?.deliveredBy === "IFOOD" ? "pelo iFood" : o.deliveryFeeCents ? money(o.deliveryFeeCents) : "grátis"}</dd>
+              <dd>{x?.deliveredBy === "IFOOD" ? `${art(x).pelo} ${appName(x)}` : o.deliveryFeeCents ? money(o.deliveryFeeCents) : "grátis"}</dd>
+            </>
+          )}
+          {x?.app && x.totals.additionalFeesCents > 0 && (
+            <>
+              <dt>Taxa de serviço</dt>
+              <dd>{money(x.totals.additionalFeesCents)}</dd>
             </>
           )}
           {x && x.benefits.merchantCents > 0 && (
@@ -1685,8 +1729,8 @@ function OrderView({ order: o, now, courier, onAdvance, code, onFinish }: { orde
           <dt><strong>{x ? "Venda da loja" : "Total"}</strong></dt>
           <dd><strong>{money(o.totalCents)}</strong></dd>
         </dl>
-        {x && x.benefits.ifoodCents > 0 && <p className="muted">Cupom do iFood de {money(x.benefits.ifoodCents)}: o iFood repassa esse valor à loja.</p>}
-        {x && x.totals.additionalFeesCents > 0 && <p className="muted">Taxa de serviço do iFood ({money(x.totals.additionalFeesCents)}) não entra na venda da loja.</p>}
+        {x && x.benefits.ifoodCents > 0 && <p className="muted">{x.app ? `Desconto pago pela 99Food: ${money(x.benefits.ifoodCents)}.` : `Cupom do iFood de ${money(x.benefits.ifoodCents)}: o iFood repassa esse valor à loja.`}</p>}
+        {x && x.totals.additionalFeesCents > 0 && <p className="muted">Taxa de serviço {art(x).do} {appName(x)} ({money(x.totals.additionalFeesCents)}) não entra na venda da loja.</p>}
       </section>
 
       <section aria-label="Pagamento">
@@ -1699,7 +1743,7 @@ function OrderView({ order: o, now, courier, onAdvance, code, onFinish }: { orde
         {x?.deliveredBy === "IFOOD" ? (
           <>
             <p style={{ fontSize: "var(--t-sm)" }}>{o.address}</p>
-            {o.status === "entrega" ? <p className="ifood-pickup">Entregador do iFood</p> : <IfoodPickup code={x.pickupCode} />}
+            {o.status === "entrega" ? <p className="ifood-pickup">Entregador {art(x).do} {appName(x)}</p> : <IfoodPickup code={x.pickupCode} app={appOf(x)} />}
           </>
         ) : o.type === "delivery" ? (
           <dl className="kv">
@@ -2122,9 +2166,9 @@ function FinalizedDialog({ open, onClose, list, base, courierName }: { open: boo
             {list.map((o) => (
               <li key={o.id}>
                 <strong className="num">{o.code}</strong> {o.customerName}
-                <span className="muted">{o.type === "retirada" ? "retirada" : o.ifood?.deliveredBy === "IFOOD" ? "entregue pelo iFood" : `entregue por ${courierName(o.courierId)}`}</span>
+                <span className="muted">{o.type === "retirada" ? "retirada" : o.ifood?.deliveredBy === "IFOOD" ? `entregue ${art(o.ifood).pelo} ${appName(o.ifood)}` : `entregue por ${courierName(o.courierId)}`}</span>
                 <span className="num">{money(o.totalCents)}</span>
-                {o.ifood?.concluded && <span className="tag tag--ok">Concluído no iFood</span>}
+                {o.ifood?.concluded && <span className="tag tag--ok">Concluído {art(o.ifood).no} {appName(o.ifood)}</span>}
               </li>
             ))}
           </ul>

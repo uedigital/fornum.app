@@ -63,6 +63,13 @@ export default function Privacidade() {
         nem na medição de anúncios. O tratamento dos dados dentro do aplicativo do iFood segue a política de privacidade do iFood.
       </p>
       <p>
+        Nas lojas que vendem pela 99Food, os pedidos feitos lá chegam ao Fornum com o que a 99Food envia: o nome do cliente (às vezes ocultado por ela), o telefone,
+        quando ela manda, o endereço de entrega com a localização, os itens e observações, os valores, os descontos, a forma de pagamento (inclusive o troco), o
+        localizador e o pedido de talheres. Servem para a loja preparar e entregar. Esses clientes não entram no cadastro de clientes da loja nem na medição de
+        anúncios. O código de entrega que o cliente informa ao motoboy da loja é conferido na própria 99Food. O tratamento dos dados dentro do aplicativo da 99Food
+        segue a política de privacidade da 99Food.
+      </p>
+      <p>
         Os dados do cartão são digitados direto no formulário seguro do Mercado Pago. O Fornum não recebe nem guarda o número do cartão nem o código de segurança.
       </p>
       <h3>Conversas no WhatsApp da loja</h3>
@@ -133,6 +140,7 @@ export default function Privacidade() {
       <ul>
         <li><strong>A loja</strong> em que você pediu, e o motoboy que vai entregar (nome, endereço, itens e forma de pagamento do pedido).</li>
         <li><strong>iFood</strong>, só nas lojas que vendem por lá: o Fornum recebe os pedidos e devolve o andamento deles (aceito, pronto, saiu para entrega ou cancelado).</li>
+        <li><strong>99Food</strong>, só nas lojas que vendem por lá: o Fornum recebe os pedidos, devolve o andamento deles e envia o código de entrega para conferência.</li>
         <li><strong>Mercado Pago</strong>, para processar Pix e cartão (nome, e-mail, telefone e valor do pedido).</li>
         <li><strong>Google</strong> (Maps e login com Google), para calcular a distância até o endereço e permitir a entrada no painel com a conta Google.</li>
         <li>
