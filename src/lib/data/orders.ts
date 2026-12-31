@@ -8,7 +8,7 @@ import { queuePurchase } from "./conversions";
 import { queueOrderNotice } from "@/lib/whatsapp/outbox";
 import { ready } from "@/lib/db";
 import { quote } from "@/lib/delivery";
-import { priceLine, type MenuDoc, type MenuPick } from "@/lib/menu-price";
+import { priceLine, type MenuDoc, type MenuPick, type PricedLine } from "@/lib/menu-price";
 import { getFlags } from "./flags";
 import { earnedByOrder, settleOrderLoyalty } from "./loyalty";
 import type { Customer, CustomerSignup, DeliverySettings, DistanceBand, IfoodInfo, Order, OrderStatus, PaymentMethod } from "@/lib/types";
@@ -73,6 +73,14 @@ export interface CheckedOrder extends OrderDraft {
   prizeKind?: string;
 }
 
+/** Uma linha montada na tela, conferida no cardápio salvo: o preço não vem de fora. Devolve a mensagem quando não vale. */
+export function checkLine(menu: Omit<MenuDoc, "categories">, l: { qty?: number; unitCents?: number; pick?: MenuPick } | null | undefined, where = "sacola"): PricedLine | string {
+  if (!l || !Number.isInteger(l.qty) || l.qty! < 1 || l.qty! > 50 || !l.pick || typeof l.pick !== "object") return `Há itens inválidos na ${where}. Monte de novo.`;
+  const p = priceLine(menu, l.pick);
+  if (typeof p !== "string" && p.unitCents !== l.unitCents) return `O preço de ${p.name} mudou para ${(p.unitCents / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}. Tire o item da ${where} e adicione de novo.`;
+  return p;
+}
+
 /** Confere o rascunho: itens válidos, entrega dentro do raio, taxa pela tabela da loja. */
 export function checkDraft(raw: unknown, menu: Omit<MenuDoc, "categories">, delivery: { bands: DistanceBand[]; settings: DeliverySettings }): CheckedOrder | string {
   const d = raw as Partial<OrderDraft> | null;
@@ -83,10 +91,8 @@ export function checkDraft(raw: unknown, menu: Omit<MenuDoc, "categories">, deli
   // o preço de cada item sai do cardápio salvo, não da tela
   const lines: CheckedOrder["lines"] = [];
   for (const l of d.lines) {
-    if (!l || !Number.isInteger(l.qty) || l.qty < 1 || l.qty > 50 || !l.pick || typeof l.pick !== "object") return "Há itens inválidos na sacola. Monte de novo.";
-    const p = priceLine(menu, l.pick);
+    const p = checkLine(menu, l);
     if (typeof p === "string") return p;
-    if (p.unitCents !== l.unitCents) return `O preço de ${p.name} mudou para ${(p.unitCents / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}. Tire o item da sacola e adicione de novo.`;
     lines.push({ name: p.name, detail: p.detail, qty: l.qty, unitCents: p.unitCents });
   }
   const subtotalCents = lines.reduce((t, l) => t + l.qty * l.unitCents, 0);

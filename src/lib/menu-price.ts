@@ -20,6 +20,8 @@ export type MenuPick =
 export interface PricedLine {
   name: string;
   detail?: string;
+  /** de onde vem o preço (sabores, borda, adicionais), para a conta da mesa; a soma dá unitCents */
+  parts?: { label: string; cents: number }[];
   unitCents: number;
 }
 
@@ -29,17 +31,19 @@ function options(menu: Omit<MenuDoc, "categories">, product: Product, ids: strin
   const groups = menu.complements.filter((g) => product.complementGroupIds.includes(g.id));
   let cents = 0;
   const names: string[] = [];
+  const parts: { label: string; cents: number }[] = [];
   for (const g of groups) {
     const picked = g.options.filter((o) => ids.includes(o.id));
     if (picked.length > g.max) return null;
     for (const o of picked) {
       cents += o.priceCents;
       names.push(o.name);
+      parts.push({ label: o.name, cents: o.priceCents });
     }
   }
   // opção que não pertence a nenhum grupo do produto
   if (names.length !== new Set(ids).size) return null;
-  return { cents, names };
+  return { cents, names, parts };
 }
 
 /** Monta o item com nome, detalhe e preço. Devolve uma mensagem quando a escolha não vale. */
@@ -63,13 +67,22 @@ export function priceLine(menu: Omit<MenuDoc, "categories">, pick: MenuPick): Pr
       ...pick.drinks.map((d) => `refri: ${d}`),
       ...opts.names,
     ].join("; ");
-    return { name: product.name, detail: detail || undefined, unitCents: price(product) + flavors.reduce((t, f) => t + f!.extraCents, 0) + opts.cents };
+    const breakdown = [
+      { label: "combo", cents: price(product) },
+      ...(combo.fixed ?? []).map((label) => ({ label, cents: 0 })),
+      ...flavors.map((f, i) => ({ label: `pizza ${i + 1}: ${f!.name}`, cents: f!.extraCents })),
+      ...pick.drinks.map((d) => ({ label: `refri: ${d}`, cents: 0 })),
+      ...opts.parts,
+    ];
+    return { name: product.name, detail: detail || undefined, parts: breakdown, unitCents: price(product) + flavors.reduce((t, f) => t + f!.extraCents, 0) + opts.cents };
   }
 
   const note = (pick.note ?? "").trim().slice(0, 120);
   let base = price(product);
   let name = product.name;
   const parts: string[] = [];
+  let flavorText = "";
+  let crustPart: { label: string; cents: number } | null = null;
   if (product.isPizza) {
     const ids = pick.flavors?.length ? pick.flavors : [product.id];
     if (ids[0] !== product.id || ids.length > menu.pizzaRules.maxFlavors || new Set(ids).size !== ids.length) return `Monte a ${product.name} de novo.`;
@@ -81,18 +94,23 @@ export function priceLine(menu: Omit<MenuDoc, "categories">, pick: MenuPick): Pr
     base = pizzaPrice(list, menu.pizzaRules.pricing);
     if (list.length > 1) {
       name = `Pizza ${FLAVOR_WORD[list.length]}`;
-      parts.push(flavorLabel(list));
+      flavorText = flavorLabel(list);
+      parts.push(flavorText);
     }
     if (pick.crust) {
       const crust = activeCrusts(menu.pizzaRules).find((c) => c.id === pick.crust);
       if (!crust) return "A borda escolhida não está mais disponível.";
-      base += crust.priceCents;
-      parts.push(`borda de ${crust.name.toLowerCase()}`);
+      crustPart = { label: `borda de ${crust.name.toLowerCase()}`, cents: crust.priceCents };
+      parts.push(crustPart.label);
     }
   } else if ((pick.flavors?.length ?? 0) > 1 || pick.crust) {
     return `Monte ${product.name} de novo.`;
   }
+  const extras = [...(crustPart ? [crustPart] : []), ...opts.parts];
+  const baseCents = base;
+  base += crustPart?.cents ?? 0;
+  const breakdown = flavorText || extras.length ? [{ label: flavorText || "preço base", cents: baseCents }, ...extras] : undefined;
   parts.push(...opts.names);
   if (note) parts.push(`obs: ${note}`);
-  return { name, detail: parts.join("; ") || undefined, unitCents: base + opts.cents };
+  return { name, detail: parts.join("; ") || undefined, ...(breakdown ? { parts: breakdown } : {}), unitCents: base + opts.cents };
 }

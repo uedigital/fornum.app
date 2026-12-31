@@ -2,7 +2,7 @@
 import base64, json, os, secrets, subprocess, time, urllib.request
 from playwright.sync_api import sync_playwright, expect
 
-BASE, DB = "http://localhost:3500", os.environ["TESTE_DB"]
+BASE, DB = f"http://localhost:{os.environ.get('PORTA', '3500')}", os.environ["TESTE_DB"]
 STORE = "hugos-pizza"
 SHOTS = os.environ.get("TESTE_FOTOS", "/tmp/mesas")
 os.makedirs(SHOTS, exist_ok=True)
@@ -85,7 +85,8 @@ with sync_playwright() as p:
     def launch(pg, note=""):
         pg.get_by_role("button", name="Lançar pedido").click()
         pg.get_by_role("searchbox", name="Buscar produto").fill("coca")
-        pg.locator(".picker-item").first.click()
+        pg.locator(".no-product").first.click()
+        pg.locator(".no-builder").get_by_role("button", name="Adicionar", exact=False).click()
         if note:
             pg.get_by_label("Observação para a cozinha", exact=False).fill(note)
         pg.get_by_role("button", name="Enviar para a cozinha", exact=False).click()
@@ -110,7 +111,8 @@ with sync_playwright() as p:
 
     tab = sql("select id from table_tabs where status = 'aberta'")
     price = int(sql(f"select total_cents from orders where code = '{codes[0]}'"))
-    body = {"acao": "lancar", "comanda": tab, "chave": "envio-repetido-1", "itens": [{"pid": "b-coca", "qty": 1}]}
+    coca = int(sql(f"select items->0->>'unitCents' from orders where code = '{codes[0]}'"))
+    body = {"acao": "lancar", "comanda": tab, "chave": "envio-repetido-1", "itens": [{"pick": {"kind": "item", "productId": "b-coca"}, "qty": 1, "unitCents": coca}]}
     ok(admin.request.post(api, data=body).status == 200 and admin.request.post(api, data=body).status == 200, "mesmo envio duas vezes")
     ok(sql("select count(*) from orders where tab_id is not null") == "3", "envio repetido não duplica a rodada")
 
@@ -190,6 +192,115 @@ with sync_playwright() as p:
 
     log = sql("select string_agg(action || ':' || email, ' ' order by id) from access_log where action like 'mesa%' or action like 'comanda%'")
     ok(log.count("mesa_aberta") == 3 and log.count("comanda_fechada") == 2 and "comanda_cancelada:admin@exemplo.test" in log, "registro de acessos")
+
+    # ---------- meio a meio, borda e adicional ----------
+    ed = admin.new_page()
+    ed.on("pageerror", lambda e: errors.append(str(e)))
+    ed.goto(BASE + "/loja/cardapio")
+    ed.get_by_role("button", name="Sabores e bordas").click()
+    ed.get_by_role("button", name="Até 2", exact=True).click()
+    ed.get_by_role("button", name="Nova borda").click()
+    ed.get_by_placeholder("Ex.: Catupiry").fill("Catupiry")
+    ed.get_by_role("button", name="Salvar regras da pizza").click()
+    expect(ed.get_by_role("button", name="Regras salvas")).to_be_visible()
+    PIZZA, HALF = "Pizza Marguerita (mozzarella e tomate cereja)", "g-matriciana"
+    SAUCE, CRUST = "Pote de 70 ml de requeijão Catupiry", "borda de catupiry"
+    brl = lambda t: int("".join(c for c in t.rsplit("R$", 1)[1] if c.isdigit()))
+
+    # o preço que o cliente vê no cardápio para essa montagem
+    shop = anon.new_page()
+    shop.on("pageerror", lambda e: errors.append(str(e)))
+    shop.goto(BASE + f"/c/{STORE}")
+    shop.wait_for_load_state("networkidle")
+    shop.locator(".cx-cookies-actions button", has_text="Rejeitar").click()
+    if shop.get_by_role("button", name="Entendi").is_visible():
+        shop.get_by_role("button", name="Entendi").click()
+    shop.locator(".cx-item", has_text=PIZZA).first.click()
+    shop.locator(".cx-flavors + label select").select_option(HALF)
+    shop.locator("label.cx-opt", has_text="Borda de catupiry").click()
+    shop.locator("label.cx-opt", has_text=SAUCE).click()
+    expect(shop.locator(".cx-cta .num")).not_to_have_text("R$ 0,00")
+    menu_price = brl(shop.locator(".cx-cta .num").inner_text())
+    ok(menu_price > 0, f"cardápio cobra {menu_price} pela montagem")
+
+    def build(pg):
+        pg.get_by_role("searchbox", name="Buscar produto").fill("marguerita (mozz")
+        pg.locator(".no-product").first.click()
+        b = pg.locator(".no-builder")
+        b.get_by_label("2º sabor", exact=False).select_option(HALF)
+        b.get_by_label("Borda").select_option(label=b.get_by_label("Borda").locator("option").nth(1).inner_text())
+        b.get_by_text(SAUCE, exact=False).click()
+        return b
+
+    # balcão: mesmo seletor, mesmo preço
+    board.goto(BASE + "/loja/pedidos")
+    board.get_by_role("button", name="Novo pedido").first.click()
+    ok(brl(build(board).get_by_role("button", name="Adicionar", exact=False).inner_text()) == menu_price, "no balcão a montagem custa o mesmo")
+
+    cel = admin.new_page()
+    cel.on("pageerror", lambda e: errors.append(str(e)))
+    cel.set_viewport_size({"width": 360, "height": 740})
+    cel.goto(BASE + "/loja/mesas")
+    tile(cel, 3).click()
+    cel.get_by_role("button", name="Abrir mesa 3").click()
+    cel.get_by_role("button", name="Lançar pedido").click()
+    b3 = build(cel)
+    b3.get_by_label("Observação").fill("bem assada")
+    b3.get_by_role("button", name="Mais").click()
+    add = b3.get_by_role("button", name="Adicionar", exact=False)
+    ok(brl(add.inner_text()) == 2 * menu_price, "na mesa a montagem custa o mesmo, vezes 2")
+    no_scroll(cel, "montagem do item em 360px", "main, .table-panel, .no-builder")
+    add.click()
+    expect(cel.locator(".round-line .item-parts li")).to_have_count(3)
+    no_scroll(cel, "rodada em 360px", "main, .table-panel, .round-line")
+    cel.locator(".round-lines").scroll_into_view_if_needed()
+    cel.screenshot(path="/tmp/mesa-lancamento.png")
+    cel.get_by_role("button", name="Enviar para a cozinha", exact=False).click()
+    expect(cel.get_by_text("foi para a cozinha", exact=False)).to_be_visible()
+
+    tab3 = sql("select id from table_tabs where status = 'aberta' and table_number = 3")
+    code3, total3, unit3 = sql(f"select code, total_cents, items->0->>'unitCents' from orders where tab_id = {tab3}").split("|")
+    ok(int(unit3) == menu_price and int(total3) == 2 * menu_price, "o servidor gravou o preço do cardápio")
+    ticket = k.locator(".ticket", has_text="Mesa 3")
+    for text in ("1/2 Pizza Marguerita", "1/2 Matriciana", CRUST, SAUCE, "bem assada"):
+        expect(ticket).to_contain_text(text, timeout=9000)
+    ok(True, "a cozinha vê sabores, borda, adicional e observação")
+    board.goto(BASE + "/loja/pedidos")
+    expect(board.get_by_text(CRUST, exact=False).first).to_be_visible(timeout=9000)
+    ok(True, "o gestor vê os detalhes")
+
+    fee = round(2 * menu_price * 0.1)
+    cel.get_by_role("button", name="Fechar conta").click()
+    bill = cel.locator(".bill-items")
+    for text in ("Pizza meia a meia", "1/2 Matriciana", CRUST, SAUCE):
+        expect(bill).to_contain_text(text)
+    values = bill.locator(".item-parts .num").all_inner_texts()
+    ok(sum(brl(v) for v in values) == 2 * menu_price, f"as linhas menores somam o item: {values}")
+    no_scroll(cel, "conta em 360px", "main, .table-panel, .bill-items")
+    cel.locator(".table-panel").screenshot(path="/tmp/mesa-conta.png")
+
+    # combinações inválidas
+    good = {"kind": "item", "productId": "q-marguerita", "flavors": ["q-marguerita", HALF], "options": ["m-catupiry"]}
+    good["crust"] = sql(f"select data->'pizzaRules'->'crusts'->0->>'id' from menus where store_slug = '{STORE}'")
+    send = lambda pick, price, n: admin.request.post(api, data={"acao": "lancar", "comanda": tab3, "chave": f"invalida-{n:04d}", "itens": [{"pick": pick, "qty": 1, "unitCents": price}]})
+    sweet = sql(f"select p->>'id' from menus, jsonb_array_elements(data->'products') p where store_slug = '{STORE}' and p->>'categoryId' = 'doces' limit 1")
+    bad = [
+        ("três sabores com o máximo em dois", {**good, "flavors": ["q-marguerita", HALF, "g-hugo"]}, menu_price),
+        ("pizza doce como segundo sabor", {**good, "flavors": ["q-marguerita", sweet]}, menu_price),
+        ("adicional de outro produto", {**good, "options": ["milho"]}, menu_price),
+        ("borda que não existe", {**good, "crust": "nao-existe"}, menu_price),
+        ("borda em bebida", {"kind": "item", "productId": "b-coca", "crust": good["crust"]}, coca),
+        ("preço adulterado", good, 100),
+    ]
+    for n, (what, pick, price) in enumerate(bad):
+        r = send(pick, price, n)
+        ok(r.status == 409 and r.json()["erro"], f"recusa {what}: {r.json().get('erro')}")
+    ok(sql(f"select count(*) from orders where tab_id = {tab3}") == "1", "nada inválido entrou na comanda")
+
+    cel.get_by_text("Dinheiro", exact=True).click()
+    cel.get_by_role("button", name="Conta paga, liberar mesa").click()
+    expect(cel.get_by_text("Mesa 3 fechada", exact=False)).to_be_visible()
+    ok(sql(f"select amount_cents from cash_entries where tab_id = {tab3}") == str(2 * menu_price + fee), f"caixa recebeu consumo mais serviço: {2 * menu_price + fee}")
 
     a.set_viewport_size({"width": 390, "height": 800})
     a.goto(BASE + "/loja/mesas")

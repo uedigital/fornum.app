@@ -102,7 +102,7 @@ export async function getDiningSettings(storeSlug: string = mock.store.slug) {
 }
 export async function getDining() {
   const [menu, flags] = await Promise.all([getMenu(), getFlags(mock.store.slug)]);
-  return { settings: diningOf(flags), products: menu.products, categories: menu.categories };
+  return { settings: diningOf(flags), products: menu.products, categories: menu.categories, menu };
 }
 
 export async function getCustomers(storeSlug: string) {

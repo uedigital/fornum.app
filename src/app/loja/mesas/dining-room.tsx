@@ -1,13 +1,15 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { IconCheck, IconPlus, IconSearch } from "@/components/icons";
+import { IconCheck } from "@/components/icons";
 import Link from "next/link";
 import { useDiningSettings } from "@/lib/store-settings";
+import type { MenuDoc } from "@/lib/menu-price";
 import { money } from "@/lib/money";
-import type { Category, DiningSettings, OrderItem, Product, TableSession } from "@/lib/types";
+import { ItemPicker, type Line } from "../pedidos/item-picker";
+import type { DiningSettings, OrderItem, TableSession } from "@/lib/types";
 
-const sum = (items: OrderItem[]) => items.reduce((t, i) => t + i.qty * i.unitCents, 0);
+const sum = (items: { qty: number; unitCents: number }[]) => items.reduce((t, i) => t + i.qty * i.unitCents, 0);
 const sessionTotal = (s: TableSession) => s.rounds.reduce((t, r) => t + sum(r.items), 0);
 const EVERY_MS = 5_000;
 
@@ -72,7 +74,7 @@ function useTabs() {
   return { tabs, offline, notice, busy, send };
 }
 
-export function DiningRoom({ settings: initialSettings, products, categories }: { settings: DiningSettings; products: Product[]; categories: Category[] }) {
+export function DiningRoom({ settings: initialSettings, menu }: { settings: DiningSettings; menu: MenuDoc }) {
   const settings = useDiningSettings(initialSettings);
   const { tabs, offline, notice, busy, send } = useTabs();
   const sessions = tabs ?? [];
@@ -169,7 +171,7 @@ export function DiningRoom({ settings: initialSettings, products, categories }: 
           ) : !session ? (
             <OpenTable key={sel} table={sel} busy={busy} onOpen={(guests) => void send({ acao: "abrir", mesa: sel, pessoas: guests })} />
           ) : (
-            <TableDetail key={session.id} session={session} settings={settings} products={products} categories={categories} busy={busy} send={send} />
+            <TableDetail key={session.id} session={session} settings={settings} menu={menu} busy={busy} send={send} />
           )}
         </aside>
       </div>
@@ -201,21 +203,29 @@ function OpenTable({ table, busy, onOpen }: { table: number; busy: boolean; onOp
 function TableDetail(props: {
   session: TableSession;
   settings: DiningSettings;
-  products: Product[];
-  categories: Category[];
+  menu: MenuDoc;
   busy: boolean;
   send: Send;
 }) {
-  const { session: s, settings, products, categories, busy, send } = props;
+  const { session: s, settings, menu, busy, send } = props;
   const [view, setView] = useState<"comanda" | "lancar" | "conta">(s.billRequested ? "conta" : "comanda");
-  const sellable = products.filter((p) => p.available && !p.combo);
   const [lines, setAllLines] = useState<RoundLine[]>([]);
+  const lineId = useRef(0);
   const setLines = (l: RoundLine[]) => {
     // rodada mudada é outro envio
     roundKey.current = "";
     setAllLines(l);
   };
-  const draft: OrderItem[] = lines.map((l) => ({ qty: l.qty, name: l.name, unitCents: l.unitCents, note: l.note.trim() || undefined, ...(l.drink ? { drink: true } : {}) }));
+  // montagem igual, com a mesma observação, soma na linha que já existe
+  const add = ({ pick, qty, name, detail, parts, unitCents }: Line) => {
+    const note = (pick.kind === "item" && pick.note?.trim()) || "";
+    const bare = pick.kind === "item" ? { ...pick, note: "" } : pick;
+    const key = JSON.stringify(bare);
+    const same = lines.find((x) => x.key === key && x.note === note);
+    setLines(same
+      ? lines.map((x) => (x === same ? { ...x, qty: x.qty + qty } : x))
+      : [...lines, { id: ++lineId.current, key, pick: bare, qty, name, detail, parts, unitCents, note }]);
+  };
   const [service, setService] = useState(settings.serviceFeeOn);
   const [split, setSplit] = useState(s.guests);
   const [method, setMethod] = useState("maquininha-credito");
@@ -252,11 +262,7 @@ function TableDetail(props: {
                     <span className="muted num">{r.at}</span>
                     <span className={`tag ${r.status === "cozinha" ? "tag--accent" : "tag--ok"}`}>{r.status === "cozinha" ? "Na cozinha" : r.status === "pronto" ? "Pronto" : "Servido"}</span>
                   </div>
-                  <ul>
-                    {r.items.map((i, k) => (
-                      <li key={k}><span className="num">{i.qty}x</span><span>{i.name}{i.note && <small> ({i.note})</small>}</span><span className="num">{money(i.qty * i.unitCents)}</span></li>
-                    ))}
-                  </ul>
+                  <ItemRows items={r.items} />
                   {r.status !== "servido" && <button type="button" className="btn btn--sm" disabled={busy} onClick={() => void send({ acao: "servido", comanda: s.id, codigo: r.orderCode })}>Marcar servido</button>}
                 </li>
               ))}
@@ -283,44 +289,47 @@ function TableDetail(props: {
           className="launch"
           onSubmit={async (e) => {
             e.preventDefault();
-            if (draft.length === 0) return;
+            if (lines.length === 0) return;
             roundKey.current ||= `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
-            const ok = await send({ acao: "lancar", comanda: s.id, chave: roundKey.current, itens: lines.map((l) => ({ pid: l.pid, qty: l.qty, note: l.note })) });
+            const ok = await send({ acao: "lancar", comanda: s.id, chave: roundKey.current, itens: lines.map((l) => ({ pick: l.pick, qty: l.qty, unitCents: l.unitCents, note: l.note })) });
             if (!ok) return;
             roundKey.current = "";
             setLines([]);
             setView("comanda");
           }}
         >
-          <ProductPicker products={sellable} categories={categories} lines={lines} setLines={setLines} />
+          <ItemPicker menu={menu} onAdd={add} />
           {lines.length > 0 && (
             <section aria-label="Esta rodada">
+              <h3 className="round-title">Esta rodada</h3>
               <ul className="round-lines">
                 {lines.map((l) => (
-                  <li key={l.pid} className="round-line">
+                  <li key={l.id} className="round-line">
                     <div className="round-line-top">
                       <strong>{l.name}</strong>
                       <span className="num">{money(l.unitCents * l.qty)}</span>
                       <span className="stepper">
-                        <button type="button" aria-label={`Tirar um ${l.name}`} onClick={() => setLines(bump(lines, l.pid, -1))}>−</button>
+                        <button type="button" aria-label={`Tirar um ${l.name}`} onClick={() => setLines(bump(lines, l.id, -1))}>−</button>
                         <span aria-live="polite">{l.qty}</span>
-                        <button type="button" aria-label={`Mais um ${l.name}`} onClick={() => setLines(bump(lines, l.pid, 1))}>+</button>
+                        <button type="button" aria-label={`Mais um ${l.name}`} onClick={() => setLines(bump(lines, l.id, 1))}>+</button>
                       </span>
                     </div>
+                    <Parts item={l} />
                     <input
                       className="input"
                       aria-label={`Observação para a cozinha: ${l.name}`}
                       placeholder="Observação para a cozinha (ex.: sem cebola)"
+                      maxLength={140}
                       value={l.note}
-                      onChange={(e) => setLines(lines.map((x) => (x.pid === l.pid ? { ...x, note: e.target.value } : x)))}
+                      onChange={(e) => setLines(lines.map((x) => (x === l ? { ...x, note: e.target.value } : x)))}
                     />
                   </li>
                 ))}
               </ul>
             </section>
           )}
-          <button type="submit" className="btn btn--primary" disabled={busy || draft.length === 0}>
-            Enviar para a cozinha{draft.length ? `, ${money(sum(draft))}` : ""}
+          <button type="submit" className="btn btn--primary" disabled={busy || lines.length === 0}>
+            Enviar para a cozinha{lines.length ? `, ${money(sum(lines))}` : ""}
           </button>
         </form>
       )}
@@ -328,6 +337,11 @@ function TableDetail(props: {
       {view === "conta" && (
         <div className="bill">
           {pending > 0 && <div className="notice">{pending === 1 ? "Uma rodada ainda está" : `${pending} rodadas ainda estão`} na cozinha. Dá para fechar mesmo assim.</div>}
+          {s.rounds.length > 0 && (
+            <section className="bill-items rounds" aria-label="Itens da conta">
+              <ItemRows items={s.rounds.flatMap((r) => r.items)} />
+            </section>
+          )}
           <dl className="kv">
             <dt>Consumo</dt><dd>{money(subtotal)}</dd>
             {settings.serviceFeeOn && (
@@ -373,75 +387,49 @@ function TableDetail(props: {
   );
 }
 
-// ---------- seletor de produtos do lançamento ----------
+// ---------- itens ----------
 
 interface RoundLine {
-  pid: string;
+  id: number;
+  /** montagem sem a observação, para juntar linhas iguais */
+  key: string;
+  pick: Line["pick"];
   name: string;
+  detail?: string;
+  parts?: Line["parts"];
   unitCents: number;
   qty: number;
   note: string;
-  drink: boolean;
 }
 
 /** soma (ou tira) da linha; chegando a zero, sai da rodada */
-function bump(lines: RoundLine[], pid: string, d: number): RoundLine[] {
-  return lines.flatMap((l) => (l.pid !== pid ? [l] : l.qty + d <= 0 ? [] : [{ ...l, qty: l.qty + d }]));
+function bump(lines: RoundLine[], id: number, d: number): RoundLine[] {
+  return lines.flatMap((l) => (l.id !== id ? [l] : l.qty + d <= 0 ? [] : [{ ...l, qty: l.qty + d }]));
 }
 
-/** busca sem acento e sem diferença de maiúsculas */
-const fold = (t: string) => t.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
-
-function ProductPicker({ products, categories, lines, setLines }: { products: Product[]; categories: Category[]; lines: RoundLine[]; setLines: (l: RoundLine[]) => void }) {
-  const [q, setQ] = useState("");
-  const cats = categories.filter((c) => products.some((p) => p.categoryId === c.id)).sort((a, b) => a.position - b.position);
-  const [cat, setCat] = useState(cats[0]?.id ?? "");
-  const term = fold(q.trim());
-  const shown = term
-    ? products.filter((p) => fold(`${p.name} ${p.description}`).includes(term))
-    : products.filter((p) => p.categoryId === cat);
-  const catName = (id: string) => categories.find((c) => c.id === id)?.short ?? "";
-  const qtyOf = (pid: string) => lines.find((l) => l.pid === pid)?.qty ?? 0;
-  const add = (p: Product) =>
-    setLines(
-      qtyOf(p.id)
-        ? bump(lines, p.id, 1)
-        : [...lines, { pid: p.id, name: p.name, unitCents: p.promoPriceCents ?? p.priceCents, qty: 1, note: "", drink: p.categoryId === "bebidas" }],
-    );
-
+/** sabores, borda e adicionais, com o valor de cada um na quantidade da linha (a soma fecha com o item) */
+function Parts({ item }: { item: { qty: number; detail?: string; parts?: { label: string; cents: number }[] } }) {
+  if (!item.parts) return item.detail ? <small className="item-detail">{item.detail}</small> : null;
   return (
-    <div className="picker">
-      <div className="picker-search">
-        <IconSearch size={16} />
-        <input className="input" type="search" placeholder="Buscar pelo nome do produto" aria-label="Buscar produto" value={q} onChange={(e) => setQ(e.target.value)} />
-      </div>
-      {!term && (
-        <div className="picker-cats" role="group" aria-label="Categorias">
-          {cats.map((c) => (
-            <button key={c.id} type="button" aria-pressed={cat === c.id} onClick={() => setCat(c.id)}>
-              {c.short}
-            </button>
-          ))}
-        </div>
-      )}
-      <ul className="picker-list" aria-label={term ? `Resultados para ${q}` : "Produtos da categoria"}>
-        {shown.length === 0 && <li className="picker-empty">Nada encontrado para “{q}”. Confira a escrita ou procure pela categoria.</li>}
-        {shown.map((p) => {
-          const n = qtyOf(p.id);
-          return (
-            <li key={p.id}>
-              <button type="button" className="picker-item" onClick={() => add(p)} aria-label={`Adicionar ${p.name}, ${money(p.promoPriceCents ?? p.priceCents)}${n ? `, já tem ${n} na rodada` : ""}`}>
-                <strong>{p.name}</strong>
-                {(term || p.description) && <small>{term ? `${catName(p.categoryId)}${p.description ? `: ${p.description}` : ""}` : p.description}</small>}
-                <span className="price">
-                  {money(p.promoPriceCents ?? p.priceCents)}
-                  {n > 0 ? <span className="badge">{n}</span> : <IconPlus size={16} />}
-                </span>
-              </button>
-            </li>
-          );
-        })}
-      </ul>
-    </div>
+    <ul className="item-parts">
+      {item.parts.map((p, k) => (
+        <li key={k}><span>{p.label}</span>{p.cents > 0 && <span className="num">{money(p.cents * item.qty)}</span>}</li>
+      ))}
+    </ul>
+  );
+}
+
+function ItemRows({ items }: { items: OrderItem[] }) {
+  return (
+    <ul className="item-rows">
+      {items.map((i, k) => (
+        <li key={k}>
+          <span className="num">{i.qty}x</span>
+          <span>{i.name}{i.note && <small> ({i.note})</small>}</span>
+          <span className="num">{money(i.qty * i.unitCents)}</span>
+          <Parts item={i} />
+        </li>
+      ))}
+    </ul>
   );
 }

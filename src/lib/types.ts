@@ -203,6 +203,9 @@ export interface OrderItem {
   name: string;
   unitCents: Cents;
   note?: string;
+  /** comanda de mesa: sabores, borda e adicionais, e quanto cada um pesa no preço */
+  detail?: string;
+  parts?: { label: string; cents: Cents }[];
   /** item do iFood sem par no cardápio do Fornum (cardápios podem ser diferentes): só fica fora do custo por produto */
   unlinked?: boolean;
   /** bebida não vai para a tela da cozinha: sai pelo balcão */

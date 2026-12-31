@@ -3,10 +3,10 @@
 
 import type postgres from "postgres";
 import { ready } from "@/lib/db";
-import type { MenuDoc } from "@/lib/menu-price";
+import type { MenuDoc, MenuPick } from "@/lib/menu-price";
 import { money } from "@/lib/money";
 import type { DiningSettings, OrderItem, TableSession } from "@/lib/types";
-import { newStaffCode, setOrderStatus } from "./orders";
+import { checkLine, newStaffCode, setOrderStatus } from "./orders";
 
 /** Erro que a tela mostra como está. */
 export class TabError extends Error {}
@@ -68,22 +68,21 @@ async function lockOpen(tx: postgres.TransactionSql, storeSlug: string, tabId: s
   return t;
 }
 
-export interface RoundInput { pid: string; qty: number; note?: string }
+export interface RoundInput { pick: MenuPick; qty: number; unitCents: number; note?: string }
 
 /**
- * Lança uma rodada: vira um pedido Em preparo. O preço sai do cardápio salvo, não da tela.
+ * Lança uma rodada: vira um pedido Em preparo. Sabores, borda, adicionais e preço passam pela mesma conferência dos outros pedidos.
  * `key` identifica o envio: repetir o mesmo (rede ruim, toque duplo) não duplica.
  */
 export async function addRound(storeSlug: string, tabId: string, key: string, input: RoundInput[], menu: MenuDoc, by: string): Promise<{ code: string; table: number }> {
   const items = input.map((l) => {
-    const p = menu.products.find((x) => x.id === l?.pid && !x.combo);
-    if (!p || !Number.isInteger(l.qty) || l.qty < 1 || l.qty > 50) throw new TabError("Há um item inválido na rodada. Monte de novo.");
-    if (!p.available) throw new TabError(`${p.name} está em falta agora. Tire da rodada.`);
+    // a observação vai à parte, para a cozinha destacar
+    const pick = l?.pick?.kind === "item" ? { ...l.pick, note: "" } : l?.pick;
+    const p = checkLine(menu, l && { ...l, pick }, "rodada");
+    if (typeof p === "string") throw new TabError(p);
     const note = typeof l.note === "string" ? l.note.trim().slice(0, 140) : "";
-    return {
-      qty: l.qty, name: p.name, unitCents: p.promoPriceCents ?? p.priceCents, drink: p.categoryId === "bebidas",
-      pick: { kind: "item", productId: p.id }, ...(note ? { note } : {}),
-    };
+    const drink = menu.products.find((x) => x.id === pick.productId)?.categoryId === "bebidas";
+    return { qty: l.qty, name: p.name, unitCents: p.unitCents, drink, pick, ...(p.detail ? { detail: p.detail } : {}), ...(p.parts ? { parts: p.parts } : {}), ...(note ? { note } : {}) };
   });
   const sql = await database();
   const fresh = await newStaffCode(storeSlug, "M");

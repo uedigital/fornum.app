@@ -1,0 +1,21 @@
+/* itens da rodada: sabores, borda e adicionais em linhas menores abaixo do nome */
+.table-panel { overflow-x: clip; }
+.launch .no-picker { border-top: 0; padding-top: 0; }
+.launch select, .launch .input { min-width: 0; max-width: 100%; }
+.round-title { margin: 0 0 6px; font-size: var(--t-md); }
+.round-line-top strong { min-width: 0; overflow-wrap: anywhere; }
+.rounds ul.item-rows li { grid-template-columns: 28px minmax(0, 1fr) auto; }
+.item-rows > li > span { min-width: 0; overflow-wrap: anywhere; }
+.rounds ul.item-parts, .item-parts { grid-column: 2 / -1; list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; font-size: var(--t-xs); color: var(--muted); }
+.rounds ul.item-parts li, .item-parts li { display: flex; justify-content: space-between; gap: 8px; }
+.item-parts li > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.item-detail { grid-column: 2 / -1; color: var(--muted); font-size: var(--t-xs); }
+.bill-items { gap: 0; }
+/* no celular a lista rola junto com a página, sem rolagem dentro de rolagem */
+@media (max-width: 640px) { .launch .no-products { max-height: none; } }
+/* em 360px os três botões da mesa dividem a largura */
+.table-detail > .seg { display: flex; }
+.table-detail > .seg .btn { flex: 1 1 auto; min-width: 0; padding-inline: 6px; white-space: normal; }
+.table-detail .num, .launch .no-product .num { white-space: nowrap; }
+/* em uma coluna só, o painel cresce com a página em vez de rolar por dentro */
+@media (max-width: 1100px) { .table-panel { position: static; max-height: none; } }
