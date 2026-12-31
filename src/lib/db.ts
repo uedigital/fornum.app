@@ -3,6 +3,7 @@
 // Sem a variável, as funções devolvem null e o protótipo segue com dados de exemplo.
 
 import postgres from "postgres";
+import { createHash } from "node:crypto";
 
 type Sql = ReturnType<typeof postgres>;
 const g = globalThis as typeof globalThis & { __fornumSql?: Sql; __fornumSchema?: Promise<void> };
@@ -14,7 +15,7 @@ export function db(): Sql | null {
     const local = /localhost|127\.0\.0\.1/.test(url);
     // pooler do Supabase (porta 6543) não aceita prepared statements
     // a Vercel põe parâmetros extras no endereço (sslmode, supa); o SSL vai pela opção abaixo
-    g.__fornumSql = postgres(url.split("?")[0], { onnotice: () => {}, prepare: false, max: 3, idle_timeout: 20, ssl: local ? false : "require" });
+    g.__fornumSql = postgres(url.split("?")[0], { onnotice: () => {}, prepare: false, max: 3, idle_timeout: 20, ssl: local ? false : "require", connection: { idle_in_transaction_session_timeout: 15000 } });
   }
   return g.__fornumSql;
 }
@@ -26,12 +27,26 @@ export function db(): Sql | null {
 export async function ready(): Promise<Sql | null> {
   const sql = db();
   if (!sql) return null;
-  // vários servidores sobem juntos depois de um deploy: a trava garante que só um cria as tabelas por vez
-  g.__fornumSchema ??= sql
-    .begin(async (tx) => {
+  // vários servidores sobem juntos depois de um deploy: a trava garante que só um cria as tabelas por vez.
+  // Se a versão gravada já é a atual, não roda DDL nenhuma: "alter table" trava a tabela inteira
+  // e, preso atrás de uma transação aberta, fazia todas as outras consultas esperarem.
+  g.__fornumSchema ??= schemaIsCurrent(sql)
+    .then((ok) => ok ? undefined : sql.begin(async (tx) => {
       await tx`select pg_advisory_xact_lock(724001)`;
-      await tx.unsafe(
-      `
+      await tx`set local lock_timeout = '4s'`;
+      await tx.unsafe(SCHEMA);
+      await tx`insert into fornum_schema (id, version) values (1, ${SCHEMA_VERSION}) on conflict (id) do update set version = excluded.version, applied_at = now()`;
+    }).then(() => undefined))
+    .catch((e) => {
+      g.__fornumSchema = undefined;
+      throw e;
+    });
+  await g.__fornumSchema;
+  return sql;
+}
+
+const SCHEMA = `
+      create table if not exists fornum_schema (id integer primary key, version text not null, applied_at timestamptz not null default now());
       create table if not exists customers (
         id uuid primary key default gen_random_uuid(),
         store_slug text not null,
@@ -708,14 +723,14 @@ export async function ready(): Promise<Sql | null> {
           alter table orders add constraint orders_type_check check (type in ('delivery', 'retirada', 'mesa'));
         end if;
       end $$;
-      `,
-      );
-    })
-    .then(() => undefined)
-    .catch((e) => {
-      g.__fornumSchema = undefined;
-      throw e;
-    });
-  await g.__fornumSchema;
-  return sql;
+      `;
+const SCHEMA_VERSION = createHash("sha256").update(SCHEMA).digest("hex").slice(0, 16);
+
+async function schemaIsCurrent(sql: Sql): Promise<boolean> {
+  try {
+    const r = await sql`select version from fornum_schema where id = 1`;
+    return r[0]?.version === SCHEMA_VERSION;
+  } catch {
+    return false; // tabela ainda não existe
+  }
 }
