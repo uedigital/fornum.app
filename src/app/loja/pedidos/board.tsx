@@ -1311,7 +1311,7 @@ function OrderCard({ o, now, selected, onPick, courier }: { o: Order; now: numbe
         {o.channel && o.channel !== "proprio" && <span className="tag tag--accent">{x ? `${appName(x)} #${x.displayId}` : o.channel === "ifood" ? "iFood" : "99Food"}</span>}
         {x?.deliveredBy === "IFOOD" && <span className="tag">Entrega {appName(x)}{x.pickupCode ? `, coleta ${x.pickupCode}` : ""}</span>}
         {x?.deliveredBy === "MERCHANT" && <span className="tag">Entrega própria</span>}
-        {x && o.type === "retirada" && x.pickupCode && <span className="tag">Coleta {x.pickupCode}</span>}
+        {x && o.type === "retirada" && x.pickupCode && <span className="tag">{x.app ? "Código de retirada" : "Coleta"} {x.pickupCode}</span>}
         {x?.waiting && <span className="tag tag--muted">Aguardando {art(x).o} {appName(x)}</span>}
         {o.status === "preparo" && x?.autoReadyAt && <AutoReady at={x.autoReadyAt} className="tag tag--muted" />}
         {x?.ready?.failed && <span className="tag tag--alert">Não avisado {art(x).ao} {appName(x)}</span>}
