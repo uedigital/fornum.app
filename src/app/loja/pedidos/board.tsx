@@ -1,7 +1,7 @@
 "use client";
 
 import { appName, art, appOf, type MarketApp } from "@/lib/delivery-apps/apps";
-import { createContext, useContext, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { renewText } from "@/lib/whatsapp/types";
@@ -22,7 +22,9 @@ import { openChannel, type LojaMsg } from "@/lib/channel";
 import { useDiningSettings } from "@/lib/store-settings";
 import { clock, lateBy, orderPayment, realNow } from "@/lib/order-format";
 import { CancelIfoodDialog, FinishIfoodDialog, IfoodPickup } from "./ifood-parts";
-import { PrintComanda } from "./comanda";
+import { AutoPrint, PrintComanda } from "./comanda";
+import { claimPrint, readPrintPrefs, usePrintPrefs } from "./print-prefs";
+import { PrintSettingsDialog } from "./print-settings";
 import { AutoReady, setServerNow } from "./auto-ready";
 import { scheduleText } from "@/lib/hours";
 import type {
@@ -428,9 +430,17 @@ export interface BoardProps {
   dining: DiningSettings;
   /** a loja como o cliente vê agora (horário salvo, aberta ou pausada pelo quadro) */
   clock: StoreClock;
+  /** endereço público da loja, para o atalho de impressão (vazio sem domínio) */
+  storeUrl: string;
 }
 
-export function Board({ initial, products, menu, bands, settings, whatsapp, wa, store, dining, clock: initialClock }: BoardProps) {
+export function Board({ initial, products, menu, bands, settings, whatsapp, wa, store, dining, clock: initialClock, storeUrl }: BoardProps) {
+  // impressão automática: códigos que este computador deve imprimir assim que saírem de Em análise, e a fila
+  const toPrint = useRef<Set<string>>(new Set());
+  const [printQueue, setPrintQueue] = useState<Order[]>([]);
+  const printNext = useCallback(() => setPrintQueue((q) => q.slice(1)), []);
+  const printPrefs = usePrintPrefs();
+  const [printOpen, setPrintOpen] = useState(false);
   const inbox = useInbox(wa.enabled, wa.connected);
   const [newOpen, setNewOpen] = useState(false);
   const diningNow = useDiningSettings(dining);
@@ -520,6 +530,7 @@ export function Board({ initial, products, menu, bands, settings, whatsapp, wa, 
       const res = await fetch(`/api/pedidos/${appOf(o.ifood)}/${encodeURIComponent(o.code)}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ loja: store.slug, acao, motoboy }) });
       if (!res.ok) return setToast(((await res.json().catch(() => ({}))) as { erro?: string }).erro ?? `Não foi possível gravar ${o.code}.`);
       const { naoAvisado } = (await res.json().catch(() => ({}))) as { naoAvisado?: boolean };
+      if (acao === "aceitar") toPrint.current.add(o.code);
       setToast(naoAvisado ? `${o.code} pronto, mas ${art(o.ifood).o} ${appName(o.ifood)} não foi avisado. O Fornum vai tentar de novo.` : acao === "entregue" ? `${o.code} finalizado.` : acao === "finalizar" ? `${o.code} finalizado só no Fornum.` : o.ifood?.app ? `${o.code}: a ${appName(o.ifood)} foi avisada.` : `${o.code}: enviado ao iFood, aguardando a confirmação.`);
       if (acao === "despachar" && motoboy) setSent({ orderId: o.id, courierId: motoboy });
       pullNow.current();
@@ -549,8 +560,25 @@ export function Board({ initial, products, menu, bands, settings, whatsapp, wa, 
         return setToast(`${o.code}: aceite o pedido primeiro.`);
       }
     }
+    // o que sair de Em análise por este computador é impresso aqui
+    const st = stateRef.current;
+    if (a.t === "accept" || (a.t === "move" && a.to !== "cancelado")) {
+      const o = st.orders.find((x) => x.id === a.id);
+      if (o?.status === "analise") toPrint.current.add(o.code);
+    } else if (a.t === "toggleAuto" && !st.auto) {
+      for (const o of st.orders) if (o.status === "analise" && !o.ifood) toPrint.current.add(o.code);
+    } else if (a.t === "arrive" && (st.auto || a.order.type === "mesa")) toPrint.current.add(a.order.code);
     rawDispatch(a);
   };
+
+  useEffect(() => {
+    const ready = [...s.orders, ...s.finalized].filter((o) => o.status !== "analise" && toPrint.current.has(o.code));
+    if (!ready.length) return;
+    for (const o of ready) toPrint.current.delete(o.code);
+    if (!readPrintPrefs().auto) return;
+    const fresh = ready.filter((o) => claimPrint(store.slug, o.code));
+    if (fresh.length) setPrintQueue((q) => [...q, ...fresh]);
+  }, [s.orders, s.finalized, store.slug]);
 
   // relógio: 1 min real por minuto; na simulação, 1 min a cada 1,5 s
   // sem exemplo, vale o relógio de Brasília
@@ -621,6 +649,8 @@ export function Board({ initial, products, menu, bands, settings, whatsapp, wa, 
   const seenRef = useRef<Set<string>>(new Set(initial.orders.map((o) => o.code)));
   const [liveOn, setLiveOn] = useState<boolean | null>(null);
   const ifoodSeen = useRef<Map<string, string>>(new Map());
+  // o que já estava na primeira busca é pedido antigo: não imprime sozinho
+  const firstPullDone = useRef(false);
   useEffect(() => {
     let stop = false;
     const pull = async () => {
@@ -679,6 +709,8 @@ export function Board({ initial, products, menu, bands, settings, whatsapp, wa, 
             continue;
           }
           seenRef.current.add(o.code);
+          // chegou com o quadro aberto: imprime se já veio aceito; iFood/99Food, quando for aceito (o aceite automático é no servidor)
+          if (firstPullDone.current && (o.status !== "analise" || o.ifood || stateRef.current.auto)) toPrint.current.add(o.code);
           dispatch({ t: "live", order: o });
           if (o.ifood && (o.status !== "analise" || o.ifood.waiting)) {
             // já aceito sozinho pelo iFood: um aviso só (e só para o que acabou de chegar)
@@ -686,6 +718,7 @@ export function Board({ initial, products, menu, bands, settings, whatsapp, wa, 
           } else if (!ownCodes.current.has(o.code) && o.origin !== "balcao" && o.origin !== "telefone" && o.origin !== "mesa") ring();
           setToast(`Novo pedido ${o.code}, ${o.customerName}, ${money(o.totalCents)}`);
         }
+        if (!stop) firstPullDone.current = true;
       } catch {
         /* sem rede: tenta de novo */
       }
@@ -915,7 +948,9 @@ export function Board({ initial, products, menu, bands, settings, whatsapp, wa, 
               </button>
             ))}
           </div>
+          {printPrefs.auto && <span className="tag tag--ok">Impressão automática ligada</span>}
           <div className="board-actions">
+            <button type="button" className="btn btn--ghost" onClick={() => setPrintOpen(true)}>Impressão</button>
             <span className={`status-pill${store_.open ? "" : " status-pill--off"}`}>{storeLabel(store_)}</span>
             <button type="button" className="btn btn--ghost" disabled={storeBusy} onClick={() => (store_.open ? setCloseOpen(true) : void setStoreState("abrir"))}>
               {store_.open ? "Fechar loja" : "Abrir loja"}
@@ -1188,6 +1223,8 @@ export function Board({ initial, products, menu, bands, settings, whatsapp, wa, 
           }}
         />
       )}
+      {printQueue[0] && <AutoPrint key={printQueue[0].code} order={printQueue[0]} onDone={printNext} />}
+      {printOpen && <PrintSettingsDialog storeUrl={storeUrl} onClose={() => setPrintOpen(false)} />}
       {newOpen && (
         <NewOrderDialog
           storeSlug={store.slug}

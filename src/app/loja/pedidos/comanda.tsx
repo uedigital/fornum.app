@@ -6,6 +6,7 @@ import { appName } from "@/lib/delivery-apps/apps";
 import { money } from "@/lib/money";
 import { clock, dueCents, orderPayment } from "@/lib/order-format";
 import type { Order, OrderItem } from "@/lib/types";
+import { usePrintPrefs } from "./print-prefs";
 
 /** Largura da bobina em mm: 80 ou 58. */
 const PAPER: 80 | 58 = 80;
@@ -75,9 +76,35 @@ export function PrintComanda({ order: o }: { order: Order }) {
   return (
     <>
       <button type="button" className="btn btn--block" onClick={() => setJob((n) => n + 1)}>Imprimir comanda</button>
-      {job > 0 && createPortal(<Comanda order={o} info={info} />, document.body)}
+      {job > 0 && createPortal(<Vias order={o} info={info} />, document.body)}
     </>
   );
+}
+
+/** Impressão automática de um pedido da fila: imprime, espera um pouco e chama o próximo. */
+export function AutoPrint({ order, onDone }: { order: Order; onDone: () => void }) {
+  const info = useContext(ComandaContext);
+  const [shown, setShown] = useState(true);
+  useEffect(() => {
+    const hide = () => setShown(false); // some logo, para não sair junto de uma impressão manual
+    let next = 0;
+    const start = window.setTimeout(() => {
+      window.addEventListener("afterprint", hide);
+      try { window.print(); } finally { next = window.setTimeout(onDone, 1500); }
+    }, 100);
+    return () => {
+      window.clearTimeout(start);
+      window.clearTimeout(next);
+      window.removeEventListener("afterprint", hide);
+    };
+  }, [onDone]);
+  return shown ? createPortal(<Vias order={order} info={info} />, document.body) : null;
+}
+
+/** As vias configuradas neste computador, uma por página no mesmo trabalho de impressão. */
+function Vias({ order, info }: { order: Order; info: Info }) {
+  const { vias } = usePrintPrefs();
+  return <>{Array.from({ length: vias }, (_, n) => <Comanda key={n} order={order} info={info} />)}</>;
 }
 
 function Row({ label, value, className }: { label: React.ReactNode; value: React.ReactNode; className?: string }) {
