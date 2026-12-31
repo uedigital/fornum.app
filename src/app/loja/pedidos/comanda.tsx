@@ -180,7 +180,7 @@ function Comanda({ order: o, info }: { order: PrintOrder; info: Info }) {
             <>
               <p className="comanda-inv comanda-box">COBRAR {at.toUpperCase()} {money(dueCents(o))}</p>
               {!!x && x.payment.prepaidCents > 0 && <p>Já pago no app: {money(x.payment.prepaidCents)}</p>}
-              {pay.method === "dinheiro" && <p className="comanda-big">{pay.changeForCents ? `Troco para ${money(pay.changeForCents)}` : "Sem troco"}</p>}
+              {pay.method === "dinheiro" && !!pay.changeForCents && <p className="comanda-big">Troco para {money(pay.changeForCents)}</p>}
             </>
           )}
         </>
