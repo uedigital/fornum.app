@@ -25,7 +25,7 @@ const patch = (code: string, status: "pronto" | "preparo", loja: string) =>
   fetch(`/api/pedidos/${encodeURIComponent(code)}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ loja, status }) }).catch(() => undefined);
 
 export function Kds({ initialOrders, initialNow, dining, storeSlug, account, canBack = true }: { initialOrders: Order[]; initialNow: number; dining: DiningSettings; storeSlug: string; account?: React.ReactNode; canBack?: boolean }) {
-  const [diningNow] = useDiningSettings(dining);
+  const diningNow = useDiningSettings(dining);
   const [orders, setOrders] = useState(initialOrders);
   const [now, setNow] = useState(initialNow);
   const [linked, setLinked] = useState(false);

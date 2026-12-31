@@ -13,7 +13,7 @@ import { sectionsFor } from "@/lib/sections";
 /** role vazio = ainda carregando: esconde o que é só do Administrador. */
 export function StoreNav({ storeName, city, slug, dining, account, role }: { storeName: string; city: string; slug: string; dining: DiningSettings; account?: React.ReactNode; role?: Role }) {
   const path = usePathname();
-  const [d] = useDiningSettings(dining);
+  const d = useDiningSettings(dining);
   return (
     <header className="topbar">
       <Link href="/loja" className="brand" aria-label="Fornum, início">

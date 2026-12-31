@@ -346,8 +346,11 @@ export interface CourierLocation {
   kmFromStore: number;
 }
 
-/** Configuração do salão (tabela dining_settings). */
+/** Formas de atendimento da loja e salão (store_settings, chave "dining"). */
 export interface DiningSettings {
+  /** ao menos um dos dois fica ligado */
+  delivery: boolean;
+  pickup: boolean;
   /** consumo local ligado? Cada loja decide; quem não tem salão deixa desligado. */
   enabled: boolean;
   /** mesas numeradas de 1 até este número: começa em 100, mínimo 1, máximo 999 */

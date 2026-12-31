@@ -9,7 +9,7 @@ import { onlinePayOn } from "@/lib/payments/mercadopago";
 import { menuUrl, storeBase } from "@/lib/store-url";
 import { StoreInfo } from "./store-info";
 import { storeClock } from "@/lib/data/schedule";
-import { coverOf, getFlags, logoOf, marketingOf } from "@/lib/data/flags";
+import { coverOf, diningOf, getFlags, logoOf, marketingOf } from "@/lib/data/flags";
 import { rouletteOffer } from "@/lib/data/roulette";
 import { Menu } from "./menu";
 
@@ -22,7 +22,7 @@ export async function generateMetadata({ params }: PageProps<"/c/[loja]">): Prom
   const origin = `${h.get("x-forwarded-proto") ?? "https"}://${h.get("host")}`;
   const url = menuUrl(store.slug, origin);
   const title = mk.seoTitle || autoTitle(store.name, city);
-  const description = mk.seoDescription || autoDescription(store.name, city, flags.address, onlinePayOn(store));
+  const description = mk.seoDescription || autoDescription(store.name, city, flags.address, onlinePayOn(store), diningOf(flags));
   const cover = coverOf(loja, flags);
   const image = cover ? new URL(cover, storeBase(store.slug, origin)).toString() : undefined;
   return {
@@ -57,6 +57,7 @@ async function Loaded({ params }: { params: Promise<{ loja: string }> }) {
     <StoreInfo
       store={store}
       online={onlinePayOn(store)}
+      offers={diningOf(flags)}
       address={flags.address}
       hours={flags.hours}
       bands={delivery.bands}

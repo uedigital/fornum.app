@@ -433,7 +433,7 @@ export interface BoardProps {
 export function Board({ initial, products, menu, bands, settings, whatsapp, wa, store, dining, clock: initialClock }: BoardProps) {
   const inbox = useInbox(wa.enabled, wa.connected);
   const [newOpen, setNewOpen] = useState(false);
-  const [diningNow] = useDiningSettings(dining);
+  const diningNow = useDiningSettings(dining);
   const params = useSearchParams();
   const estado = params.get("estado");
   const [s, rawDispatch] = useReducer(reducer, undefined, () => ({
@@ -1198,6 +1198,7 @@ export function Board({ initial, products, menu, bands, settings, whatsapp, wa, 
           menu={menu}
           bands={bands}
           settings={settings}
+          dining={diningNow}
           onClose={() => setNewOpen(false)}
           onCreated={(code) => {
             ownCodes.current.add(code);

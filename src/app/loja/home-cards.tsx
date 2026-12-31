@@ -9,7 +9,7 @@ import type { DiningSettings } from "@/lib/types";
 
 /** Um cartão por área que o nível abre, na ordem do menu. No navegador porque Mesas liga e desliga por lá. */
 export function HomeCards({ role, dining }: { role: Role; dining: DiningSettings }) {
-  const [d] = useDiningSettings(dining);
+  const d = useDiningSettings(dining);
   return (
     <ul className="inicio-grid" aria-label="Áreas do painel">
       {sectionsFor(role, d.enabled).map((s) => (

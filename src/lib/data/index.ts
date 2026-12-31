@@ -6,7 +6,7 @@ import * as mock from "./mock";
 import { connection } from "next/server";
 import { lastChecks } from "./courier-checks";
 import { courierByToken, courierOrders, listCouriers, listSettlements, shiftTotals } from "./couriers";
-import { getFlags } from "./flags";
+import { diningOf, getFlags } from "./flags";
 import { loadMenu } from "./menu";
 import { listSignups } from "./orders";
 import type { Shift, ShiftCourier } from "../types";
@@ -95,13 +95,15 @@ export async function getCourierApp(token: string) {
   };
 }
 
-/** Só as regras de atendimento no local (barra lateral, configurações, cozinha). */
-export async function getDiningSettings() {
-  return clone(mock.diningSettings);
+/** Formas de atendimento e salão salvos da loja (menu, configurações, cozinha). */
+export async function getDiningSettings(storeSlug: string = mock.store.slug) {
+  await connection();
+  return diningOf(await getFlags(storeSlug));
 }
 export async function getDining() {
-  const [menu, { demo }] = await Promise.all([getMenu(), getFlags(mock.store.slug)]);
-  return { settings: clone(mock.diningSettings), sessions: demo ? clone(mock.tableSessions) : [], products: menu.products, categories: menu.categories };
+  const [menu, flags] = await Promise.all([getMenu(), getFlags(mock.store.slug)]);
+  const { demo } = flags;
+  return { settings: diningOf(flags), sessions: demo ? clone(mock.tableSessions) : [], products: menu.products, categories: menu.categories };
 }
 
 export async function getCustomers(storeSlug: string) {

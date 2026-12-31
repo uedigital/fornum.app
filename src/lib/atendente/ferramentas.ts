@@ -4,7 +4,7 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import { ready } from "@/lib/db";
 import { getStoreBySlug } from "@/lib/data";
-import { getFlags } from "@/lib/data/flags";
+import { diningOf, getFlags } from "@/lib/data/flags";
 import { storeClock } from "@/lib/data/schedule";
 import { quote, SEM_ENTREGA } from "@/lib/delivery";
 import { distanceTo, GeoError, mapsOn, storeOrigin, tooManyLookups } from "@/lib/geo";
@@ -90,6 +90,7 @@ export const FERRAMENTAS: Anthropic.Tool[] = [
   },
 ];
 
+const SEM_RETIRADA = "A loja não está aceitando retirada, só entrega.";
 const preco = (p: Product) => p.promoPriceCents ?? p.priceCents;
 const VAZIAS = new Set(["de", "da", "do", "e", "com", "a", "o", "uma", "um", "pizza", "pizzas"]);
 
@@ -152,7 +153,7 @@ async function buscar(ctx: Contexto, texto: string) {
 
 /** Mesmo critério do cardápio: sem Google Maps (ou sem a loja localizada) não há entrega nem taxa. */
 async function entregaDisponivel(slug: string) {
-  return mapsOn() && !!(await storeOrigin(slug).catch(() => null));
+  return diningOf(await getFlags(slug)).delivery && mapsOn() && !!(await storeOrigin(slug).catch(() => null));
 }
 
 async function info(ctx: Contexto) {
@@ -171,7 +172,7 @@ async function info(ctx: Contexto) {
       ? flags.hours!.days.map((d, i) => `${WEEKDAYS[i]}: ${d.open ? `${d.from} às ${d.to}` : "fechado"}`)
       : "horário não cadastrado (se perguntarem, chame alguém da loja)",
     endereco: a ? `${a.street}, ${a.number}${a.complement ? `, ${a.complement}` : ""}, ${a.district}, ${a.city}/${a.state}` : "não cadastrado",
-    retirada: "o cliente pode retirar na loja, sem taxa e sem pedido mínimo; o app informa cerca de 30 min",
+    retirada: diningOf(flags).pickup ? "o cliente pode retirar na loja, sem taxa e sem pedido mínimo; o app informa cerca de 30 min" : SEM_RETIRADA,
     entrega: !entrega ? SEM_ENTREGA : {
       pedido_minimo: money(settings.minOrderCents),
       raio_maximo_km: settings.maxRadiusKm,
@@ -191,7 +192,8 @@ async function taxa(ctx: Contexto, endereco: string) {
   const address = endereco.trim().slice(0, 200);
   if (address.length < 5) return { erro: "Peça a rua, o número e o bairro, ou o CEP." };
   const semEntrega = { calculado: false, entrega: false, mensagem: SEM_ENTREGA, orientacao: "Responda com esta mensagem, sem prometer taxa nem prazo de entrega." };
-  if (!mapsOn()) return semEntrega;
+  const modos = diningOf(await getFlags(ctx.slug));
+  if (!modos.delivery || !mapsOn()) return semEntrega;
   if (await tooManyLookups(`atendente:${ctx.slug}:${ctx.telefone || ctx.conversaId}`)) return noApp;
   try {
     const origin = await storeOrigin(ctx.slug);
@@ -199,7 +201,7 @@ async function taxa(ctx: Contexto, endereco: string) {
     const [{ delivery, address: loja }, store] = await Promise.all([getFlags(ctx.slug), getStoreBySlug(ctx.slug)]);
     const d = await distanceTo(ctx.slug, origin, address, loja ? `${loja.city}, ${loja.state}` : store!.city);
     const q = quote(delivery.bands, delivery.settings, d.km);
-    if (!q.ok) return { calculado: true, endereco: d.formatted, entrega: false, motivo: "fora da área de entrega; dá para retirar na loja" };
+    if (!q.ok) return { calculado: true, endereco: d.formatted, entrega: false, motivo: modos.pickup ? "fora da área de entrega; dá para retirar na loja" : "fora da área de entrega" };
     return {
       calculado: true,
       endereco: d.formatted,
@@ -250,7 +252,10 @@ async function montar(ctx: Contexto, entrada: Record<string, unknown>) {
   const pediu = entrada.recebimento === "retirada" ? "retirada" : entrada.recebimento === "entrega" ? "delivery" : null;
   const texto = typeof entrada.endereco === "string" ? tirarCartao(entrada.endereco.trim().slice(0, 200)).texto : "";
   const entrega = await entregaDisponivel(ctx.slug);
-  const modo = !entrega ? "retirada" : pediu ?? (texto.length >= 5 ? "delivery" : null);
+  const { delivery: faz, pickup: retira } = diningOf(await getFlags(ctx.slug));
+  if (pediu === "retirada" && !retira) return { sacola_criada: false, erros: [SEM_RETIRADA] };
+  if (pediu === "delivery" && !faz) return { sacola_criada: false, erros: ["A loja não está fazendo entregas."] };
+  const modo = !retira ? "delivery" : !entrega ? "retirada" : pediu ?? (texto.length >= 5 ? "delivery" : null);
   // só o texto vai com o link: a distância e a taxa são calculadas de novo no app
   const endereco = modo === "delivery" && texto.length >= 5 ? texto : null;
   const links = linksDaLoja(ctx.slug, ctx.origem);
@@ -264,9 +269,9 @@ async function montar(ctx: Contexto, entrada: Record<string, unknown>) {
     sacola_criada: true,
     itens: resumo,
     total_dos_itens: money(subtotal),
-    entrega: !entrega ? SEM_ENTREGA : modo === "retirada" ? "retirada, sem taxa" : "a taxa de entrega é somada no app, pelo endereço",
+    entrega: modo === "delivery" && !entrega ? "a entrega não está disponível agora" : !entrega ? SEM_ENTREGA : modo === "retirada" ? "retirada, sem taxa" : "a taxa de entrega é somada no app, pelo endereço",
     ...(endereco ? { endereco_no_link: "o endereço vai preenchido no app e o cliente pode trocar" } : {}),
-    ...(falta > 0 ? { aviso: `Para entrega faltam ${money(falta)} para o pedido mínimo. Retirando na loja não há mínimo.` } : {}),
+    ...(falta > 0 ? { aviso: `Para entrega faltam ${money(falta)} para o pedido mínimo.${retira ? " Retirando na loja não há mínimo." : ""}` } : {}),
     link,
     validade: "24 horas",
   };

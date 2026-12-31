@@ -367,7 +367,7 @@ export const orders: Order[] = rawOrders.map((o) => ({ ...o, totalCents: o.items
 export const FINALIZED_TODAY = 18;
 
 /** A Hugo’s não trabalha com mesas: consumo local desligado. Ao ligar, o sistema começa com 100 mesas. */
-export const diningSettings: DiningSettings = { enabled: false, tables: 100, serviceFeeOn: false, serviceFeePct: 10 };
+export const diningSettings: DiningSettings = { delivery: true, pickup: true, enabled: false, tables: 100, serviceFeeOn: false, serviceFeePct: 10 };
 
 export const tableSessions: TableSession[] = [];
 

@@ -2,7 +2,7 @@
 
 import { ready } from "@/lib/db";
 import type { Scheduling, StoreHours } from "@/lib/hours";
-import type { CourierPayRule, DeliverySettings, DistanceBand } from "@/lib/types";
+import type { CourierPayRule, DeliverySettings, DiningSettings, DistanceBand } from "@/lib/types";
 import * as mock from "./mock";
 import { CARD_TIERS_DEFAULT, type CardTier } from "@/lib/fees";
 import type { AtendenteSettings } from "@/lib/atendente/config";
@@ -15,6 +15,8 @@ export interface IfoodSteps { autorizado?: boolean; aceite?: boolean }
 export interface Food99Steps { conta?: boolean; teste?: boolean; homologado?: boolean }
 
 export interface StoreFlags {
+  /** Delivery, Retirada, consumo local, mesas e taxa de serviço */
+  dining?: DiningSettings;
   ifoodSteps?: IfoodSteps;
   /** passos da 99Food que o Fornum não consegue conferir sozinho */
   food99Steps?: Food99Steps;
@@ -50,6 +52,8 @@ export interface StoreFlags {
   /** roleta de prêmios do cardápio */
   roulette?: RouletteSettings;
 }
+
+export const diningOf = (f: StoreFlags): DiningSettings => ({ ...mock.diningSettings, ...(f.dining ?? {}) });
 
 export const cashbackOf = (f: StoreFlags): CashbackSettings => ({ ...CASHBACK_DEFAULT, ...(f.cashback ?? {}) });
 

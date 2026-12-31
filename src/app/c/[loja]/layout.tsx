@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { getDelivery, getStoreBySlug } from "@/lib/data";
-import { getFlags, marketingOf } from "@/lib/data/flags";
+import { diningOf, getFlags, marketingOf } from "@/lib/data/flags";
 import { MarketingTags } from "@/components/marketing-tags";
 import { onlinePayOn } from "@/lib/payments/mercadopago";
 import { CartProvider } from "./cart";
@@ -29,7 +29,7 @@ async function Loaded({ children, params }: { children: React.ReactNode; params:
   return (
     <div className="cx" style={{ ["--store-accent" as string]: store.accent }}>
       <MarketingTags slug={store.slug} storeName={store.name} metaPixelId={mk.metaPixelId} tiktokPixelId={mk.tiktokPixelId} gtmId={mk.gtmId} />
-      <CartProvider store={store} bands={bands} settings={settings} online={onlinePayOn(store)}>
+      <CartProvider offers={{ delivery: diningOf(flags).delivery, pickup: diningOf(flags).pickup }} store={store} bands={bands} settings={settings} online={onlinePayOn(store)}>
         <CustomerProvider storeSlug={store.slug} storeName={store.name}>{children}</CustomerProvider>
       </CartProvider>
     </div>

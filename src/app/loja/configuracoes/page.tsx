@@ -170,8 +170,11 @@ async function Roulette() {
   );
 }
 
-export default async function ConfiguracoesPage() {
-  const settings = await getDiningSettings();
+async function Atendimento() {
+  return <SettingsForm initial={await getDiningSettings()} />;
+}
+
+export default function ConfiguracoesPage() {
   return (
     <main className="page">
       <div className="page-head">
@@ -213,7 +216,9 @@ export default async function ConfiguracoesPage() {
         </Suspense>
       </section>
 
-      <SettingsForm initial={settings} />
+      <Suspense fallback={<p className="muted">Carregando…</p>}>
+        <Atendimento />
+      </Suspense>
 
       <section className="panel settings-section" aria-labelledby="cb-t" id="cashback">
         <h2 id="cb-t">Cashback</h2>

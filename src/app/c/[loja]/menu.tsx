@@ -68,8 +68,14 @@ export function Menu({ categories, products, complements, pizzaRules, clock, cov
         </div>
         <div className="cx-facts">
           {paused ? <span className="cx-pill cx-pill--off">Pedidos pausados agora</span> : closed ? <span className="cx-pill cx-pill--off">{clock.next ? `Fechado agora, abre ${whenLabel(clock.next.start)}` : "Fechado agora"}</span> : <span className="cx-pill">Aberto agora</span>}
-          <span>Entrega de {cart.bands[0].etaMin} a {cart.bands[cart.bands.length - 1].etaMin} min</span>
-          <span>Mínimo para entrega {money(cart.settings.minOrderCents)}</span>
+          {cart.offers.delivery ? (
+            <>
+              <span>Entrega de {cart.bands[0].etaMin} a {cart.bands[cart.bands.length - 1].etaMin} min</span>
+              <span>Mínimo para entrega {money(cart.settings.minOrderCents)}</span>
+            </>
+          ) : (
+            <span>Só retirada na loja</span>
+          )}
         </div>
         {closed && (
           <p className="cx-closed" role="status">
@@ -80,10 +86,12 @@ export function Menu({ categories, products, complements, pizzaRules, clock, cov
               : `A loja está fechada agora. Você pode montar o pedido e, no pagamento, escolher se quer receber na abertura (${whenLabel(clock.next!.start)}) ou num horário agendado.`}
           </p>
         )}
-        <div className="cx-mode" role="group" aria-label="Como receber">
-          <button type="button" aria-pressed={cart.mode === "delivery"} onClick={() => cart.setMode("delivery")}>Entrega</button>
-          <button type="button" aria-pressed={cart.mode === "retirada"} onClick={() => cart.setMode("retirada")}>Retirar na loja</button>
-        </div>
+        {cart.offers.delivery && cart.offers.pickup && (
+          <div className="cx-mode" role="group" aria-label="Como receber">
+            <button type="button" aria-pressed={cart.mode === "delivery"} onClick={() => cart.setMode("delivery")}>Entrega</button>
+            <button type="button" aria-pressed={cart.mode === "retirada"} onClick={() => cart.setMode("retirada")}>Retirar na loja</button>
+          </div>
+        )}
         {cart.mode === "delivery" && (
           <div className={`cx-address${outOfRange ? " cx-address--bad" : ""}`}>
             <div>
@@ -91,7 +99,7 @@ export function Menu({ categories, products, complements, pizzaRules, clock, cov
               {cart.delivery?.ok && (
                 <span>{km(cart.delivery.distanceKm)} da loja, entrega {cart.delivery.feeCents ? money(cart.delivery.feeCents) : "grátis"}</span>
               )}
-              {outOfRange && <span>Fora da área de entrega ({km(cart.delivery!.distanceKm)}). Dá para retirar na loja.</span>}
+              {outOfRange && <span>Fora da área de entrega ({km(cart.delivery!.distanceKm)}). {cart.offers.pickup ? "Dá para retirar na loja." : ""}</span>}
             </div>
             <button type="button" className="cx-link" onClick={() => setAddrOpen(true)}>{cart.address ? "Trocar" : "Informar"}</button>
           </div>
@@ -168,14 +176,14 @@ export function Menu({ categories, products, complements, pizzaRules, clock, cov
         title="Sua sacola"
         footer={
           <>
-            {!minOk && <p className="cx-warn">Faltam {money(cart.settings.minOrderCents - cart.subtotalCents)} para o mínimo de entrega. Ou retire na loja, sem mínimo.</p>}
-            {outOfRange && <p className="cx-warn">Endereço fora da área de entrega. Troque o endereço ou escolha retirar na loja.</p>}
+            {!minOk && <p className="cx-warn">Faltam {money(cart.settings.minOrderCents - cart.subtotalCents)} para o mínimo de entrega.{cart.offers.pickup ? " Ou retire na loja, sem mínimo." : ""}</p>}
+            {outOfRange && <p className="cx-warn">Endereço fora da área de entrega. Troque o endereço{cart.offers.pickup ? " ou escolha retirar na loja" : ""}.</p>}
             {noAddress && (
               <button type="button" className="cx-link" onClick={() => { setBagOpen(false); setAddrOpen(true); }}>
                 Informe o endereço de entrega para continuar
               </button>
             )}
-            {noAddress && (
+            {noAddress && cart.offers.pickup && (
               <button type="button" className="cx-link" onClick={() => cart.setMode("retirada")}>
                 Ou retire na loja, sem taxa
               </button>
@@ -191,10 +199,12 @@ export function Menu({ categories, products, complements, pizzaRules, clock, cov
           </>
         }
       >
-        <div className="cx-mode cx-mode-bag" role="group" aria-label="Como receber">
-          <button type="button" aria-pressed={cart.mode === "delivery"} onClick={() => cart.setMode("delivery")}>Entrega</button>
-          <button type="button" aria-pressed={cart.mode === "retirada"} onClick={() => cart.setMode("retirada")}>Retirar na loja</button>
-        </div>
+        {cart.offers.delivery && cart.offers.pickup && (
+          <div className="cx-mode cx-mode-bag" role="group" aria-label="Como receber">
+            <button type="button" aria-pressed={cart.mode === "delivery"} onClick={() => cart.setMode("delivery")}>Entrega</button>
+            <button type="button" aria-pressed={cart.mode === "retirada"} onClick={() => cart.setMode("retirada")}>Retirar na loja</button>
+          </div>
+        )}
         <ul className="cx-lines">
           {cart.lines.map((l) => (
             <li key={l.key}>

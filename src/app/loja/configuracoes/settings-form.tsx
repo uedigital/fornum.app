@@ -2,32 +2,49 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { MAX_TABLES, useDiningSettings } from "@/lib/store-settings";
+import { MAX_TABLES } from "@/lib/store-limits";
+import { announceDining, useDiningSettings } from "@/lib/store-settings";
 import type { DiningSettings } from "@/lib/types";
 
 export function SettingsForm({ initial }: { initial: DiningSettings }) {
-  const [saved, save] = useDiningSettings(initial);
-  return <Form key={JSON.stringify(saved)} saved={saved} onSave={save} />;
+  const saved = useDiningSettings(initial);
+  const [ok, setOk] = useState(false);
+  return <Form key={JSON.stringify(saved)} saved={saved} ok={ok} setOk={setOk} />;
 }
 
-function Form({ saved, onSave }: { saved: DiningSettings; onSave: (s: DiningSettings) => void }) {
+function Form({ saved, ok, setOk }: { saved: DiningSettings; ok: boolean; setOk: (v: boolean) => void }) {
   const [d, setD] = useState(saved);
   const [tablesText, setTablesText] = useState(String(saved.tables));
-  const [ok, setOk] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const n = Number(tablesText);
   const tablesErr = !Number.isInteger(n) || n < 1 ? "Informe um número de mesas a partir de 1." : n > MAX_TABLES ? `O máximo é ${MAX_TABLES} mesas.` : null;
   const pctErr = d.serviceFeeOn && (d.serviceFeePct <= 0 || d.serviceFeePct > 20) ? "A taxa de serviço vai de 1% a 20%." : null;
-  const invalid = d.enabled && (!!tablesErr || !!pctErr);
+  const modeErr = !d.delivery && !d.pickup ? "Deixe ao menos Delivery ou Retirada ligado." : null;
+  const invalid = !!modeErr || (d.enabled && (!!tablesErr || !!pctErr));
   const dirty = JSON.stringify({ ...d, tables: n }) !== JSON.stringify(saved);
 
   return (
     <form
       className="settings"
-      onSubmit={(e) => {
+      onSubmit={async (e) => {
         e.preventDefault();
-        if (invalid) return;
-        onSave({ ...d, tables: d.enabled ? n : d.tables });
-        setOk(true);
+        if (invalid || busy) return;
+        setBusy(true);
+        setError(null);
+        // com o salão desligado, um percentual pela metade não pode travar o salvar
+        const next = { ...d, tables: d.enabled ? n : saved.tables, serviceFeePct: pctErr || !d.serviceFeePct ? saved.serviceFeePct : d.serviceFeePct };
+        try {
+          const r = await fetch("/api/configuracoes/atendimento", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(next) });
+          const b = (await r.json().catch(() => ({}))) as { atendimento?: DiningSettings; erro?: string };
+          if (!r.ok || !b.atendimento) return setError(b.erro ?? "Não foi possível salvar. Entre de novo e tente outra vez.");
+          setOk(true);
+          announceDining(b.atendimento);
+        } catch {
+          setError("Sem conexão. Tente de novo.");
+        } finally {
+          setBusy(false);
+        }
       }}
     >
       <section className="panel settings-block" aria-labelledby="atd">
@@ -37,25 +54,32 @@ function Form({ saved, onSave }: { saved: DiningSettings; onSave: (s: DiningSett
             <strong>Delivery</strong>
             <p className="muted">Entrega por km, com as faixas da tela Entrega.</p>
           </div>
-          <span className="tag tag--ok">Ligado</span>
+          <button type="button" role="switch" aria-checked={d.delivery} aria-label="Delivery" className="switch" onClick={() => { setD({ ...d, delivery: !d.delivery }); setOk(false); }}>
+            <span className="switch-track"><span className="switch-knob" /></span>
+            {d.delivery ? "Ligado" : "Desligado"}
+          </button>
         </div>
         <div className="settings-row">
           <div>
             <strong>Retirada na loja</strong>
             <p className="muted">O cliente busca no balcão.</p>
           </div>
-          <span className="tag tag--ok">Ligado</span>
+          <button type="button" role="switch" aria-checked={d.pickup} aria-label="Retirada na loja" className="switch" onClick={() => { setD({ ...d, pickup: !d.pickup }); setOk(false); }}>
+            <span className="switch-track"><span className="switch-knob" /></span>
+            {d.pickup ? "Ligado" : "Desligado"}
+          </button>
         </div>
         <div className="settings-row">
           <div>
             <strong>Consumo local (mesas)</strong>
             <p className="muted">Salão com mesas, comanda por rodada e conta na mesa. Ligado, aparece a aba Mesas.</p>
           </div>
-          <button type="button" role="switch" aria-checked={d.enabled} className="switch" onClick={() => { setD({ ...d, enabled: !d.enabled }); setOk(false); }}>
+          <button type="button" role="switch" aria-checked={d.enabled} aria-label="Consumo local" className="switch" onClick={() => { setD({ ...d, enabled: !d.enabled }); setOk(false); }}>
             <span className="switch-track"><span className="switch-knob" /></span>
             {d.enabled ? "Ligado" : "Desligado"}
           </button>
         </div>
+        {modeErr && <p className="field-error" role="alert">{modeErr}</p>}
       </section>
 
       {d.enabled && (
@@ -99,10 +123,10 @@ function Form({ saved, onSave }: { saved: DiningSettings; onSave: (s: DiningSett
       )}
 
       <div className="settings-save">
-        <button type="submit" className="btn btn--primary" disabled={invalid || !dirty}>Salvar configurações</button>
+        <button type="submit" className="btn btn--primary" disabled={invalid || !dirty || busy}>{busy ? "Salvando…" : "Salvar configurações"}</button>
         {ok && !dirty && <span className="muted" role="status">Salvo. {saved.enabled ? <Link href="/loja/mesas">Ver as mesas</Link> : "Consumo local desligado."}</span>}
       </div>
-      <p className="muted" style={{ fontSize: "var(--t-xs)" }}>No protótipo, as configurações ficam guardadas neste navegador.</p>
+      {error && <p className="notice notice--alert" role="alert">{error}</p>}
     </form>
   );
 }

@@ -1,6 +1,6 @@
 import { categoryShown } from "@/lib/hours";
 import { getStoreBySlug } from "@/lib/data";
-import { getFlags } from "@/lib/data/flags";
+import { diningOf, getFlags } from "@/lib/data/flags";
 import { distanceTo, GeoError, storeOrigin } from "@/lib/geo";
 import { loadMenu } from "@/lib/data/menu";
 import { checkWhen } from "@/lib/data/schedule";
@@ -29,9 +29,14 @@ export function readCustomer(raw: unknown): (Payer & { firstName: string; lastNa
  * cardápio salvo, distância pelo Google Maps (a da tela é ignorada), taxa, total e horário.
  */
 export async function checkIncoming(store: Store, pedido: unknown, staff = false): Promise<CheckedOrder | Response> {
-  const [menu, { delivery, address }] = await Promise.all([loadMenu(store.slug), getFlags(store.slug)]);
+  const [menu, flags] = await Promise.all([loadMenu(store.slug), getFlags(store.slug)]);
+  const { delivery, address } = flags;
   // entrega: a distância é calculada aqui, pelo Google Maps; a que veio do celular é ignorada
   const draft = pedido as { type?: string; address?: unknown; distanceKm?: unknown } | null;
+  // forma de atendimento desligada em Configurações: recusa, venha de onde vier
+  const modes = diningOf(flags);
+  if (draft?.type === "delivery" && !modes.delivery) return fail(409, "A loja não está fazendo entregas. Escolha retirar na loja.");
+  if (draft?.type === "retirada" && !modes.pickup) return fail(409, "A loja não está aceitando retirada. Escolha a entrega.");
   if (draft && draft.type === "delivery") {
     if (typeof draft.address !== "string" || !draft.address.trim()) return fail(400, "Informe o endereço de entrega.");
     try {

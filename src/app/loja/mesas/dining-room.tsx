@@ -13,7 +13,7 @@ const sessionTotal = (s: TableSession) => s.rounds.reduce((t, r) => t + sum(r.it
 const nowHHMM = () => new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
 
 export function DiningRoom({ settings: initialSettings, sessions: initialSessions, products, categories }: { settings: DiningSettings; sessions: TableSession[]; products: Product[]; categories: Category[] }) {
-  const [settings] = useDiningSettings(initialSettings);
+  const settings = useDiningSettings(initialSettings);
   const [sessions, setSessions] = useState(initialSessions);
   const [sel, setSel] = useState<number | null>(null);
   const [onlyBusy, setOnlyBusy] = useState(false);

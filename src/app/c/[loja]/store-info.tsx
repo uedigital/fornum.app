@@ -26,7 +26,8 @@ function hoursText(h: StoreHours | null): string | null {
  * Perguntas e respostas sobre a loja, visíveis no fim do cardápio, e os dados estruturados (Restaurant e Menu).
  * Tudo sai do que a loja cadastrou: o que não está cadastrado não aparece.
  */
-export function StoreInfo({ store, address, hours, bands, settings, categories, products, menuUrl, image, instagram, online }: {
+export function StoreInfo({ store, address, hours, bands, settings, categories, products, menuUrl, image, instagram, online, offers }: {
+  offers: { delivery: boolean; pickup: boolean };
   store: Store;
   online: boolean;
   address: StoreAddress | null;
@@ -46,17 +47,17 @@ export function StoreInfo({ store, address, hours, bands, settings, categories, 
   const phoneDigits = store.whatsapp.replace(/\D/g, "");
   const qa: { q: string; a: string }[] = [];
   if (hText) qa.push({ q: `Qual o horário da ${store.name}?`, a: `${hText}.` });
-  qa.push({ q: `Onde fica a ${store.name}?`, a: `${where}. Dá para retirar no balcão, sem taxa e sem pedido mínimo.` });
-  if (bands.length) {
+  qa.push({ q: `Onde fica a ${store.name}?`, a: offers.pickup ? `${where}. Dá para retirar no balcão, sem taxa e sem pedido mínimo.` : `${where}.` });
+  if (offers.delivery && bands.length) {
     const fee = fees.length ? (Math.min(...fees) === Math.max(...fees) ? `A taxa é de ${money(fees[0])}` : `A taxa vai de ${money(Math.min(...fees))} a ${money(Math.max(...fees))}, conforme a distância`) : "A entrega não tem taxa";
     const min = settings.minOrderCents > 0 ? ` O pedido mínimo para entrega é ${money(settings.minOrderCents)}.` : "";
     const free = settings.freeAboveCents ? ` Acima de ${money(settings.freeAboveCents)}, a entrega é grátis.` : "";
     qa.push({ q: `A ${store.name} faz entrega?`, a: `Sim, até ${String(settings.maxRadiusKm).replace(".", ",")} km da loja, em ${city}. ${fee}.${min}${free} Digite o endereço no cardápio para ver a taxa e o tempo.` });
   }
-  qa.push({ q: "Quais as formas de pagamento?", a: `${online ? "Pelo cardápio: Pix ou cartão de crédito. " : ""}Na entrega ou na retirada: cartão na maquininha ou dinheiro.` });
+  qa.push({ q: "Quais as formas de pagamento?", a: `${online ? "Pelo cardápio: Pix ou cartão de crédito. " : ""}${offers.delivery && offers.pickup ? "Na entrega ou na retirada" : offers.delivery ? "Na entrega" : "Na retirada"}: cartão na maquininha ou dinheiro.` });
   qa.push({ q: "Como faço o pedido?", a: `Escolha no cardápio, coloque na sacola e finalize. ${phoneDigits ? `Dúvidas pelo WhatsApp ${store.whatsapp}.` : ""}`.trim() });
 
-  const offers = (p: Product) => ({ "@type": "Offer", price: ((p.promoPriceCents ?? p.priceCents) / 100).toFixed(2), priceCurrency: "BRL", availability: p.available ? "https://schema.org/InStock" : "https://schema.org/OutOfStock" });
+  const offerOf = (p: Product) => ({ "@type": "Offer", price: ((p.promoPriceCents ?? p.priceCents) / 100).toFixed(2), priceCurrency: "BRL", availability: p.available ? "https://schema.org/InStock" : "https://schema.org/OutOfStock" });
   const jsonLd = {
     "@context": "https://schema.org",
     "@type": "Restaurant",
@@ -86,7 +87,7 @@ export function StoreInfo({ store, address, hours, bands, settings, categories, 
         .map(({ c, items }) => ({
           "@type": "MenuSection",
           name: c.name,
-          hasMenuItem: items.map((p) => ({ "@type": "MenuItem", name: p.name, ...(p.description ? { description: p.description } : {}), offers: offers(p) })),
+          hasMenuItem: items.map((p) => ({ "@type": "MenuItem", name: p.name, ...(p.description ? { description: p.description } : {}), offers: offerOf(p) })),
         })),
     },
   };

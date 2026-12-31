@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { connection } from "next/server";
 import { headers } from "next/headers";
 import { getCurrentStore, getMenu } from "@/lib/data";
-import { getFlags, marketingOf } from "@/lib/data/flags";
+import { diningOf, getFlags, marketingOf } from "@/lib/data/flags";
 import { ordersBySource } from "@/lib/data/orders";
 import { ensureRetryJob, recentConversions, TOKEN_KEY } from "@/lib/data/conversions";
 import { getSecret, secretsPlace } from "@/lib/data/secrets";
@@ -121,7 +121,7 @@ async function Marketing() {
       sources={sources}
       storeName={store.name}
       autoTitle={autoTitle(store.name, city)}
-      autoDescription={autoDescription(store.name, city, flags.address, onlinePayOn(store))}
+      autoDescription={autoDescription(store.name, city, flags.address, onlinePayOn(store), diningOf(flags))}
     />
   );
 }

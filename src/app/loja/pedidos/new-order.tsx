@@ -8,7 +8,7 @@ import { money, parseCents } from "@/lib/money";
 import { activeCrusts } from "@/lib/pizza";
 import { hhmm, whenLabel } from "@/lib/hours";
 import type { StoreClock } from "@/lib/data/schedule";
-import type { DeliverySettings, DistanceBand, Product } from "@/lib/types";
+import type { DeliverySettings, DiningSettings, DistanceBand, Product } from "@/lib/types";
 
 /**
  * Pedido por telefone ou balcão. Vai para o banco como os do cardápio: chega no
@@ -34,11 +34,12 @@ const phoneMask = (v: string) => {
   return `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}`;
 };
 
-export function NewOrderDialog({ storeSlug, menu, bands, settings, onClose, onCreated }: {
+export function NewOrderDialog({ storeSlug, menu, bands, settings, dining, onClose, onCreated }: {
   storeSlug: string;
   menu: MenuDoc;
   bands: DistanceBand[];
   settings: DeliverySettings;
+  dining: DiningSettings;
   onClose: () => void;
   onCreated: (code: string) => void;
 }) {
@@ -55,7 +56,9 @@ export function NewOrderDialog({ storeSlug, menu, bands, settings, onClose, onCr
   const [phone, setPhone] = useState("");
   const [name, setName] = useState("");
   const [known, setKnown] = useState<string[]>([]);
-  const [type, setType] = useState<"delivery" | "retirada">("delivery");
+  const [chosen, setType] = useState<"delivery" | "retirada">("delivery");
+  // forma desligada em Configurações não é oferecida
+  const type = !dining.delivery ? "retirada" : !dining.pickup ? "delivery" : chosen;
   const [address, setAddress] = useState("");
   const [dist, setDist] = useState<{ km: number; found: string } | null>(null);
   const [distErr, setDistErr] = useState<string | null>(null);
@@ -187,8 +190,8 @@ export function NewOrderDialog({ storeSlug, menu, bands, settings, onClose, onCr
           </div>
 
           <div className="seg" role="group" aria-label="Como recebe">
-            <button type="button" className={`btn${type === "delivery" ? " is-on" : ""}`} aria-pressed={type === "delivery"} onClick={() => setType("delivery")}>Entrega</button>
-            <button type="button" className={`btn${type === "retirada" ? " is-on" : ""}`} aria-pressed={type === "retirada"} onClick={() => setType("retirada")}>Retira na loja</button>
+            {dining.delivery && <button type="button" className={`btn${type === "delivery" ? " is-on" : ""}`} aria-pressed={type === "delivery"} onClick={() => setType("delivery")}>Entrega</button>}
+            {dining.pickup && <button type="button" className={`btn${type === "retirada" ? " is-on" : ""}`} aria-pressed={type === "retirada"} onClick={() => setType("retirada")}>Retira na loja</button>}
           </div>
           {type === "delivery" && (
             <div className="no-address">
