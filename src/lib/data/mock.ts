@@ -31,7 +31,7 @@ export const store: Store = {
   slug: "hugos-pizza",
   name: "Hugo’s Pizza",
   city: "Novo Hamburgo",
-  tagline: "Pizza estilo napolitana, Vila Nova",
+  tagline: "Pizza estilo napolitana",
   // endereço passado pelo Rodrigo em 28/12
   address: "Rua Alberto Lindner, 224, Vila Nova, Novo Hamburgo, RS, 93525-040",
   whatsapp: "(51) 98907-0983",

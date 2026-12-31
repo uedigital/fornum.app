@@ -18,7 +18,7 @@ import { Roulette } from "./roulette";
 import type { RouletteOffer } from "@/lib/data/roulette";
 import { SacolaWhatsApp } from "./sacola-whatsapp";
 
-export function Menu({ categories, products, complements, pizzaRules, clock, cover = null, logo = null, info = null, roulette = null }: { roulette?: RouletteOffer | null; info?: React.ReactNode; categories: Category[]; products: Product[]; complements: ComplementGroup[]; pizzaRules: PizzaRules; clock: StoreClock; cover?: string | null; logo?: string | null }) {
+export function Menu({ categories, products, complements, pizzaRules, clock, cover = null, logo = null, info = null, roulette = null, place = "" }: { place?: string; roulette?: RouletteOffer | null; info?: React.ReactNode; categories: Category[]; products: Product[]; complements: ComplementGroup[]; pizzaRules: PizzaRules; clock: StoreClock; cover?: string | null; logo?: string | null }) {
   const cart = useCart();
   // fechada sem agendamento: dá para ver o cardápio, mas não pedir
   const closed = !clock.open;
@@ -63,7 +63,7 @@ export function Menu({ categories, products, complements, pizzaRules, clock, cov
           )}
           <div>
             <h1>{cart.store.name}</h1>
-            <p>{cart.store.tagline}</p>
+            <p>{[cart.store.tagline, place].filter(Boolean).join(", ")}</p>
           </div>
         </div>
         <div className="cx-facts">

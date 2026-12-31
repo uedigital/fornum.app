@@ -69,5 +69,8 @@ async function Loaded({ params }: { params: Promise<{ loja: string }> }) {
       instagram={marketingOf(flags).instagram}
     />
   ) : null;
-  return <Menu roulette={roulette} info={info} categories={cats} products={products} complements={menu.complements} pizzaRules={menu.pizzaRules} clock={clock} cover={cover} logo={logoOf(loja, flags)} />;
+  const city = flags.address?.city || store?.city || "";
+  const uf = flags.address?.state || store?.state || "";
+  const place = city ? (uf ? `${city}-${uf}` : city) : "";
+  return <Menu place={place} roulette={roulette} info={info} categories={cats} products={products} complements={menu.complements} pizzaRules={menu.pizzaRules} clock={clock} cover={cover} logo={logoOf(loja, flags)} />;
 }
