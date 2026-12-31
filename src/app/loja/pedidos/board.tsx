@@ -435,7 +435,7 @@ export interface BoardProps {
 }
 
 export function Board({ initial, products, menu, bands, settings, whatsapp, wa, store, dining, clock: initialClock, storeUrl }: BoardProps) {
-  // impressão automática: códigos que este computador deve imprimir assim que saírem de Em análise, e a fila
+  // impressão automática: códigos a imprimir assim que saírem de Em análise, e a fila
   const toPrint = useRef<Set<string>>(new Set());
   const [printQueue, setPrintQueue] = useState<Order[]>([]);
   const printNext = useCallback(() => setPrintQueue((q) => q.slice(1)), []);
@@ -560,7 +560,7 @@ export function Board({ initial, products, menu, bands, settings, whatsapp, wa, 
         return setToast(`${o.code}: aceite o pedido primeiro.`);
       }
     }
-    // o que sair de Em análise por este computador é impresso aqui
+    // o que sair de Em análise é impresso aqui (o aceite em outro aparelho é visto na busca do banco)
     const st = stateRef.current;
     if (a.t === "accept" || (a.t === "move" && a.to !== "cancelado")) {
       const o = st.orders.find((x) => x.id === a.id);
@@ -691,6 +691,8 @@ export function Board({ initial, products, menu, bands, settings, whatsapp, wa, 
         dispatch({ t: "ifoodClosed", list: ifoodFechados });
         for (const o of orders) {
           if (stop) break;
+          // estava em análise neste quadro e foi aceito em outro aparelho (celular do gerente): o caixa imprime
+          if (o.status !== "analise" && stateRef.current.orders.some((x) => x.code === o.code && x.status === "analise")) toPrint.current.add(o.code);
           if (o.ifood) {
             const json = JSON.stringify(o);
             const known = seenRef.current.has(o.code);

@@ -25,7 +25,7 @@ export function PrintSettingsDialog({ storeUrl, onClose }: { storeUrl: string; o
           <input type="checkbox" checked={prefs.auto} onChange={(e) => writePrintPrefs({ ...prefs, auto: e.target.checked })} />
           <span>
             Imprimir comanda automaticamente
-            <small>Sai quando o pedido é aceito aqui ou já chega aceito. Deixe o quadro de pedidos aberto.</small>
+            <small>Sai quando o pedido é aceito, aqui ou em outro aparelho, ou já chega aceito. Ligue só no computador do caixa e deixe o quadro de pedidos aberto.</small>
           </span>
         </label>
         <fieldset className="field">

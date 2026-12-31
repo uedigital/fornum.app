@@ -153,6 +153,24 @@ with sync_playwright() as p:
     ok(page.evaluate("[...document.querySelectorAll('body > .comanda')].map(e => getComputedStyle(e).breakBefore)") == ["auto", "page"], "quebra de página entre as vias")
     page.emulate_media(media="screen")
 
+    # aceite em outro aparelho (celular do gerente): um pedido já em análise ao abrir o caixa e um que chega depois
+    other = browser.new_context(viewport={"width": 390, "height": 800})
+    other.add_cookies([cookie()])
+    other.add_init_script(STUB)
+    phone = other.new_page()
+    phone.on("pageerror", lambda e: errors.append(str(e)))
+    order("F-9101")
+    open_board()
+    expect(page.get_by_role("button", name="Aceitar F-9101")).to_be_visible(timeout=9000)
+    order("F-9102")
+    expect(page.get_by_role("button", name="Aceitar F-9102")).to_be_visible(timeout=9000)
+    phone.goto(BASE + "/loja/pedidos")
+    for n, code in enumerate(("F-9101", "F-9102"), 1):
+        phone.get_by_role("button", name=f"Aceitar {code}").click()
+        ok(wait_prints(n)[n - 1:] == [[code]], f"{code} aceito em outro aparelho: 1 impressão no caixa")
+    ok(phone.evaluate("window.__prints.length") == 0, "o celular, com a opção desligada, não imprime")
+    other.close()
+
     settings(auto=False)
     open_board()
     order("F-9009", "preparo")
