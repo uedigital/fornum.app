@@ -26,7 +26,11 @@ export function paymentLabel(p: Payment): { text: string; tone: "ok" | "neutral"
 export function orderPayment(o: Order): { text: string; tone: "ok" | "neutral" | "alert" } {
   const pay = paymentLabel(o.payment);
   const x = o.ifood;
-  if (!x || o.payment.method === "ifood" || o.payment.method === "99food") return pay;
+  if (o.payment.method === "ifood" || o.payment.method === "99food") return pay;
+  if (!x) {
+    const here = o.type === "retirada" ? "Na retirada: " : o.type === "mesa" ? "Na mesa: " : "Na entrega: ";
+    return { ...pay, text: pay.text.replace("Na entrega: ", here) };
+  }
   const where = o.type === "retirada" ? "na retirada" : "na entrega";
   const part = x.payment.prepaidCents > 0 ? ` (o resto já foi pago ${art(x).no} ${appName(x)})` : "";
   return { text: `Cobrar ${where}: ${money(dueCents(o))}, ${pay.text.replace("Na entrega: ", "")}${part}`, tone: "neutral" };
