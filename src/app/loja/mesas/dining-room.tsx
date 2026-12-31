@@ -1,50 +1,91 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { IconCheck, IconPlus, IconSearch } from "@/components/icons";
 import Link from "next/link";
-import { openChannel } from "@/lib/channel";
 import { useDiningSettings } from "@/lib/store-settings";
 import { money } from "@/lib/money";
-import type { Category, DiningSettings, Order, OrderItem, Product, TableSession } from "@/lib/types";
+import type { Category, DiningSettings, OrderItem, Product, TableSession } from "@/lib/types";
 
 const sum = (items: OrderItem[]) => items.reduce((t, i) => t + i.qty * i.unitCents, 0);
 const sessionTotal = (s: TableSession) => s.rounds.reduce((t, r) => t + sum(r.items), 0);
-const nowHHMM = () => new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+const EVERY_MS = 5_000;
 
-export function DiningRoom({ settings: initialSettings, sessions: initialSessions, products, categories }: { settings: DiningSettings; sessions: TableSession[]; products: Product[]; categories: Category[] }) {
+type Send = (body: Record<string, unknown>) => Promise<boolean>;
+
+/** As comandas vivem no banco: a tela relê a cada poucos segundos e ao voltar o foco, e toda ação passa pelo servidor. */
+function useTabs() {
+  const [tabs, setTabs] = useState<TableSession[] | null>(null);
+  const [offline, setOffline] = useState<string | null>(null);
+  const [notice, setNotice] = useState<{ text: string; error?: boolean } | null>(null);
+  const [busy, setBusy] = useState(false);
+  // resposta antiga que chega depois de uma mais nova é descartada
+  const turn = useRef(0);
+  const sending = useRef(false);
+
+  const pull = useCallback(async () => {
+    if (document.hidden || sending.current) return;
+    const mine = ++turn.current;
+    try {
+      const res = await fetch("/api/pedidos/mesas", { cache: "no-store" });
+      const data = (await res.json()) as { tabs?: TableSession[]; erro?: string };
+      if (mine !== turn.current) return;
+      if (data.tabs) setTabs(data.tabs);
+      setOffline(data.tabs ? null : data.erro === "entre_no_painel" ? "Sua sessão saiu. Entre de novo no painel." : data.erro ?? "Não deu para ler as mesas.");
+    } catch {
+      if (mine === turn.current) setOffline("Sem conexão. As mesas podem estar desatualizadas.");
+    }
+  }, []);
+
+  useEffect(() => {
+    void pull();
+    const id = window.setInterval(pull, EVERY_MS);
+    window.addEventListener("focus", pull);
+    document.addEventListener("visibilitychange", pull);
+    return () => {
+      window.clearInterval(id);
+      window.removeEventListener("focus", pull);
+      document.removeEventListener("visibilitychange", pull);
+    };
+  }, [pull]);
+
+  const send: Send = async (body) => {
+    if (sending.current) return false;
+    sending.current = true;
+    setBusy(true);
+    const mine = ++turn.current;
+    try {
+      const res = await fetch("/api/pedidos/mesas", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+      const data = (await res.json()) as { tabs?: TableSession[]; erro?: string; aviso?: string };
+      if (data.tabs && mine === turn.current) setTabs(data.tabs);
+      setNotice(res.ok ? (data.aviso ? { text: data.aviso } : null) : { text: data.erro ?? "Não deu certo. Tente de novo.", error: true });
+      return res.ok;
+    } catch {
+      setNotice({ text: "Sem conexão. Confira a mesa antes de tentar de novo.", error: true });
+      return false;
+    } finally {
+      sending.current = false;
+      setBusy(false);
+    }
+  };
+
+  return { tabs, offline, notice, busy, send };
+}
+
+export function DiningRoom({ settings: initialSettings, products, categories }: { settings: DiningSettings; products: Product[]; categories: Category[] }) {
   const settings = useDiningSettings(initialSettings);
-  const [sessions, setSessions] = useState(initialSessions);
+  const { tabs, offline, notice, busy, send } = useTabs();
+  const sessions = tabs ?? [];
   const [sel, setSel] = useState<number | null>(null);
   const [onlyBusy, setOnlyBusy] = useState(false);
   const [goTo, setGoTo] = useState("");
-  const [notice, setNotice] = useState<string | null>(null);
-  const seq = useRef(0);
-  const chan = useRef<ReturnType<typeof openChannel> | null>(null);
-  useEffect(() => {
-    const ch = openChannel(() => {});
-    chan.current = ch;
-    return () => ch.close();
-  }, []);
 
   const session = sel !== null ? sessions.find((s) => s.table === sel) ?? null : null;
   const occupied = sessions.length;
-  const update = (table: number, fn: (s: TableSession) => TableSession) => setSessions(sessions.map((s) => (s.table === table ? fn(s) : s)));
+  // mesa aberta continua na tela mesmo que o número de mesas tenha diminuído
+  const numbers = [...new Set([...Array.from({ length: settings.tables }, (_, i) => i + 1), ...sessions.map((s) => s.table)])];
 
-  const sendRound = (table: number, items: OrderItem[]) => {
-    seq.current += 1;
-    const code = `F-${6000 + seq.current}`;
-    update(table, (s) => ({ ...s, billRequested: false, rounds: [...s.rounds, { orderCode: code, items, status: "cozinha", at: nowHHMM() }] }));
-    const order: Order = {
-      id: `mesa-${table}-${seq.current}`, code, status: "preparo", type: "mesa", tableNumber: table, customerId: `mesa-${table}`, customerName: `Mesa ${table}`,
-      address: null, items, distanceKm: null, deliveryFeeCents: 0, courierPayoutCents: 0, courierId: null, totalCents: sum(items),
-      payment: { method: "maquininha", channel: "na_entrega", status: "na_entrega" }, createdAt: 74, promisedMin: 25,
-    };
-    chan.current?.post({ kind: "newOrder", order });
-    setNotice(`${code} da mesa ${table} foi para a cozinha. Aparece no gestor de pedidos e na tela da cozinha.`);
-  };
-
-  if (!settings.enabled)
+  if (!settings.enabled && occupied === 0)
     return (
       <>
         <div className="page-head"><div><h1>Mesas</h1></div></div>
@@ -69,7 +110,13 @@ export function DiningRoom({ settings: initialSettings, sessions: initialSession
         </div>
       </div>
 
-      {notice && <div className="notice notice--ok" role="status">{notice}</div>}
+      {offline && <div className="notice" role="alert">{offline}</div>}
+      {notice && (
+        <div className={`notice${notice.error ? "" : " notice--ok"}`} role={notice.error ? "alert" : "status"}>
+          {notice.text}
+          {notice.text.startsWith("Abra o caixa") && <> <Link href="/loja/caixa">Ir para o Caixa</Link></>}
+        </div>
+      )}
 
       <div className="filters">
         <div className="seg" role="group" aria-label="Quais mesas mostrar">
@@ -98,48 +145,31 @@ export function DiningRoom({ settings: initialSettings, sessions: initialSession
       <div className="dining">
         <section aria-label="Mapa de mesas" className="tables">
           {onlyBusy && occupied === 0 && <p className="empty">Nenhuma mesa ocupada.</p>}
-          {Array.from({ length: settings.tables }, (_, i) => i + 1).filter((n) => !onlyBusy || sessions.some((x) => x.table === n)).map((n) => {
+          {numbers.filter((n) => !onlyBusy || sessions.some((x) => x.table === n)).map((n) => {
             const s = sessions.find((x) => x.table === n);
             const kitchen = s?.rounds.some((r) => r.status === "cozinha");
+            const ready = s?.rounds.some((r) => r.status === "pronto");
             const state = !s ? "livre" : s.billRequested ? "conta" : "ocupada";
             return (
               <button key={n} id={`mesa-${n}`} type="button" className={`table-tile table-tile--${state}`} aria-current={sel === n || undefined} onClick={() => setSel(n)}>
                 <strong className="num">{n}</strong>
                 <span>{state === "livre" ? "Livre" : state === "conta" ? "Pediu a conta" : `${s!.guests} pessoas`}</span>
                 {s && <span className="num">{money(sessionTotal(s))}</span>}
-                {kitchen && <span className="table-dot">na cozinha</span>}
+                {(kitchen || ready) && <span className="table-dot">{ready ? "pronto" : "na cozinha"}</span>}
               </button>
             );
           })}
         </section>
 
         <aside className="panel table-panel" aria-label={sel ? `Mesa ${sel}` : "Mesa"}>
-          {sel === null ? (
+          {tabs === null ? (
+            <p className="empty">{offline ?? "Carregando as comandas…"}</p>
+          ) : sel === null ? (
             <p className="empty">Escolha uma mesa.</p>
           ) : !session ? (
-            <OpenTable
-              key={sel}
-              table={sel}
-              onOpen={(guests) => {
-                setSessions([...sessions, { table: sel, openedAt: nowHHMM(), guests, rounds: [], billRequested: false }]);
-                setNotice(`Mesa ${sel} aberta para ${guests} ${guests === 1 ? "pessoa" : "pessoas"}.`);
-              }}
-            />
+            <OpenTable key={sel} table={sel} busy={busy} onOpen={(guests) => void send({ acao: "abrir", mesa: sel, pessoas: guests })} />
           ) : (
-            <TableDetail
-              key={sel}
-              session={session}
-              settings={settings}
-              products={products}
-              categories={categories}
-              onSend={(items) => sendRound(session.table, items)}
-              onServed={(code) => update(session.table, (s) => ({ ...s, rounds: s.rounds.map((r) => (r.orderCode === code ? { ...r, status: "servido" } : r)) }))}
-              onBill={() => update(session.table, (s) => ({ ...s, billRequested: true }))}
-              onClose={(how) => {
-                setSessions(sessions.filter((s) => s.table !== session.table));
-                setNotice(`Mesa ${session.table} fechada (${how}) e liberada.`);
-              }}
-            />
+            <TableDetail key={session.id} session={session} settings={settings} products={products} categories={categories} busy={busy} send={send} />
           )}
         </aside>
       </div>
@@ -147,7 +177,7 @@ export function DiningRoom({ settings: initialSettings, sessions: initialSession
   );
 }
 
-function OpenTable({ table, onOpen }: { table: number; onOpen: (guests: number) => void }) {
+function OpenTable({ table, busy, onOpen }: { table: number; busy: boolean; onOpen: (guests: number) => void }) {
   const [guests, setGuests] = useState(2);
   return (
     <form
@@ -161,9 +191,9 @@ function OpenTable({ table, onOpen }: { table: number; onOpen: (guests: number) 
       <p className="muted">Livre.</p>
       <label className="field">
         <span>Quantas pessoas</span>
-        <input className="input num" type="number" min={1} max={30} value={guests} onChange={(e) => setGuests(Math.max(1, Number(e.target.value) || 1))} />
+        <input className="input num" type="number" min={1} max={30} value={guests} onChange={(e) => setGuests(Math.min(30, Math.max(1, Math.round(Number(e.target.value)) || 1)))} />
       </label>
-      <button type="submit" className="btn btn--primary">Abrir mesa {table}</button>
+      <button type="submit" className="btn btn--primary" disabled={busy}>Abrir mesa {table}</button>
     </form>
   );
 }
@@ -173,19 +203,25 @@ function TableDetail(props: {
   settings: DiningSettings;
   products: Product[];
   categories: Category[];
-  onSend: (items: OrderItem[]) => void;
-  onServed: (code: string) => void;
-  onBill: () => void;
-  onClose: (how: string) => void;
+  busy: boolean;
+  send: Send;
 }) {
-  const { session: s, settings, products, categories } = props;
+  const { session: s, settings, products, categories, busy, send } = props;
   const [view, setView] = useState<"comanda" | "lancar" | "conta">(s.billRequested ? "conta" : "comanda");
   const sellable = products.filter((p) => p.available && !p.combo);
-  const [lines, setLines] = useState<RoundLine[]>([]);
+  const [lines, setAllLines] = useState<RoundLine[]>([]);
+  const setLines = (l: RoundLine[]) => {
+    // rodada mudada é outro envio
+    roundKey.current = "";
+    setAllLines(l);
+  };
   const draft: OrderItem[] = lines.map((l) => ({ qty: l.qty, name: l.name, unitCents: l.unitCents, note: l.note.trim() || undefined, ...(l.drink ? { drink: true } : {}) }));
   const [service, setService] = useState(settings.serviceFeeOn);
   const [split, setSplit] = useState(s.guests);
   const [method, setMethod] = useState("maquininha-credito");
+  const [canceling, setCanceling] = useState(false);
+  // o mesmo envio repetido (rede ruim) não duplica a rodada no servidor
+  const roundKey = useRef("");
   const subtotal = sessionTotal(s);
   const fee = service ? Math.round((subtotal * settings.serviceFeePct) / 100) : 0;
   const total = subtotal + fee;
@@ -214,30 +250,44 @@ function TableDetail(props: {
                   <div className="round-head">
                     <strong className="num">{r.orderCode}</strong>
                     <span className="muted num">{r.at}</span>
-                    <span className={`tag ${r.status === "cozinha" ? "tag--accent" : "tag--ok"}`}>{r.status === "cozinha" ? "Na cozinha" : "Servido"}</span>
+                    <span className={`tag ${r.status === "cozinha" ? "tag--accent" : "tag--ok"}`}>{r.status === "cozinha" ? "Na cozinha" : r.status === "pronto" ? "Pronto" : "Servido"}</span>
                   </div>
                   <ul>
                     {r.items.map((i, k) => (
-                      <li key={k}><span className="num">{i.qty}x</span> {i.name}{i.note && <small> ({i.note})</small>}<span className="num">{money(i.qty * i.unitCents)}</span></li>
+                      <li key={k}><span className="num">{i.qty}x</span><span>{i.name}{i.note && <small> ({i.note})</small>}</span><span className="num">{money(i.qty * i.unitCents)}</span></li>
                     ))}
                   </ul>
-                  {r.status === "cozinha" && <button type="button" className="btn btn--sm" onClick={() => props.onServed(r.orderCode)}>Marcar servido</button>}
+                  {r.status !== "servido" && <button type="button" className="btn btn--sm" disabled={busy} onClick={() => void send({ acao: "servido", comanda: s.id, codigo: r.orderCode })}>Marcar servido</button>}
                 </li>
               ))}
             </ol>
           )}
           <dl className="kv"><dt>Consumo até agora</dt><dd className="big">{money(subtotal)}</dd></dl>
-          {!s.billRequested && s.rounds.length > 0 && <button type="button" className="btn" onClick={() => { props.onBill(); setView("conta"); }}>Cliente pediu a conta</button>}
+          {!s.billRequested && s.rounds.length > 0 && <button type="button" className="btn" disabled={busy} onClick={() => { void send({ acao: "pedir_conta", comanda: s.id }); setView("conta"); }}>Cliente pediu a conta</button>}
+          {!canceling ? (
+            <button type="button" className="btn btn--ghost btn--sm" onClick={() => setCanceling(true)}>Cancelar comanda</button>
+          ) : (
+            <div className="notice">
+              <p>Cancelar a comanda da mesa {s.table}? {subtotal > 0 ? `${money(subtotal)} deixam de ser cobrados e as rodadas saem da cozinha.` : "Nada foi lançado nela."}</p>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 8 }}>
+                <button type="button" className="btn btn--sm btn--strong" disabled={busy} onClick={() => void send({ acao: "cancelar", comanda: s.id, total: subtotal })}>Sim, cancelar</button>
+                <button type="button" className="btn btn--sm" onClick={() => setCanceling(false)}>Não</button>
+              </div>
+            </div>
+          )}
         </>
       )}
 
       {view === "lancar" && (
         <form
           className="launch"
-          onSubmit={(e) => {
+          onSubmit={async (e) => {
             e.preventDefault();
             if (draft.length === 0) return;
-            props.onSend(draft);
+            roundKey.current ||= `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+            const ok = await send({ acao: "lancar", comanda: s.id, chave: roundKey.current, itens: lines.map((l) => ({ pid: l.pid, qty: l.qty, note: l.note })) });
+            if (!ok) return;
+            roundKey.current = "";
             setLines([]);
             setView("comanda");
           }}
@@ -269,7 +319,7 @@ function TableDetail(props: {
               </ul>
             </section>
           )}
-          <button type="submit" className="btn btn--primary" disabled={draft.length === 0}>
+          <button type="submit" className="btn btn--primary" disabled={busy || draft.length === 0}>
             Enviar para a cozinha{draft.length ? `, ${money(sum(draft))}` : ""}
           </button>
         </form>
@@ -305,7 +355,7 @@ function TableDetail(props: {
             {[
               ["maquininha-credito", "Maquininha, crédito"],
               ["maquininha-debito", "Maquininha, débito"],
-              ["pix", "Pix (QR do Mercado Pago na tela ou na maquininha)"],
+              ["pix", "Pix (na maquininha ou na chave da loja)"],
               ["dinheiro", "Dinheiro"],
             ].map(([id, label]) => (
               <label key={id} className="check">
@@ -314,7 +364,7 @@ function TableDetail(props: {
               </label>
             ))}
           </fieldset>
-          <button type="button" className="btn btn--primary" onClick={() => props.onClose(`${money(total)}, ${method.replace("maquininha-", "maquininha ")}`)}>
+          <button type="button" className="btn btn--primary" disabled={busy} onClick={() => void send({ acao: "fechar", comanda: s.id, forma: method, servico: service, total })}>
             <IconCheck size={14} /> Conta paga, liberar mesa
           </button>
         </div>

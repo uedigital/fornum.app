@@ -215,7 +215,7 @@ export interface Order {
   /** de onde veio: cardápio próprio ou marketplace (integração depois que o MVP estiver redondo) */
   channel?: "proprio" | "ifood" | "99food";
   /** quem lançou: o cliente pelo cardápio ou a equipe (balcão, telefone) */
-  origin?: "cardapio" | "telefone" | "balcao" | "ifood" | "99food";
+  origin?: "cardapio" | "telefone" | "balcao" | "mesa" | "ifood" | "99food";
   /** só pedido de app de delivery (iFood ou 99Food) */
   ifood?: IfoodInfo;
   status: OrderStatus;
@@ -362,13 +362,13 @@ export interface DiningSettings {
 export interface TableRound {
   orderCode: string;
   items: OrderItem[];
-  /** na cozinha ou já servido */
-  status: "cozinha" | "servido";
+  status: "cozinha" | "pronto" | "servido";
   at: string;
 }
 
-/** Comanda aberta de uma mesa (tabela table_sessions). */
+/** Comanda aberta de uma mesa (tabela table_tabs). */
 export interface TableSession {
+  id: string;
   table: number;
   openedAt: string;
   guests: number;

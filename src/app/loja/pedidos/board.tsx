@@ -595,7 +595,7 @@ export function Board({ initial, products, menu, bands, settings, whatsapp, wa, 
     return () => window.clearTimeout(id);
   }, [toast]);
 
-  // cozinha (KDS) e mesas em outras abas: recebem a lista e mandam "pronto" e pedidos novos
+  // cozinha (KDS) em outra aba: recebe a lista e manda "pronto"
   const chanRef = useRef<ReturnType<typeof openChannel> | null>(null);
   useEffect(() => {
     const ch = openChannel((m: LojaMsg) => {
@@ -609,10 +609,6 @@ export function Board({ initial, products, menu, bands, settings, whatsapp, wa, 
         }
       }
       if (m.kind === "recall") dispatch({ t: "move", id: m.id, to: "preparo" });
-      if (m.kind === "newOrder") {
-        dispatch({ t: "arrive", order: m.order });
-        setToast(`Mesa ${m.order.tableNumber}: ${m.order.code} enviado para a cozinha.`);
-      }
     });
     chanRef.current = ch;
     return () => ch.close();
@@ -687,7 +683,7 @@ export function Board({ initial, products, menu, bands, settings, whatsapp, wa, 
           if (o.ifood && (o.status !== "analise" || o.ifood.waiting)) {
             // já aceito sozinho pelo iFood: um aviso só (e só para o que acabou de chegar)
             if (soundOnRef.current && Date.now() - Date.parse(o.createdAtIso) < 120_000) void playOrderAlert();
-          } else if (!ownCodes.current.has(o.code) && o.origin !== "balcao" && o.origin !== "telefone") ring();
+          } else if (!ownCodes.current.has(o.code) && o.origin !== "balcao" && o.origin !== "telefone" && o.origin !== "mesa") ring();
           setToast(`Novo pedido ${o.code}, ${o.customerName}, ${money(o.totalCents)}`);
         }
       } catch {
@@ -777,7 +773,7 @@ export function Board({ initial, products, menu, bands, settings, whatsapp, wa, 
   // pedidos de exemplo que já abrem na tela não disparam alarme; pedidos reais (e os da simulação) sim
   const examples = useMemo(() => new Set(initial.orders.filter((o) => !o.id.startsWith("db_")).map((o) => o.id)), [initial.orders]);
   // pedido lançado pela equipe (balcão ou telefone, em qualquer computador) não dispara alarme: só o que chega do cardápio e do iFood
-  const pendingAccept = s.orders.filter((o) => o.status === "analise" && !o.ifood?.waiting && !ownCodes.current.has(o.code) && !examples.has(o.id) && o.origin !== "balcao" && o.origin !== "telefone");
+  const pendingAccept = s.orders.filter((o) => o.status === "analise" && !o.ifood?.waiting && !ownCodes.current.has(o.code) && !examples.has(o.id) && o.origin !== "balcao" && o.origin !== "telefone" && o.origin !== "mesa");
   const waitingIfood = pendingAccept.filter((o) => o.ifood).length;
   // o aceite automático do quadro não vale para o iFood
   const waiting = s.auto ? waitingIfood : pendingAccept.length;

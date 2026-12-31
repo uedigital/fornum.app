@@ -279,6 +279,7 @@ export async function setOrderStatus(storeSlug: string, code: string, status: Or
       courier_id = case when ${status}::text = 'entrega' then ${going} when ${status}::text in ('analise', 'preparo', 'pronto', 'cancelado') then null else courier_id end,
       dispatched_at = case when ${status}::text = 'entrega' then now() else dispatched_at end
     where store_slug = ${storeSlug} and code = ${code} and (status <> ${status} or coalesce(courier_id, '') <> coalesce(${going}, courier_id, ''))
+      and not (tab_id is not null and status = 'cancelado')
       ${only ? sql`and status = ${only.from}` : sql``} ${only?.guard ?? sql``}`;
   if (r.count === 0) {
     if (only) return false;
@@ -301,16 +302,16 @@ export async function setOrderStatus(storeSlug: string, code: string, status: Or
 const fmt0800 = (d: string) => (/^0800\d{7}$/.test(d) ? `${d.slice(0, 4)} ${d.slice(4, 7)} ${d.slice(7)}` : d);
 
 /** Pedidos do cardápio que a loja precisa ver agora: pagos ou para pagar na entrega, ainda abertos. */
-export type LiveOrder = Order & { customerPhone: string; createdAtIso: string; scheduledForIso: string | null };
+export type LiveOrder = Order & { customerOrders?: number; customerPhone: string; createdAtIso: string; scheduledForIso: string | null };
 
 export async function listLiveOrders(storeSlug: string): Promise<LiveOrder[] | null> {
   const sql = await ready();
   if (!sql) return null;
   const rows = await sql<{
-    id: string; code: string; customer_id: string; customer_name: string; customer_phone: string; type: "delivery" | "retirada";
+    id: string; code: string; customer_id: string; customer_name: string; customer_phone: string; type: "delivery" | "retirada" | "mesa"; tab_id: string | null; table_number: number | null;
     address: string | null; distance_km: string | null; delivery_fee_cents: number; items: CheckedOrder["lines"]; total_cents: number;
     payment_method: Order["payment"]["method"]; payment_status: "aprovado" | "na_entrega"; change_for_cents: number | null; status: OrderStatus;
-    promised_min: number; created_at: Date; scheduled_for: Date | null; courier_id: string | null; origin: "cardapio" | "telefone" | "balcao" | "ifood" | "99food" | null;
+    promised_min: number; created_at: Date; scheduled_for: Date | null; courier_id: string | null; origin: "cardapio" | "telefone" | "balcao" | "mesa" | "ifood" | "99food" | null;
     external: IfoodInfo | null; status_log: { status: string; at: string }[]; cashback_cents: number; prize_cents: number; loyalty: { prizeLabel?: string } | null;
   }[]>`
     select * from orders
@@ -319,6 +320,12 @@ export async function listLiveOrders(storeSlug: string): Promise<LiveOrder[] | n
       and status not in ('finalizado', 'cancelado')
       and (created_at > now() - interval '18 hours' or scheduled_for > now() - interval '6 hours')
     order by coalesce(scheduled_for, created_at)`;
+  // "Total de pedidos" da comanda: uma contagem só para todos os clientes na tela
+  const ids = [...new Set(rows.filter((r) => r.type !== "mesa" && r.customer_id && !isMarketOrigin(r.origin)).map((r) => r.customer_id))];
+  const counts = new Map(ids.length ? (await sql<{ customer_id: string; n: number }[]>`
+    select customer_id, count(*)::int as n from orders
+    where store_slug = ${storeSlug} and customer_id in ${sql(ids)} and payment_status in ('aprovado', 'na_entrega') and status <> 'cancelado'
+    group by customer_id`).map((c) => [c.customer_id, c.n]) : []);
   const { delivery } = await getFlags(storeSlug);
   const links = await sql<{ app: string; ready_min: number | null }[]>`
     select 'ifood' as app, ready_min from ifood_stores where store_slug = ${storeSlug}
@@ -339,7 +346,9 @@ export async function listLiveOrders(storeSlug: string): Promise<LiveOrder[] | n
       status: r.status,
       type: r.type,
       // pedido do iFood não tem cadastro: um id só dele, para não misturar com outros
-      customerId: ifood ? `ifood_${r.id}` : `db_${r.customer_id}`,
+      customerId: ifood ? `ifood_${r.id}` : r.type === "mesa" ? `mesa_${r.tab_id}` : `db_${r.customer_id}`,
+      ...(r.table_number ? { tableNumber: r.table_number } : {}),
+      ...(counts.has(r.customer_id) && r.type !== "mesa" && !ifood ? { customerOrders: counts.get(r.customer_id) } : {}),
       customerName: r.customer_name,
       customerPhone: ifood && r.customer_phone ? fmt0800(r.customer_phone) : r.customer_phone,
       address: r.address,
@@ -451,7 +460,7 @@ export async function getTracking(storeSlug: string, code: string, token = ""): 
   }[]>`
     select *, coalesce(access_token = ${token}, false) as owner,
       greatest(created_at, coalesce(scheduled_for, created_at)) > now() - make_interval(days => ${OPEN_DAYS}) as recent
-    from orders where store_slug = ${storeSlug} and code = ${code} and origin not in ('ifood', '99food')`;
+    from orders where store_slug = ${storeSlug} and code = ${code} and origin not in ('ifood', '99food', 'mesa')`;
   if (!r || (!r.owner && !r.recent)) return null;
   const items = r.items.map((l) => {
     // a observação é texto livre do cliente: só para quem tem a chave
@@ -514,8 +523,8 @@ export async function findByPhone(storeSlug: string, phone: string) {
   return { name: c ? `${c.first_name} ${c.last_name}`.trim() : "", addresses: addrs.map((a) => a.address) };
 }
 
-/** Código curto e único para o pedido da loja (T de telefone, B de balcão). */
-export async function newStaffCode(storeSlug: string, prefix: "T" | "B"): Promise<string> {
+/** Código curto e único para o pedido da loja (T de telefone, B de balcão, M de mesa). */
+export async function newStaffCode(storeSlug: string, prefix: "T" | "B" | "M"): Promise<string> {
   const sql = await ready();
   for (let i = 0; i < 20; i++) {
     const code = `${prefix}-${Math.floor(1000 + Math.random() * 9000)}`;

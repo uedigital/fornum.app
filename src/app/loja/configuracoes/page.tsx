@@ -39,6 +39,9 @@ const ACTION_LABEL: Record<AccessAction, string> = {
   convite_cancelado: "Cancelou convite",
   nivel_alterado: "Mudou nível",
   modo_alterado: "Mudou o modo de operação",
+  mesa_aberta: "Abriu mesa",
+  comanda_fechada: "Fechou comanda",
+  comanda_cancelada: "Cancelou comanda",
   fidelizacao_alterada: "Mudou a fidelização",
   acesso_removido: "Tirou acesso",
 };

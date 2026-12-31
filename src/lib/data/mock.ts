@@ -7,7 +7,6 @@ import type {
   Courier,
   CourierLocation,
   DiningSettings,
-  TableSession,
   CourierPayRule,
   Customer,
   DeliverySettings,
@@ -368,8 +367,6 @@ export const FINALIZED_TODAY = 18;
 
 /** A Hugo’s não trabalha com mesas: consumo local desligado. Ao ligar, o sistema começa com 100 mesas. */
 export const diningSettings: DiningSettings = { delivery: true, pickup: true, enabled: false, tables: 100, serviceFeeOn: false, serviceFeePct: 10 };
-
-export const tableSessions: TableSession[] = [];
 
 /**
  * Pedido de marketplace de exemplo, para o app do motoboy. Só aparece no Fornum quando a integração com o iFood

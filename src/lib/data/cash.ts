@@ -148,6 +148,8 @@ async function salesOf(storeSlug: string, s: CashSession): Promise<Sales> {
         case when origin in ('ifood', '99food') and payment_method not in ('ifood', '99food') then (external->'payment'->>'pendingCents')::int end as due
       from orders
       where store_slug = ${storeSlug} and status <> 'cancelado'
+        -- rodada de mesa não conta aqui: o recebimento da comanda é um lançamento do caixa
+        and tab_id is null
         and payment_status in ('aprovado', 'na_entrega')
         and created_at >= ${new Date(s.openedAt)} and created_at <= ${until}
     )

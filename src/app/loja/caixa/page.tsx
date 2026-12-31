@@ -30,7 +30,7 @@ function Totals({ v }: { v: SessionView }) {
     <dl className="cash-totals">
       <div><dt>Troco inicial</dt><dd>{money(s.openingCents)}</dd></div>
       <div><dt>Vendas recebidas</dt><dd>{money(v.salesCents)}</dd></div>
-      <div><dt>Outras entradas</dt><dd>{money(v.inCents)}</dd></div>
+      <div><dt>Mesas e outras entradas</dt><dd>{money(v.inCents)}</dd></div>
       <div><dt>Saídas</dt><dd>{money(v.outCents)}</dd></div>
       {s.closedAt ? (
         <>

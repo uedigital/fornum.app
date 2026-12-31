@@ -674,6 +674,39 @@ export async function ready(): Promise<Sql | null> {
       );
       create index if not exists vendas_leads_fila on vendas_leads (proxima_tentativa) where status = 'pendente';
       alter table vendas_leads enable row level security;
+
+      -- comandas das mesas. Cada rodada é um pedido (orders.tab_id), que a cozinha e o gestor já sabem mostrar
+      create table if not exists table_tabs (
+        id bigint generated always as identity primary key,
+        store_slug text not null,
+        table_number integer not null check (table_number > 0),
+        guests integer not null check (guests between 1 and 30),
+        status text not null default 'aberta' check (status in ('aberta', 'fechada', 'cancelada')),
+        opened_at timestamptz not null default now(),
+        opened_by text not null,
+        bill_requested_at timestamptz,
+        closed_at timestamptz,
+        closed_by text,
+        method text,
+        subtotal_cents integer,
+        fee_cents integer,
+        total_cents integer
+      );
+      -- uma comanda aberta por mesa
+      create unique index if not exists table_tabs_one_open on table_tabs (store_slug, table_number) where status = 'aberta';
+      alter table table_tabs enable row level security;
+      alter table orders add column if not exists tab_id bigint;
+      alter table orders add column if not exists table_number integer;
+      create index if not exists orders_tab on orders (tab_id) where tab_id is not null;
+      -- o recebimento da mesa entra no caixa uma vez só
+      alter table cash_entries add column if not exists tab_id bigint;
+      create unique index if not exists cash_entries_tab on cash_entries (tab_id) where tab_id is not null;
+      do $$ begin
+        if not exists (select 1 from pg_constraint where conname = 'orders_type_check' and conrelid = 'orders'::regclass and pg_get_constraintdef(oid) like '%mesa%') then
+          alter table orders drop constraint if exists orders_type_check;
+          alter table orders add constraint orders_type_check check (type in ('delivery', 'retirada', 'mesa'));
+        end if;
+      end $$;
       `,
       );
     })
