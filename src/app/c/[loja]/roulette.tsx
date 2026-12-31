@@ -87,6 +87,7 @@ function Play({ offer, canal, categoryNames, onClose }: { offer: RouletteOffer; 
   const [slices, setSlices] = useState<string[] | null>(null);
   const [saved, setSaved] = useState<WonPrize | null>(null);
   const [turn, setTurn] = useState(0);
+  const [winner, setWinner] = useState<number | null>(null);
   const [result, setResult] = useState<WonPrize | null>(null);
   const [landed, setLanded] = useState(false);
   const timer = useRef(0);
@@ -117,6 +118,7 @@ function Play({ offer, canal, categoryNames, onClose }: { offer: RouletteOffer; 
       // o ponteiro fica no alto: gira até o meio da fatia já sorteada
       setTurn((calm() ? 0 : 360 * 5) + 360 - (r.won.index + 0.5) * seg);
       setResult(r.won.prize);
+      setWinner(r.won.index);
       timer.current = window.setTimeout(() => {
         setLanded(true);
         setBusy(false);
@@ -150,9 +152,9 @@ function Play({ offer, canal, categoryNames, onClose }: { offer: RouletteOffer; 
       )}
       {slices && (
         <>
-          <Wheel slices={slices} turn={turn} />
+          <Wheel slices={slices} turn={turn} spinning={winner !== null && !landed} winner={landed ? winner : null} />
           {!landed && (
-            <button ref={action} type="button" className="cx-cta" disabled={busy} onClick={() => void call("girar")}>
+            <button ref={action} type="button" className="cx-cta cx-spin" disabled={busy} onClick={() => void call("girar")}>
               {busy ? "Girando…" : "Girar a roleta"}
             </button>
           )}
@@ -204,31 +206,80 @@ function Prize({ prize, title, categoryNames }: { prize: WonPrize; title: string
 
 const point = (deg: number, r: number) => [100 + r * Math.sin((deg * Math.PI) / 180), 100 - r * Math.cos((deg * Math.PI) / 180)];
 const TONES = ["a", "b", "c"];
+const BULBS = 20;
+const TEXT_OUT = 78; // ponta de fora do nome, abaixo do ponteiro
+const TEXT_IN = 21; // o nome não passa daqui, para não bater no miolo
+const LINE = 1.02;
 
-/** Desenho próprio do Fornum: forno de tijolo, massa e brasa. As fatias têm o mesmo tamanho; a chance é do sorteio. */
-function Wheel({ slices, turn = 0 }: { slices: string[]; turn?: number }) {
+/** Largura aproximada em "em" (maiúsculas, peso 800), com folga para o contorno. */
+const ems = (text: string) => [...text].reduce((t, c) => t + (" ,.I1".includes(c) ? 0.4 : "MW%".includes(c) ? 1.05 : 0.75), 0);
+
+/** Escolhe 1 ou 2 linhas e o maior tamanho em que o nome cabe na fatia, sem passar da borda nem do miolo. */
+function fit(label: string, seg: number) {
+  const words = label.toLocaleUpperCase("pt-BR").split(" ");
+  // "R$" nunca fica sozinho numa linha
+  if (words[0] === "R$" && words.length > 1) words.splice(0, 2, `R$\u00a0${words[1]}`);
+  const options = [[words.join(" ")], ...words.slice(1).map((_, i) => [words.slice(0, i + 1).join(" "), words.slice(i + 1).join(" ")])];
+  const spread = 2 * Math.sin((Math.min(seg, 180) * Math.PI) / 360);
+  return options
+    .map((lines) => {
+      const wide = Math.max(...lines.map(ems));
+      const tall = lines.length * LINE;
+      // a fatia é mais estreita na ponta de dentro do texto: tall * size <= spread * (TEXT_OUT - wide * size) - folga
+      const size = Math.min(15, (TEXT_OUT - TEXT_IN) / wide, (spread * TEXT_OUT - 2.5) / (tall + spread * wide));
+      return { lines, size };
+    })
+    .reduce((best, o) => (o.size > best.size ? o : best));
+}
+
+/** Parque de diversões: aro de lâmpadas e fatias vermelhas, verdes e amarelas, todas do mesmo tamanho; a chance é do sorteio. */
+function Wheel({ slices, turn = 0, spinning = false, winner = null }: { slices: string[]; turn?: number; spinning?: boolean; winner?: number | null }) {
   const n = slices.length;
   const seg = 360 / n;
+  const wedge = (i: number) => {
+    const [x1, y1] = point(i * seg, 85);
+    const [x2, y2] = point((i + 1) * seg, 85);
+    return `M100 100 L${x1} ${y1} A85 85 0 ${seg > 180 ? 1 : 0} 1 ${x2} ${y2} Z`;
+  };
   return (
-    <svg className="cx-wheel" viewBox="0 0 200 200" role="img" aria-label={slices[0] ? `Roleta com os prêmios: ${slices.join(", ")}` : "Roleta"}>
-      <circle cx="100" cy="100" r="98" className="cx-wheel-rim" />
+    <svg className={spinning ? "cx-wheel cx-wheel--spinning" : "cx-wheel"} viewBox="0 0 200 200" role="img" aria-label={slices[0] ? `Roleta com os prêmios: ${slices.join(", ")}` : "Roleta"}>
+      <circle cx="100" cy="100" r="99" className="cx-wheel-rim" />
+      <circle cx="100" cy="100" r="86.5" className="cx-wheel-gold" />
       <g className="cx-wheel-turn" style={{ transform: `rotate(${turn}deg)` }}>
         {slices.map((label, i) => {
-          const [x1, y1] = point(i * seg, 90);
-          const [x2, y2] = point((i + 1) * seg, 90);
-          // três tons para nunca encostar duas fatias iguais
+          // três cores; com 4, 7 ou 10 fatias a última troca de cor para não repetir na emenda
           const tone = i === n - 1 && n % 3 === 1 ? TONES[1] : TONES[i % 3];
-          const mid = (i + 0.5) * seg;
+          const text = label ? fit(label, seg) : null;
           return (
             <g key={i} className={`cx-wheel-${tone}`}>
-              <path d={`M100 100 L${x1} ${y1} A90 90 0 ${seg > 180 ? 1 : 0} 1 ${x2} ${y2} Z`} />
-              {label && <text x="100" y="100" transform={`rotate(${mid - 90} 100 100) translate(80 0)`} textAnchor="end" dominantBaseline="middle">{label}</text>}
+              <path d={wedge(i)} />
+              {text && (
+                <text textAnchor="end" dominantBaseline="central" fontSize={text.size} transform={`rotate(${(i + 0.5) * seg - 90} 100 100)`}>
+                  {text.lines.map((line, l) => (
+                    <tspan key={l} x={100 + TEXT_OUT} y={100 + (l - (text.lines.length - 1) / 2) * text.size * LINE}>{line}</tspan>
+                  ))}
+                </text>
+              )}
             </g>
           );
         })}
+        {winner !== null && <path d={wedge(winner)} className="cx-wheel-winner" />}
       </g>
-      <circle cx="100" cy="100" r="12" className="cx-wheel-hub" />
-      <path d="M92 2 L108 2 L100 18 Z" className="cx-wheel-pin" />
+      {Array.from({ length: BULBS }, (_, i) => {
+        const [cx, cy] = point((i + 0.5) * (360 / BULBS), 92.8);
+        return (
+          <g key={i} className="cx-bulb">
+            <circle cx={cx} cy={cy} r="3.4" className="cx-bulb-off" />
+            <g className="cx-bulb-on">
+              <circle cx={cx} cy={cy} r="5.8" className="cx-bulb-halo" />
+              <circle cx={cx} cy={cy} r="3.4" />
+            </g>
+          </g>
+        );
+      })}
+      <circle cx="100" cy="100" r="15" className="cx-wheel-hub" />
+      <circle cx="100" cy="100" r="6" className="cx-wheel-cap" />
+      <path d="M90 2 L110 2 L100 21 Z" className="cx-wheel-pin" />
     </svg>
   );
 }
