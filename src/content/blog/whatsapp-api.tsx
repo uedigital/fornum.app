@@ -94,7 +94,7 @@ export const whatsappApi: Post = {
   sources: [
     { label: "Meta: preços da Plataforma do WhatsApp Business", url: "https://developers.facebook.com/documentation/business-messaging/whatsapp/pricing" },
     { label: "Meta: cobrança de mensagens de atendimento e utilidade a partir de outubro de 2026", url: "https://developers.facebook.com/documentation/business-messaging/whatsapp/pricing/non-template-messages/" },
-    { label: "ChatMaxima: valores do Brasil em reais, vigentes desde outubro de 2026", url: "https://chatmaxima.com/whatsapp-api-pricing/brazil/" },
+    { label: "WhatsApp Business: calculadora oficial de preços, Brasil em reais", url: "https://whatsappbusiness.com/pt-br/products/platform-pricing/" },
   ],
   related: ["sistema-para-pizzaria-como-escolher", "cardapio-digital-sem-comissao", "taxa-de-entrega-por-km"],
   cta: { title: "WhatsApp oficial ligado aos seus pedidos", text: "Avisos do pedido, conversas e campanhas no mesmo painel. Deixe seu contato e mostramos funcionando." },

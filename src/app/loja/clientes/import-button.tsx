@@ -3,19 +3,13 @@
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { IconUpload, IconX } from "@/components/icons";
+import { downloadCsv } from "@/lib/csv-download";
 import { FORMAT_LABEL, MAX_CSV } from "@/lib/customer-csv";
 import type { ImportResult, Who } from "@/lib/data/customer-import";
 
 /** Lista dos que ficaram de fora, montada no próprio navegador. */
 function downloadInvalid(rows: ImportResult["invalid"]) {
-  // aspas, e apóstrofo no que a planilha leria como fórmula
-  const cell = (v: string | number) => `"${String(v).replace(/^[=+\-@\t]/, "'$&").replace(/"/g, '""')}"`;
-  const csv = [["Linha", "Nome", "Telefone", "Motivo"], ...rows.map((r) => [r.line, r.name, r.phone, r.reason])].map((r) => r.map(cell).join(";")).join("\r\n");
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob(["\ufeff" + csv], { type: "text/csv;charset=utf-8" }));
-  a.download = "clientes-nao-importados.csv";
-  a.click();
-  URL.revokeObjectURL(a.href);
+  downloadCsv("clientes-nao-importados.csv", [["Linha", "Nome", "Telefone", "Motivo"], ...rows.map((r) => [r.line, r.name, r.phone, r.reason])]);
 }
 
 export function ImportButton() {

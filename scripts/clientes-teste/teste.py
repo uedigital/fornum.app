@@ -1,5 +1,5 @@
 """Teste de ponta a ponta da importação de clientes, só com dados fictícios. Rode por rodar.sh."""
-import base64, json, os, subprocess, time
+import base64, csv, io, json, os, subprocess, time
 from playwright.sync_api import sync_playwright, expect
 
 BASE, DB, HERE = "http://localhost:3100", os.environ["TESTE_DB"], os.path.dirname(os.path.abspath(__file__))
@@ -73,6 +73,7 @@ with sync_playwright() as p:
     page.goto(BASE + "/loja/clientes")
     expect(page.get_by_role("cell", name="Nome Do Cardápio").first).to_be_visible()
     ok(page.get_by_role("button", name="Importar planilha").count() == 0, "Gerente não vê o botão")
+    ok(page.get_by_role("button", name="Exportar lista").count() == 0, "Gerente não exporta a lista")
 
     st, prev = send(admin, BRENDI)
     print(st, prev) if st != 200 else None
@@ -116,6 +117,16 @@ with sync_playwright() as p:
         expect(page.get_by_role("button", name="Ana Exemplo")).to_be_visible()
         no_scroll(page, f"lista {w}")
         page.screenshot(path=f"{SHOTS}/5-lista-{w}.png", full_page=True)
+        with page.expect_download() as d:
+            page.get_by_role("button", name="Exportar lista").click()
+        raw = open(d.value.path(), "rb").read()
+        lines = list(csv.DictReader(io.StringIO(raw.decode("utf-8-sig"), newline=""), delimiter=";"))
+        shown = page.get_by_role("button", name="Exportar lista").inner_text().split()[-1]
+        cad = next(r for r in lines if r["Nome"] == "Nome Do Cardápio")
+        ok(raw[:3] == b"\xef\xbb\xbf" and len(lines) == int(shown) == 10, f"exporta só a lista filtrada ({len(lines)})")
+        ok((cad["E-mail"], cad["Aceita promoções"], cad["Pedidos antes do Fornum"]) == ("bruno@exemplo.test", "Sim", "3"), f"colunas da exportação: {cad}")
+        back = send(admin, None, False, "exportado.csv", raw)[1]["summary"]
+        ok((back["format"], back["total"], back["created"], back["invalid"]) == ("generico", 10, 0, 0), f"a planilha exportada volta pela importação: {back}")
         page.get_by_role("button", name="Nome Do Cardápio").click()
         expect(page.get_by_text("Antes do Fornum (Brendi)")).to_be_visible()
         no_scroll(page, f"detalhe {w}")

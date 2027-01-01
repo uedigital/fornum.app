@@ -13,8 +13,8 @@ export const VAGAS = 30;
 export const GARANTIA = "6 meses";
 /** conversas por mês incluídas no atendente IA */
 export const CONVERSAS_IA = "1.500";
-/** custo cobrado pela Meta, fora da mensalidade (valor informado em janeiro de 2027) */
-export const CUSTO_META = "As mensagens do WhatsApp oficial acima da franquia gratuita da Meta (1.000 por mês por número) são cobradas pela Meta direto na conta do restaurante, hoje R$ 0,035 por mensagem.";
+/** custo cobrado pela Meta, fora da mensalidade (calculadora oficial em whatsappbusiness.com, Brasil em reais, conferida em 01/01/2027) */
+export const CUSTO_META = "As mensagens do WhatsApp oficial são cobradas pela Meta direto na conta do restaurante: hoje, R$ 0,035 por aviso de pedido, cerca de R$ 0,32 por promoção e R$ 0,035 por resposta de atendimento, com as primeiras 1.000 respostas do mês grátis em cada número.";
 /** implantação do cardápio, em reais: grátis para os primeiros `VAGAS` */
 export const IMPLANTACAO = 500;
 export const PLANOS_INTERESSE = [PLANOS.essencial.nome, PLANOS.ia.nome, "Ainda não sei"] as const;
