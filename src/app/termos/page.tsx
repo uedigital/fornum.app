@@ -2,8 +2,9 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { LEGAL_CONTACT, LegalPage } from "@/components/legal";
 import "../legal.css";
+import { SITE } from "@/lib/vendas";
 
-export const metadata: Metadata = { title: "Termos de uso", description: "Regras de uso do cardápio digital e do painel do Fornum." };
+export const metadata: Metadata = { title: "Termos de uso", alternates: { canonical: `${SITE}/termos` }, description: "Regras de uso do cardápio digital e do painel do Fornum." };
 
 export default function Termos() {
   return (

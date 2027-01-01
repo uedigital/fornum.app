@@ -6,6 +6,7 @@ import { canOpen, H_EMAIL, H_ROLE, homeOf } from "@/lib/roles";
 import { authRequired, supabaseEnv } from "@/lib/supabase/env";
 import { memberFor } from "@/lib/team";
 import { RESERVED } from "@/lib/short-link";
+import { SITE } from "@/lib/vendas";
 
 /**
  * Painel, cozinha, lista de pedidos e equipe só com login e no nível certo:
@@ -54,8 +55,14 @@ async function oldAddress(req: NextRequest, sub: string, slug: string): Promise<
 /** Caminhos que passam pelas regras abaixo. O resto só chega aqui pelo endereço antigo (ver config) e segue direto. */
 const COM_REGRA = /^\/([a-zA-Z0-9-]{0,40}\/?$|(cardapio|loja|cozinha|s)\/|api\/(pedidos|equipe|clientes|cardapio|financeiro|configuracoes|conversas|atendente)(\/|$))/;
 
+/** Páginas públicas do Fornum que o endereço antigo (fornum.vercel.app) repetia no Google. Painel, login e APIs continuam lá. */
+const PUBLICAS = new Set(["/", "/privacidade", "/termos"]);
+
 async function guard(req: NextRequest) {
   const { pathname, search } = req.nextUrl;
+  if (req.headers.get("host") === "fornum.vercel.app" && PUBLICAS.has(pathname) && ["GET", "HEAD"].includes(req.method)) {
+    return NextResponse.redirect(`${SITE}${pathname}${search}`, 301);
+  }
 
   // endereço curto do cardápio: minha-loja.fornum.com.br/cardapio (ou /cardapio no domínio principal)
   const host = storeFromHost(req.headers.get("host"));

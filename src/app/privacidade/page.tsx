@@ -2,8 +2,9 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { LEGAL_CONTACT, LegalPage } from "@/components/legal";
 import "../legal.css";
+import { SITE } from "@/lib/vendas";
 
-export const metadata: Metadata = { title: "Política de privacidade", description: "Como o Fornum trata os dados de clientes, equipes, motoboys e fornecedores das lojas, inclusive na medição de anúncios." };
+export const metadata: Metadata = { title: "Política de privacidade", alternates: { canonical: `${SITE}/privacidade` }, description: "Como o Fornum trata os dados de clientes, equipes, motoboys e fornecedores das lojas, inclusive na medição de anúncios." };
 
 export default function Privacidade() {
   return (
