@@ -67,3 +67,15 @@ export async function retryIfoodErrors(storeSlug: string) {
     update ifood_events set attempts = 0, claimed_until = null
     where processed_at is null and error is not null and merchant_id in (select merchant_id from ifood_stores where store_slug = ${storeSlug})`;
 }
+
+/** Presença (KEEPALIVE): das lojas que o iFood perguntou, as vinculadas ao Fornum. Sem lista na pergunta, todas as vinculadas. */
+export async function onlineMerchants(probes: unknown[]): Promise<string[]> {
+  const sql = await ready();
+  if (!sql) throw new Error("sem_banco");
+  const linked = (await sql<{ merchant_id: string }[]>`select merchant_id from ifood_stores`).map((r) => r.merchant_id);
+  // o formato da pergunta não está na documentação pública: conferir no primeiro KEEPALIVE de verdade
+  const lists = probes.map((p) => (p as { merchantIds?: unknown }).merchantIds).filter((x) => Array.isArray(x));
+  if (!lists.length) return linked;
+  const asked = new Set(lists.flat().map((id) => String(id).toLowerCase()));
+  return linked.filter((id) => asked.has(id.toLowerCase()));
+}

@@ -21,7 +21,10 @@ Fontes: trechos oficiais de developer.ifood.com.br vistos pela busca (o site rec
 - Resposta: 200 com array de eventos, ou 204 sem eventos.
 - ACK: `POST /events/v1.0/events/acknowledgment` com array `[{ "id": "<eventId>" }, ...]` (ou o payload recebido). Mandar ACK de todos os eventos recebidos, inclusive os ignorados, e só depois de gravar (oficial).
 - Eventos ficam até 8 horas depois da entrega. O polling só devolve eventos sem ACK.
-- Webhook (só app centralizado): o iFood faz POST com array de eventos no endpoint cadastrado no Portal do Desenvolvedor. Header `X-IFood-Signature` = HMAC-SHA256 do corpo bruto com o clientSecret, em hex (conferir hex x base64; aceitar os dois). Responder 2xx em até 30 s (oficial). Erro 5xx faz o iFood reenviar. Pode chegar um evento KEEPALIVE: responder 2xx e ignorar.
+- Webhook (só app centralizado): o iFood faz POST no endpoint cadastrado no Portal do Desenvolvedor, um evento por requisição (aceitamos também array). Header `X-IFood-Signature` = HMAC-SHA256 do corpo bruto com o clientSecret, em hex (o exemplo oficial tem 64 caracteres hex; aceitamos também base64).
+- Resposta do webhook: `202` em até 5 segundos (guia do webhook). A página de homologação fala em 30 s: valer o menor. Qualquer outro status ou demora conta como falha; o iFood tenta de novo por até 15 minutos e depois descarta.
+- O webhook não substitui o ACK: webhook e polling são independentes. O polling continua ligado como reserva e é ele que manda o ACK dos eventos.
+- Presença no webhook (`KEEPALIVE`, mais ou menos a cada 30 s): responder `202` com `{ "merchantIds": [...] }`, só as lojas que devem ficar online. Corpo vazio = todas as lojas do app online. O Fornum responde as lojas vinculadas. Conferir o formato da pergunta (`merchantIds`) no primeiro KEEPALIVE real.
 - Estrutura do evento (oficial): `id`, `code`, `fullCode`, `orderId`, `merchantId`, `createdAt`, `salesChannel`, `metadata`.
 - Códigos: PLC PLACED (novo pedido), CFM CONFIRMED, PRS PREPARATION_STARTED, RTP READY_TO_PICKUP, DSP DISPATCHED, CON CONCLUDED, CAN CANCELLED, CARF CANCELLATION_REQUEST_FAILED, HSD HANDSHAKE_DISPUTE (cliente pede cancelamento/negociação), HSS HANDSHAKE_SETTLEMENT. Outros códigos: gravar e dar ACK.
 

@@ -2,6 +2,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { after, type NextRequest } from "next/server";
 import { eventCode, processPending, recordEvents } from "@/lib/ifood/events";
 import { ifoodOn } from "@/lib/ifood/client";
+import { onlineMerchants } from "@/lib/ifood/stores";
 
 /** X-IFood-Signature: HMAC-SHA256 do corpo bruto com o clientSecret (hex; base64 também é aceito). */
 function signed(body: Buffer, header: string | null): boolean {
@@ -24,15 +25,19 @@ export async function POST(req: NextRequest) {
   } catch {
     return Response.json({ erro: "JSON inválido." }, { status: 400 });
   }
-  const events = (Array.isArray(data) ? data : [data]).filter((e) => e && typeof e === "object" && eventCode(e) !== "KEEPALIVE");
-  if (!events.length) return new Response(null, { status: 202 });
+  const all = (Array.isArray(data) ? data : [data]).filter((e) => e && typeof e === "object");
+  const probes = all.filter((e) => eventCode(e) === "KEEPALIVE");
+  const events = all.filter((e) => eventCode(e) !== "KEEPALIVE");
+  // presença: 202 sem corpo quer dizer "todas as lojas online", então a lista vai sempre, mesmo vazia
+  let online: { merchantIds: string[] } | null = null;
   try {
-    await recordEvents(events);
+    if (events.length) await recordEvents(events);
+    if (probes.length) online = { merchantIds: await onlineMerchants(probes) };
   } catch (e) {
     // 5xx: o iFood manda de novo
     console.error("[ifood] webhook", e);
     return Response.json({ erro: "Não deu para gravar." }, { status: 500 });
   }
-  after(() => processPending().catch((e) => console.error("[ifood] webhook", e)));
-  return new Response(null, { status: 202 });
+  if (events.length) after(() => processPending().catch((e) => console.error("[ifood] webhook", e)));
+  return online ? Response.json(online, { status: 202 }) : new Response(null, { status: 202 });
 }
