@@ -362,6 +362,7 @@ export default function VendasPage() {
                 <footer className="v-foot">
                   <p>Fornum, um produto Ué Digital. <a href="mailto:contato@uedigital.com.br">contato@uedigital.com.br</a></p>
                   <nav aria-label="Documentos e acesso">
+                    <Link href="/blog" prefetch={false}>Blog</Link>
                     <Link href="/privacidade" prefetch={false}>Privacidade</Link>
                     <Link href="/termos" prefetch={false}>Termos de uso</Link>
                     <Link href="/entrar" prefetch={false}>Entrar</Link>
