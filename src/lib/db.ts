@@ -29,8 +29,7 @@ export function db(): Sql | null {
   if (!url) return null;
   const now = performance.now(); // Date.now() aqui quebra o build: o Next não deixa ler a hora ao pré-gerar página
   if (g.__fornumSql && now - (g.__fornumSqlUse ?? now) > STALE_MS) {
-    // quem ainda estiver no meio de uma consulta tem 5 s para terminar
-    void g.__fornumSql.end({ timeout: 5 }).catch(() => {});
+    // não fecha as antigas: uma tarefa longa (o atendente pensando) pode ainda usá-las. Ociosas, fecham sozinhas
     g.__fornumSql = undefined;
   }
   g.__fornumSqlUse = now;
