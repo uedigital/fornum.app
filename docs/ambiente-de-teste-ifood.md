@@ -30,5 +30,5 @@ As credenciais do aplicativo de teste nunca vão para o projeto de produção.
 - Negociação: nomes dos campos do evento (`docs/ifood-api.md`).
 
 ## Antes de juntar na main
-O build já cria as tabelas no banco. Por isso esta branch pula as prévias da Vercel (`ignoreCommand` no `vercel.json`): uma prévia no projeto da Hugo's mudaria o banco dela se usar o mesmo endereço.
-Tirar o `ignoreCommand` ao juntar na main.
+O build já cria as tabelas no banco. Por isso esta branch só é publicada em projeto com `FORNUM_TESTE=1` (`ignoreCommand` no `vercel.json`; ali o `VERCEL_ENV` não chega como `production`): uma prévia no projeto da Hugo's mudaria o banco dela se usar o mesmo endereço.
+**Tirar o `ignoreCommand` ao juntar na main**: com ele, a produção da Hugo's deixa de publicar.
