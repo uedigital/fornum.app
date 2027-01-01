@@ -21,6 +21,8 @@ export async function linkIfood(storeSlug: string, merchantId: string, by: strin
   if (!ifoodOn()) return "As credenciais do app do iFood ainda não foram configuradas.";
   const found = (await listMerchants()).find((m) => m.id.toLowerCase() === merchantId.toLowerCase());
   if (!found) return "O app do Fornum ainda não tem acesso a essa loja. Volte ao passo 1: no Portal do Parceiro do iFood, entre com o login de Gestor e autorize o app. Depois tente de novo e confira o ID digitado.";
+  // a loja de teste do iFood só entra no Fornum de teste: os pedidos dela cairiam no quadro e no caixa da loja de verdade
+  if (/^teste\b/i.test(found.name.trim()) && process.env.VERCEL_ENV && process.env.FORNUM_TESTE !== "1") return "Essa é a loja de teste do iFood. Ela só pode ser vinculada no Fornum de teste, para os pedidos não caírem no quadro da loja de verdade.";
   const [other] = await sql`select 1 from ifood_stores where merchant_id = ${found.id} and store_slug <> ${storeSlug}`;
   if (other) return "Essa loja do iFood já está vinculada a outra loja do Fornum.";
   await sql`

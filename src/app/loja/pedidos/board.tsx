@@ -22,6 +22,8 @@ import { DeliveryCodeForm } from "@/components/delivery-code-form";
 import { openChannel, type LojaMsg } from "@/lib/channel";
 import { useDiningSettings } from "@/lib/store-settings";
 import { clock, lateBy, orderPayment, realNow } from "@/lib/order-format";
+import type { Dispute } from "@/lib/ifood/dispute-types";
+import { Disputes } from "./disputes";
 import { CancelIfoodDialog, FinishIfoodDialog, IfoodPickup } from "./ifood-parts";
 import { AutoPrint, PrintComanda } from "./comanda";
 import { claimPrint, readPrintPrefs, usePrintPrefs } from "./print-prefs";
@@ -470,6 +472,9 @@ export function Board({ initial, products, menu, bands, settings, whatsapp, wa, 
   const [cancelFor, setCancelFor] = useState<string | null>(null);
   const [finishFor, setFinishFor] = useState<Order | null>(null);
   const [canceled, setCanceled] = useState<{ code: string; app?: "99food" | null; reason: string | null }[]>([]);
+  // negociações do iFood esperando a loja, inclusive de pedido que já saiu do quadro
+  const [disputes, setDisputes] = useState<Dispute[]>([]);
+  const disputesSeen = useRef(new Set<string>());
   const [sim, setSim] = useState(false);
   const [waOpen, setWaOpen] = useState(true);
   const [waDown, setWaDown] = useState(estado === "erro");
@@ -665,8 +670,12 @@ export function Board({ initial, products, menu, bands, settings, whatsapp, wa, 
         if (res.status === 503 || res.status === 401) return setLiveOn(false);
         if (!res.ok) return;
         setLiveOn(true);
-        const { orders, ifoodFechados = [], agora } = (await res.json()) as { orders: LiveOrder[]; ifoodFechados?: ClosedIfood[]; agora?: string };
+        const { orders, ifoodFechados = [], negociacoes = [], agora } = (await res.json()) as { orders: LiveOrder[]; ifoodFechados?: ClosedIfood[]; negociacoes?: Dispute[]; agora?: string };
         setServerNow(agora);
+        if (stop) return;
+        setDisputes(negociacoes);
+        if (negociacoes.some((d) => !disputesSeen.current.has(d.id)) && soundOnRef.current) playHandoff();
+        disputesSeen.current = new Set(negociacoes.map((d) => d.id));
         // no quadro e fora da lista do banco: finalizado (link do motoboy) ou cancelado em outro aparelho
         const inDb = new Set(orders.map((o) => o.code));
         for (const local of stateRef.current.orders) {
@@ -1009,6 +1018,7 @@ export function Board({ initial, products, menu, bands, settings, whatsapp, wa, 
           </div>
         )}
 
+        <Disputes list={disputes} storeSlug={store.slug} onSent={(code) => { setToast(`${code}: resposta enviada ao iFood.`); pullNow.current(); }} />
         {canceled.length > 0 && (
           <div className="notice notice--alert" role="alert">
             <IconAlert size={18} />

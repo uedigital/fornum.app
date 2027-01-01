@@ -369,6 +369,23 @@ const SCHEMA = `
       create index if not exists ifood_events_order on ifood_events (order_id);
       create index if not exists ifood_events_received on ifood_events (received_at);
       alter table ifood_events enable row level security;
+      -- negociação aberta pelo cliente (cancelamento, reembolso ou atraso) e a resposta da loja
+      create table if not exists ifood_disputes (
+        id text primary key,
+        store_slug text not null,
+        order_code text not null,
+        metadata jsonb not null,
+        expires_at timestamptz,
+        created_at timestamptz not null default now(),
+        claimed_until timestamptz,
+        answer jsonb,
+        answered_by text,
+        answered_at timestamptz,
+        status text,
+        settled_at timestamptz
+      );
+      create index if not exists ifood_disputes_open on ifood_disputes (store_slug) where answer is null and settled_at is null;
+      alter table ifood_disputes enable row level security;
       create table if not exists ifood_state (key text primary key, at timestamptz not null);
       alter table ifood_state enable row level security;
       -- apps pelo padrão Open Delivery (99Food hoje, Keeta depois): loja vinculada e eventos recebidos

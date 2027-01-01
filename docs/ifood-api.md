@@ -62,3 +62,12 @@ Fontes: trechos oficiais de developer.ifood.com.br vistos pela busca (o site rec
 - O CON grava `concluded` no pedido ("Concluído no iFood"), mesmo que ele já estivesse finalizado. CAN depois disso ainda cancela.
 - Entrega própria: o motoboy (link) ou a loja finalizam no Fornum, sem chamada ao iFood (não conhecemos ação de concluir na API).
 - Sem pg_cron, o quadro ou a cozinha abertos puxam o ciclo (`GET /api/pedidos`, no máximo 1 vez a cada 30 s por servidor).
+
+## Negociação (HANDSHAKE_DISPUTE / HANDSHAKE_SETTLEMENT)
+Fonte: guia oficial "Handshake platform", lido por cópia guardada. Os exemplos variam nos nomes: conferir no primeiro evento real.
+- HSD traz em `metadata`: `disputeId`, `action`, `handshakeType`, `timeoutAction`, `message`, `expiresAt`, `alternatives[]` e `metadata` (`items`, `garnishItems`, `evidences`, `acceptCancellationReasons`).
+- Responder uma vez só, em `/order/v1.0/disputes/{disputeId}`: `POST /accept` (`reason` só quando vier `acceptCancellationReasons`), `POST /reject` (`reason` de até 250 caracteres; não vale para atraso, `DELAY`) ou `POST /alternatives/{id}` (reembolso ou benefício com `amount`, ou mais tempo).
+- Valores em texto, em centavos: `"1399"` = R$ 13,99. 422 = já respondida ou encerrada.
+- HSS traz `status`: ACCEPTED, REJECTED, EXPIRED ou ALTERNATIVE_REPLIED (proposta enviada; depois vem outro com a decisão do cliente).
+- Sem resposta até `expiresAt`, vale o `timeoutAction`. O iFood recomenda não automatizar a resposta: no Fornum quem responde é uma pessoa.
+- No Fornum: tabela `ifood_disputes`, aviso no alto do quadro (também para pedido já finalizado). O reembolso não altera o total do pedido nos relatórios.

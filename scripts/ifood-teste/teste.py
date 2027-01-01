@@ -1,6 +1,8 @@
 """Teste de ponta a ponta do iFood contra a API falsa: presença, webhook, polling com ACK e ações. Rode por rodar.sh."""
 import base64, hashlib, hmac, json, os, subprocess, time, urllib.error, urllib.request
 
+from playwright.sync_api import sync_playwright
+
 BASE, MOCK, DB = "http://localhost:3500", "http://127.0.0.1:3996", os.environ["TESTE_DB"]
 STORE, MERCHANT, SECRET = "hugos-pizza", "loja-hugos-0001", os.environ["IFOOD_CLIENT_SECRET"].encode()
 done = []
@@ -101,6 +103,8 @@ courier = "m" + sql(f"insert into couriers (store_slug, name, phone, token) valu
 ping = {"id": "ka-1", "code": "KEEPALIVE", "fullCode": "KEEPALIVE", "merchantIds": [MERCHANT, "outra-loja"]}
 ok(webhook(ping) == (202, {"merchantIds": []}), "sem loja vinculada, nenhuma fica online")
 ok(config({"acao": "vincular", "merchantId": "loja-sem-acesso"})[0] == 409, "loja sem acesso não vincula")
+s, b = config({"acao": "vincular", "merchantId": "loja-teste-0002"})
+ok(s == 409 and "Fornum de teste" in b["erro"], "loja de teste do iFood não entra no Fornum da loja de verdade")
 ok(config({"acao": "vincular", "merchantId": MERCHANT})[0] == 200, "loja vinculada")
 ok(webhook(ping) == (202, {"merchantIds": [MERCHANT]}), "presença responde só a loja vinculada")
 ok(webhook({"code": "KEEPALIVE"}) == (202, {"merchantIds": [MERCHANT]}), "presença sem lista responde as vinculadas")
@@ -152,6 +156,116 @@ ok(json.loads(log("/ped-2/requestCancellation")[-1]["body"])["cancellationCode"]
 webhook(event("ped-2", "CAN", "CANCELLED"))
 wait(lambda: field("IF-1002") == "cancelado", "cancelado")
 ok(True, "cancelamento só vale com o evento")
+
+# negociação
+SHOTS = os.environ.get("TESTE_FOTOS", "/tmp/ifood")
+os.makedirs(SHOTS, exist_ok=True)
+
+
+def later(minutes):
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() + minutes * 60))
+
+
+def dispute(did, oid, action="CANCELLATION", kind="PREPARATION_TIME", timeout="ACCEPT_CANCELLATION", alternatives=None, minutes=10, **extra):
+    webhook(event(oid, "HSD", "HANDSHAKE_DISPUTE", metadata={"disputeId": did, "action": action, "handshakeType": kind, "handshakeGroup": "CUSTOMER_ORDER_SUPPORT", "timeoutAction": timeout, "message": "Quero cancelar", "expiresAt": later(minutes), "createdAt": later(0), "alternatives": alternatives or [], "metadata": extra}))
+
+
+def settle(did, oid, status):
+    webhook(event(oid, "HSS", "HANDSHAKE_SETTLEMENT", metadata={"disputeId": did, "status": status}))
+
+
+def pending():
+    return {d["id"]: d for d in http("GET", BASE + "/api/pedidos?loja=" + STORE)[1]["negociacoes"]}
+
+
+def answer(did, **kw):
+    return http("POST", BASE + "/api/pedidos/ifood/disputas", {"loja": STORE, "id": did, **kw})
+
+
+def sent(did, path):
+    return [json.loads(c["body"]) if c["body"] else None for c in log(f"/disputes/{did}/{path}")]
+
+
+notice = lambda code: field(code, "external->>'notice'") or ""
+MONEY = lambda v: {"value": v, "currency": "BRL"}
+order("ped-3", "1003")
+webhook(event("ped-3", "PLC", "PLACED"))
+wait(lambda: field("IF-1003") == "analise", "pedido 3")
+
+dispute("disp-1", "ped-3", acceptCancellationReasons=["HIGH_STORE_DEMAND", "OTHER_REASONS"])
+d = wait(lambda: pending().get("disp-1"), "negociação no quadro")
+ok(d["code"] == "IF-1003" and d["canReject"] and d["acceptReasons"][0] == "HIGH_STORE_DEMAND", "negociação chega com prazo e motivos")
+ok(answer("disp-1", resposta="aceitar")[0] == 400 and not sent("disp-1", "accept"), "aceitar sem o motivo exigido não vai ao iFood")
+ok(http("POST", BASE + "/api/pedidos/ifood/disputas", {"loja": STORE, "id": "disp-1", "resposta": "aceitar", "motivo": "OTHER_REASONS"}, {"x-fornum-role": "cozinha"})[0] == 403, "a Cozinha não responde")
+ok(answer("disp-1", resposta="aceitar", motivo="OTHER_REASONS")[0] == 200 and sent("disp-1", "accept") == [{"reason": "OTHER_REASONS"}], "aceite com motivo")
+ok("disp-1" not in pending() and answer("disp-1", resposta="recusar", motivo="x")[0] == 409, "só responde uma vez")
+ok(field("IF-1003") == "analise", "o pedido só cancela quando o evento chega")
+settle("disp-1", "ped-3", "ACCEPTED")
+wait(lambda: "aceito" in notice("IF-1003"), "recado do aceite")
+
+dispute("disp-2", "ped-3")
+wait(lambda: pending().get("disp-2"), "negociação 2")
+ok(answer("disp-2", resposta="recusar", motivo=" ")[0] == 400 and answer("disp-2", resposta="recusar", motivo="a" * 251)[0] == 400, "recusa exige motivo de até 250 caracteres")
+ok(answer("disp-2", resposta="recusar", motivo="A pizza já está no forno")[0] == 200 and sent("disp-2", "reject") == [{"reason": "A pizza já está no forno"}], "recusa com motivo")
+
+dispute("disp-3", "ped-3", kind="DELAY", action="PROPOSED_ADDITIONAL_TIME", alternatives=[{"id": "alt-t", "type": "ADDTIONAL_TIME", "metadata": {"allowedsAdditionalTimeInMinutes": [10, 20], "allowedsAdditionalTimeReasons": ["LACK_OF_DRIVERS"]}}])
+d = wait(lambda: pending().get("disp-3"), "negociação 3")
+ok(not d["canReject"] and answer("disp-3", resposta="recusar", motivo="não")[0] == 400, "atraso não pode ser recusado")
+ok(answer("disp-3", resposta="propor", oferta="alt-t", minutos=15, motivo="LACK_OF_DRIVERS")[0] == 400, "tempo fora da lista recusado")
+ok(answer("disp-3", resposta="propor", oferta="alt-t", minutos=20, motivo="LACK_OF_DRIVERS")[0] == 200 and sent("disp-3", "alternatives/alt-t") == [{"type": "ADDITIONAL_TIME", "metadata": {"additionalTimeInMinutes": 20, "additionalTimeReason": "LACK_OF_DRIVERS"}}], "proposta de mais tempo")
+
+dispute("disp-queda", "ped-3")
+wait(lambda: pending().get("disp-queda"), "negociação com falha")
+ok(answer("disp-queda", resposta="aceitar")[0] == 502 and "disp-queda" in pending(), "falha do iFood deixa responder de novo")
+dispute("disp-vencida", "ped-3", minutes=-1)
+wait(lambda: sql("select 1 from ifood_disputes where id = 'disp-vencida'"), "negociação vencida gravada")
+ok("disp-vencida" not in pending() and answer("disp-vencida", resposta="aceitar")[0] == 409, "negociação vencida sai da tela")
+sql("delete from ifood_disputes where id = 'disp-queda'")
+
+# reembolso de pedido já entregue, pela tela
+dispute("disp-4", "ped-1", action="PROPOSED_AMOUNT_REFUND", kind="AFTER_DELIVERY_PARTIALLY", timeout="VOID", alternatives=[{"id": "alt-r", "type": "REFUND", "metadata": {"maxAmount": MONEY("2000")}}],
+        items=[{"id": "1", "externalCode": "x", "index": 1, "quantity": 1, "amount": MONEY("2000"), "reason": "Veio fria"}],
+        evidences=[{"url": MOCK + "/evidencia/1", "contentType": "image/png"}, {"url": "https://exemplo.com/foto.png", "contentType": "image/png"}])
+d = wait(lambda: pending().get("disp-4"), "reembolso")
+ok(d["code"] == "IF-1001" and d["offers"] == [{"id": "alt-r", "type": "REFUND", "maxCents": 2000}] and d["photos"] == 2, "reembolso de pedido finalizado aparece no quadro")
+photo = lambda n: http_raw(f"{BASE}/api/pedidos/ifood/disputas?loja={STORE}&id=disp-4&n={n}")
+
+
+def http_raw(url):
+    try:
+        r = urllib.request.urlopen(url, timeout=20)
+        return r.status, r.headers.get("Content-Type")
+    except urllib.error.HTTPError as e:
+        return e.code, None
+
+
+ok(photo(0) == (200, "image/png") and photo(1)[0] == 404, "foto do iFood abre; endereço de fora não recebe o token")
+ok(answer("disp-4", resposta="propor", oferta="alt-r", valorCents=2001)[0] == 400, "reembolso acima do máximo recusado")
+with sync_playwright() as p:
+    page = p.chromium.launch(executable_path=os.environ.get("TESTE_CHROME")).new_page(viewport={"width": 1366, "height": 900})
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.goto(BASE + "/loja/pedidos")
+    page.get_by_role("button", name="Responder", exact=True).click(timeout=20000)
+    page.get_by_text("Propor reembolso").click()
+    send = page.get_by_role("button", name="Enviar resposta")
+    page.get_by_placeholder("0,00").fill("20,01")
+    ok(send.is_disabled(), "a tela não deixa passar do máximo")
+    page.get_by_placeholder("0,00").fill("12.50")
+    for w, h in ((1366, 900), (390, 844)):
+        page.set_viewport_size({"width": w, "height": h})
+        page.wait_for_timeout(300)
+        ok(page.evaluate("document.documentElement.scrollWidth - document.documentElement.clientWidth") <= 0, f"sem rolagem horizontal em {w}")
+        page.screenshot(path=f"{SHOTS}/negociacao-{w}.png")
+    send.click()
+    page.get_by_role("button", name="Responder", exact=True).wait_for(state="detached", timeout=15000)
+    ok(sent("disp-4", "alternatives/alt-r") == [{"type": "REFUND", "metadata": {"amount": MONEY("1250")}}], "reembolso de R$ 12,50 enviado pela tela")
+    ok(not errors, "sem erro na tela")
+settle("disp-4", "ped-1", "ALTERNATIVE_REPLIED")
+wait(lambda: "Aguardando" in notice("IF-1001"), "proposta aguardando")
+settle("disp-4", "ped-1", "ACCEPTED")
+wait(lambda: "O cliente aceitou a proposta" in notice("IF-1001"), "proposta aceita")
+ok(True, "o pedido mostra a resposta do cliente")
 
 # loja desvinculada sai do ar
 config({"acao": "desvincular"})

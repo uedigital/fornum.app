@@ -930,3 +930,11 @@ dialog.new-order[open] { display: grid; grid-template-columns: minmax(0, 1fr) mi
 .od-actions .btn { flex: 1 1 140px; min-height: 40px; white-space: nowrap; }
 .od-next { font-weight: 600; }
 .od-print { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+/* negociação do iFood */
+.dispute { align-items: center; flex-wrap: wrap; }
+.dispute > span { flex: 1 1 260px; min-width: 0; overflow-wrap: anywhere; }
+.dispute-items { margin: 0; padding-left: 18px; font-size: var(--t-sm); }
+.dispute-photos { display: flex; flex-wrap: wrap; gap: var(--s-xs); }
+.dispute-photos img { width: 96px; height: 96px; object-fit: cover; border-radius: 8px; border: 1px solid var(--rule); }
+.dispute-options { border: 0; margin: 0; padding: 0; display: grid; gap: var(--s-xs); }
+.dispute-options legend { font-size: var(--t-sm); font-weight: 500; color: var(--ink-2); margin-bottom: 4px; }

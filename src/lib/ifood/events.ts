@@ -13,6 +13,7 @@ import { mapsOn, routeKm, storeOrigin } from "@/lib/geo";
 import type { IfoodAction, IfoodInfo, OrderStatus } from "@/lib/types";
 import { acknowledge, fetchOrder, ifoodOn, orderAction, pollEvents } from "./client";
 import { mapOrder } from "./map";
+import { openDispute, settleDispute } from "./disputes";
 import { autoReady } from "./ready";
 
 /** Cerca de 10 minutos de tentativas com o polling a cada 30 s; depois disso, só pelo botão Reprocessar. */
@@ -141,10 +142,10 @@ async function apply(e: Pick<EventRow, "code" | "payload">, o: OrderRef & { stor
       await patchInfo(store, o.code, { waiting: null, notice: "O iFood recusou o cancelamento. O pedido segue valendo." });
       return;
     case "HSD":
-      await patchInfo(store, o.code, { notice: "O cliente pediu cancelamento pelo iFood. Responda no Portal do Parceiro." });
+      await patchInfo(store, o.code, { notice: (await openDispute(store, o.code, e.payload.metadata)) ? "O cliente abriu uma negociação pelo iFood. Responda no aviso no alto do quadro de Pedidos." : "O cliente abriu uma negociação pelo iFood. Responda no Portal do Parceiro." });
       return;
     case "HSS":
-      await patchInfo(store, o.code, { notice: "O iFood registrou a resposta da negociação. Confira no Portal do Parceiro." });
+      await patchInfo(store, o.code, { notice: await settleDispute(e.payload.metadata) });
       return;
   }
 }

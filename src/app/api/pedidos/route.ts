@@ -4,6 +4,7 @@ import { releaseOrder } from "@/lib/data/loyalty";
 import { listLiveOrders, saveOrder } from "@/lib/data/orders";
 import { odOnBoardPoll } from "@/lib/delivery-apps/events";
 import { ifoodOnBoardPoll } from "@/lib/ifood/events";
+import { openDisputes } from "@/lib/ifood/disputes";
 import { closedIfood } from "@/lib/ifood/info";
 import { fail, readOrder } from "../pagamentos/shared";
 
@@ -33,5 +34,6 @@ export async function GET(req: NextRequest) {
   const orders = await listLiveOrders(store.slug);
   if (!orders) return fail(503, "sem_banco");
   // agora: relógio do servidor, para a contagem do pronto automático não depender do relógio do aparelho
-  return Response.json({ orders, ifoodFechados: await closedIfood(store.slug), agora: new Date().toISOString() });
+  const [ifoodFechados, negociacoes] = await Promise.all([closedIfood(store.slug), openDisputes(store.slug)]);
+  return Response.json({ orders, ifoodFechados, negociacoes, agora: new Date().toISOString() });
 }

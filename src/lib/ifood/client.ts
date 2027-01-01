@@ -151,3 +151,20 @@ export async function cancellationReasons(orderId: string): Promise<CancelReason
 export async function requestCancellation(orderId: string, reason: CancelReason): Promise<void> {
   await api(`/order/v1.0/orders/${enc(orderId)}/requestCancellation`, { method: "POST", body: { reason: reason.description, cancellationCode: reason.code } });
 }
+
+/** Negociação: accept, reject ou alternatives/{id}. */
+export async function answerDisputeApi(disputeId: string, path: string, body?: unknown): Promise<void> {
+  await api(`/order/v1.0/disputes/${enc(disputeId)}/${path}`, { method: "POST", body });
+}
+
+/** Foto da negociação. O token só vai para endereço do iFood, sem seguir redirecionamento, e só volta imagem. */
+export async function fetchEvidence(url: string): Promise<{ body: ArrayBuffer; type: string } | null> {
+  const u = new URL(url);
+  const ours = u.origin === new URL(base()).origin || (u.protocol === "https:" && /(^|\.)ifood\.com\.br$/.test(u.hostname));
+  if (!ours) return null;
+  const res = await fetch(u, { headers: { Authorization: `Bearer ${await accessToken()}` }, redirect: "error", cache: "no-store", signal: AbortSignal.timeout(10_000) });
+  const type = (res.headers.get("content-type") ?? "").split(";")[0].trim();
+  if (!res.ok || !/^image\/(jpeg|png|webp|gif)$/.test(type)) return null;
+  const body = await res.arrayBuffer();
+  return body.byteLength <= 10_000_000 ? { body, type } : null;
+}

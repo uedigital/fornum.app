@@ -7,6 +7,8 @@ DB=fornum_ifood_$$
 su postgres -c "createdb -h /tmp -p 5433 $DB"
 export TESTE_DB="postgres://postgres@127.0.0.1:5433/$DB"
 export POSTGRES_URL="$TESTE_DB" FORNUM_SECRET_KEY=chave-de-teste
+# VERCEL_ENV=development: liga a trava da loja de teste sem exigir login
+export VERCEL_ENV=development
 export IFOOD_CLIENT_ID=app-ifood IFOOD_CLIENT_SECRET=segredo-ifood-teste IFOOD_API_BASE=http://127.0.0.1:3996 IFOOD_POLL_MIN_MS=0
 python3 scripts/ifood-teste/api_falsa.py 3996 & MOCK=$!
 setsid node node_modules/next/dist/bin/next start -p 3500 > /tmp/fornum-ifood-3500.log 2>&1 & APP=$!

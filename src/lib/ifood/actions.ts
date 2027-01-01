@@ -31,7 +31,7 @@ export async function ifoodBoardAction(storeSlug: string, code: string, action: 
   const id = o.external_id;
 
   if (action === "motivos") return { motivos: await cancellationReasons(id) };
-  if (action === "aceitarCancelamento" || action === "recusarCancelamento") throw new ActionError("Responda no Portal do Parceiro do iFood.", 400);
+  if (action === "aceitarCancelamento" || action === "recusarCancelamento") throw new ActionError("Responda no aviso de negociação, no alto do quadro.", 400);
   if (info.waiting) throw new ActionError("Aguardando o iFood responder à última ação. Tente de novo em instantes.");
 
   switch (action) {
