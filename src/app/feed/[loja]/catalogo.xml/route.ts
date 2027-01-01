@@ -1,5 +1,6 @@
 import type { NextRequest } from "next/server";
 import { getMenu, getStoreBySlug } from "@/lib/data";
+import { publicSub } from "@/lib/data/flags";
 import { menuUrl, storeBase } from "@/lib/store-url";
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -15,8 +16,9 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ loja
   const store = await getStoreBySlug(loja);
   if (!store) return new Response("Loja não encontrada.", { status: 404 });
   const menu = await getMenu(store.slug);
-  const base = storeBase(store.slug, req.nextUrl.origin);
-  const menuAt = menuUrl(store.slug, req.nextUrl.origin);
+  const sub = await publicSub(store.slug);
+  const base = storeBase(sub, req.nextUrl.origin);
+  const menuAt = menuUrl(store.slug, sub, req.nextUrl.origin);
   const cats = new Map(menu.categories.filter((c) => c.visible !== false).map((c) => [c.id, c.name]));
   const items = menu.products
     .filter((p) => p.imageUrl && (cats.has(p.categoryId)))

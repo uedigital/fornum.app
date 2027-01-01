@@ -9,7 +9,7 @@ import { money } from "@/lib/money";
 import type { Category, CategoryWindow, ComboRule, ComplementGroup, Crust, PizzaRules, Product } from "@/lib/types";
 import { categoryShown, WEEKDAY_SHORT, windowText } from "@/lib/hours";
 
-export function MenuEditor(props: { categories: Category[]; products: Product[]; complements: ComplementGroup[]; pizzaRules: PizzaRules; storeSlug: string; canEdit?: boolean; version: string }) {
+export function MenuEditor(props: { categories: Category[]; products: Product[]; complements: ComplementGroup[]; pizzaRules: PizzaRules; storeSlug: string; storeSub: string; canEdit?: boolean; version: string }) {
   // Gerente: só marca disponível ou em falta. Preços, itens e regras ficam com o Administrador.
   const canEdit = props.canEdit ?? true;
   const [tab, setTab] = useState<"produtos" | "regras" | "adicionais">("produtos");
@@ -30,7 +30,7 @@ export function MenuEditor(props: { categories: Category[]; products: Product[];
   const codes = useMemo(() => linkCodes(products), [products]);
   const [origin, setOrigin] = useState("");
   useEffect(() => setOrigin(window.location.origin), []);
-  const urlOf = (p: Product) => (origin ? productUrl(props.storeSlug, codes.get(p.id)!, process.env.NEXT_PUBLIC_FORNUM_DOMAIN, origin) : "");
+  const urlOf = (p: Product) => (origin ? productUrl(props.storeSlug, props.storeSub, codes.get(p.id)!, process.env.NEXT_PUBLIC_FORNUM_DOMAIN, origin) : "");
 
   /** Grava o cardápio inteiro no servidor. Gerente só tem o disponível / em falta gravado. */
   // versão do cardápio que esta tela abriu; outra tela que salvar depois faz esta parar de gravar

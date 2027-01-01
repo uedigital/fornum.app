@@ -17,6 +17,7 @@ import { autoDescription, autoTitle } from "@/lib/seo";
 import { onlinePayOn } from "@/lib/payments/mercadopago";
 import { linkCodes } from "@/lib/short-link";
 import { bioUrl, menuUrl, storeBase } from "@/lib/store-url";
+import { subdomainOf } from "@/lib/subdomain";
 import { Card } from "./card";
 import { Food99Panel } from "./food99-panel";
 import { IfoodPanel } from "./ifood-panel";
@@ -104,6 +105,7 @@ async function Marketing() {
   ]);
   const origin = `${h.get("x-forwarded-proto") ?? "https"}://${h.get("host")}`;
   const city = flags.address?.city ?? store.city;
+  const sub = subdomainOf(store.slug, flags);
   const [meta, tiktok, rows, retry, place] = await Promise.all([
     safe("token meta", getSecret(store.slug, TOKEN_KEY.meta).then(Boolean), false),
     safe("token tiktok", getSecret(store.slug, TOKEN_KEY.tiktok).then(Boolean), false),
@@ -115,9 +117,9 @@ async function Marketing() {
     <IntegrationsForm
       conversions={{ meta, tiktok, rows, retry, place }}
       initial={marketingOf(flags)}
-      menuUrl={menuUrl(store.slug, origin)}
-      bioUrl={bioUrl(store.slug, origin)}
-      feedUrl={`${storeBase(store.slug, origin)}/feed/${store.slug}/catalogo.xml`}
+      menuUrl={menuUrl(store.slug, sub, origin)}
+      bioUrl={bioUrl(store.slug, sub, origin)}
+      feedUrl={`${storeBase(sub, origin)}/feed/${store.slug}/catalogo.xml`}
       feedReady={menu.products.some((p) => p.imageUrl)}
       sources={sources}
       storeName={store.name}

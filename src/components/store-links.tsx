@@ -9,7 +9,7 @@ import { IconCopy } from "./icons";
  * e o QR Code do cardápio, com download em PNG 500 x 500.
  * Com NEXT_PUBLIC_FORNUM_DOMAIN (ex.: fornum.com.br), os links usam o subdomínio da loja.
  */
-export function StoreLinks({ storeName, city, slug }: { storeName: string; city: string; slug: string }) {
+export function StoreLinks({ storeName, city, slug, sub }: { storeName: string; city: string; slug: string; sub: string }) {
   const [open, setOpen] = useState(false);
   const [base, setBase] = useState("");
   const [qr, setQr] = useState<string | null>(null);
@@ -18,8 +18,8 @@ export function StoreLinks({ storeName, city, slug }: { storeName: string; city:
   const domain = process.env.NEXT_PUBLIC_FORNUM_DOMAIN;
 
   useEffect(() => {
-    setBase(domain ? `https://${slug}.${domain}` : window.location.origin);
-  }, [domain, slug]);
+    setBase(domain ? `https://${sub}.${domain}` : window.location.origin);
+  }, [domain, sub]);
   const admin = `${base}/loja`;
   const menu = `${base}/cardapio`;
 
@@ -82,13 +82,13 @@ export function StoreLinks({ storeName, city, slug }: { storeName: string; city:
               <strong>QR Code do cardápio</strong>
               <small>Para mesa, balcão, panfleto e caixa de pizza.</small>
               {qr && (
-                <a className="btn btn--sm btn--primary" href={qr} download={`qrcode-cardapio-${slug}.png`}>
+                <a className="btn btn--sm btn--primary" href={qr} download={`qrcode-cardapio-${sub}.png`}>
                   Baixar PNG 500 x 500
                 </a>
               )}
             </div>
           </div>
-          {!domain && <small className="sl-note">Quando o domínio fornum.com.br estiver ligado, os links passam a ser {slug}.fornum.com.br.</small>}
+          {!domain && <small className="sl-note">Quando o domínio fornum.com.br estiver ligado, os links passam a ser {sub}.fornum.com.br.</small>}
         </div>
       )}
     </div>

@@ -11,7 +11,6 @@ import type { StoreCourier } from "@/lib/data/couriers";
 import { cadastrarMotoboy, removerMotoboy, trocarLink } from "./actions";
 import type { Courier, CourierLocation } from "@/lib/types";
 
-const BASE = "https://fornum.vercel.app/m/";
 const CouriersMap = dynamic(() => import("./couriers-map"), { ssr: false, loading: () => <div className="route-map-box route-map-loading">Carregando o mapa…</div> });
 
 
@@ -21,7 +20,8 @@ const STATUS: Record<CourierLocation["status"], { label: string; cls: string }> 
   sem_sinal: { label: "Sem sinal", cls: "tag--alert" },
 };
 
-export function TeamPanel({ couriers: initial, locations: examples, storeLocation, canRemove, checks, storeSlug }: { couriers: StoreCourier[]; locations: CourierLocation[]; storeLocation: { lat: number; lng: number }; canRemove: boolean; checks: CourierCheck[]; storeSlug: string }) {
+export function TeamPanel({ couriers: initial, locations: examples, storeLocation, canRemove, checks, storeSlug, storeUrl }: { couriers: StoreCourier[]; locations: CourierLocation[]; storeLocation: { lat: number; lng: number }; canRemove: boolean; checks: CourierCheck[]; storeSlug: string; storeUrl: string }) {
+  const BASE = `${storeUrl}/m/`;
   const [couriers, setCouriers] = useState(initial);
   // posições de verdade, vindas do link de cada motoboy; atualiza a cada 20 s
   const [live, setLive] = useState<CourierLocation[]>([]);
@@ -143,7 +143,7 @@ export function TeamPanel({ couriers: initial, locations: examples, storeLocatio
                     )}
                   </td>
                   <td className="num">{c.phone}</td>
-                  <td className="num link-cell">fornum.vercel.app/m/{c.token}</td>
+                  <td className="num link-cell">{BASE.replace(/^https?:\/\//, "")}{c.token}</td>
                   <td>
                     <div className="row-actions">
                       <button type="button" className="btn btn--sm" onClick={() => copy(c)}><IconCopy size={14} />{copied === c.id ? "Copiado" : "Copiar"}</button>
@@ -203,7 +203,7 @@ export function TeamPanel({ couriers: initial, locations: examples, storeLocatio
               if (r.erro || !r.courier) return setNotice(r.erro ?? "Não foi possível cadastrar.");
               const c = r.courier;
               setCouriers([c, ...couriers]);
-              setNotice(`${c.name} cadastrado com o link fornum.vercel.app/m/${c.token}. Use “Mandar no WhatsApp” para enviar.`);
+              setNotice(`${c.name} cadastrado com o link ${BASE.replace(/^https?:\/\//, "")}${c.token}. Use “Mandar no WhatsApp” para enviar.`);
               setName("");
               setPhone("");
             });

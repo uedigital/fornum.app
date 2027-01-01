@@ -1222,7 +1222,7 @@ export function Board({ initial, products, menu, bands, settings, whatsapp, wa, 
         />
       )}
       {sent && (
-        <CourierMessageDialog
+        <CourierMessageDialog storeUrl={storeUrl}
           order={s.orders.find((o) => o.id === sent.orderId) ?? null}
           courier={initial.couriers.find((c) => c.id === sent.courierId)!}
           store={store}
@@ -2201,7 +2201,7 @@ function CourierPickDialog({ order, couriers, onCancel, onPick }: { order: Order
 }
 
 /** Resumo que sai para o motoboy quando o pedido sai para entrega. Agora: mensagem pronta no WhatsApp; com a API oficial, vai sozinha. */
-function CourierMessageDialog({ order, courier, store, onClose }: { order: Order | null; courier: Courier; store: Store; onClose: () => void }) {
+function CourierMessageDialog({ order, courier, store, storeUrl, onClose }: { order: Order | null; courier: Courier; store: Store; storeUrl: string; onClose: () => void }) {
   const desktop = useDesktop();
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -2212,7 +2212,7 @@ function CourierMessageDialog({ order, courier, store, onClose }: { order: Order
     };
   }, []);
   if (!order) return null;
-  const appUrl = `https://fornum.vercel.app/m/${courier.token}`;
+  const appUrl = `${storeUrl || "https://fornum.vercel.app"}/m/${courier.token}`;
   const text = courierMessage(order, courier, store, appUrl);
   return (
     <dialog ref={ref} className="modal" onClose={onClose} aria-labelledby="msg-title">

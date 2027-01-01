@@ -6,7 +6,7 @@ import * as mock from "./mock";
 import { connection } from "next/server";
 import { lastChecks } from "./courier-checks";
 import { courierByToken, courierOrders, listCouriers, listSettlements, shiftTotals } from "./couriers";
-import { diningOf, getFlags } from "./flags";
+import { diningOf, getFlags, publicSub } from "./flags";
 import { loadMenu } from "./menu";
 import { listSignups } from "./orders";
 import type { Shift, ShiftCourier } from "../types";
@@ -15,6 +15,11 @@ const clone = <T>(v: T): T => structuredClone(v);
 
 export async function getStoreBySlug(slug: string) {
   return slug === mock.store.slug ? clone(mock.store) : null;
+}
+/** Slug da loja de um subdomínio: o público (hugopizza) ou o próprio slug (endereço antigo). */
+export async function storeOfSub(sub: string) {
+  const { slug } = mock.store;
+  return sub !== slug && sub === (await publicSub(slug)) ? slug : sub;
 }
 export async function getCurrentStore() {
   return clone(mock.store);

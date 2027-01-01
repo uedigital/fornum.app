@@ -12,6 +12,7 @@ import * as dados from "./dados";
 import type { Canal, Mensagem } from "./dados";
 import { FERRAMENTAS, usar, type Contexto } from "./ferramentas";
 import { linksDaLoja, origemPadrao } from "./links";
+import { subdomainOf } from "@/lib/subdomain";
 import { promptFixo } from "./prompt";
 import { emMensagens, tirarCartao } from "./texto";
 import { onlinePayOn } from "@/lib/payments/mercadopago";
@@ -86,7 +87,8 @@ export async function responderMensagem(entrada: Entrada, opcoes: Opcoes = {}): 
   const online = onlinePayOn(store);
 
   const origem = opcoes.origem ?? origemPadrao();
-  const ctx: Contexto = { slug, canal, telefone: canal === "simulador" ? opcoes.telefoneTeste ?? "" : contato.waId, origem, conversaId: conversa.id };
+  const sub = subdomainOf(slug, flags);
+  const ctx: Contexto = { slug, sub, canal, telefone: canal === "simulador" ? opcoes.telefoneTeste ?? "" : contato.waId, origem, conversaId: conversa.id };
   const apresentacao = primeira ? [`Oi! Aqui é o atendente automático da ${store.name}.`, ...(config.boasVindas.trim() ? [config.boasVindas.trim()] : [])] : [];
 
   const entregar = async (corpo: string[], ferramentas?: unknown[]) => {
@@ -103,7 +105,7 @@ export async function responderMensagem(entrada: Entrada, opcoes: Opcoes = {}): 
     const clock = await storeClock(slug);
     if (!clock.open) {
       const horario = hoursConfigured(flags.hours) ? flags.hours!.days.map((d, i) => `${WEEKDAYS[i]}: ${d.open ? `${d.from} às ${d.to}` : "fechado"}`).join("\n") : "";
-      const link = linksDaLoja(slug, origem).cardapio;
+      const link = linksDaLoja(slug, sub, origem).cardapio;
       return entregar([
         `A loja está fechada agora${clock.next ? ` e abre ${whenLabel(clock.next.start)}` : ""}.`,
         ...(horario ? [`Nosso horário:\n${horario}`] : []),

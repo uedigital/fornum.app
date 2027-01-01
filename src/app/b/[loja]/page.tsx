@@ -5,20 +5,21 @@ import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { getStoreBySlug } from "@/lib/data";
 import { coverPhoto, logoPhoto } from "@/lib/img";
-import { addressLine, coverOf, getFlags, logoOf, marketingOf } from "@/lib/data/flags";
+import { addressLine, coverOf, getFlags, logoOf, marketingOf, publicSub } from "@/lib/data/flags";
 import { storeClock } from "@/lib/data/schedule";
 import { bioUrl, menuUrl } from "@/lib/store-url";
+import { subdomainOf } from "@/lib/subdomain";
 import { MarketingTags } from "@/components/marketing-tags";
 import { MadeWith } from "../../c/[loja]/made-with";
 import "../../c/[loja]/cliente.css";
 
 export async function generateMetadata({ params }: PageProps<"/b/[loja]">): Promise<Metadata> {
   const { loja } = await params;
-  const [store, h] = await Promise.all([getStoreBySlug(loja), headers()]);
+  const [store, h, sub] = await Promise.all([getStoreBySlug(loja), headers(), publicSub(loja)]);
   if (!store) return { title: "Links" };
   const origin = `${h.get("x-forwarded-proto") ?? "https"}://${h.get("host")}`;
   // página de links: não concorre com o cardápio no Google
-  return { title: { absolute: `${store.name}: peça pelo cardápio` }, description: `Cardápio, WhatsApp e endereço da ${store.name}.`, alternates: { canonical: bioUrl(store.slug, origin) }, robots: { index: false, follow: true } };
+  return { title: { absolute: `${store.name}: peça pelo cardápio` }, description: `Cardápio, WhatsApp e endereço da ${store.name}.`, alternates: { canonical: bioUrl(store.slug, sub, origin) }, robots: { index: false, follow: true } };
 }
 
 export default function BioPage({ params, searchParams }: PageProps<"/b/[loja]">) {
@@ -38,7 +39,7 @@ async function Bio({ params, searchParams }: { params: Promise<{ loja: string }>
   const origin = `${h.get("x-forwarded-proto") ?? "https"}://${h.get("host")}`;
   // origem: a que veio no link da bio (ex.: ?utm_source=tiktok), senão Instagram, bio
   const pick = (k: string) => (typeof sp[k] === "string" ? (sp[k] as string).slice(0, 80) : undefined);
-  const order = new URL(menuUrl(store.slug, origin));
+  const order = new URL(menuUrl(store.slug, subdomainOf(store.slug, flags), origin));
   order.searchParams.set("utm_source", pick("utm_source") ?? "instagram");
   order.searchParams.set("utm_medium", pick("utm_medium") ?? "bio");
   if (pick("utm_campaign")) order.searchParams.set("utm_campaign", pick("utm_campaign")!);

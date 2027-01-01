@@ -9,6 +9,7 @@ import { listLiveOrders } from "@/lib/data/orders";
 import { storeClock, type StoreClock } from "@/lib/data/schedule";
 import { hhmm, whenLabel } from "@/lib/hours";
 import { getRole } from "@/lib/role-header";
+import { publicSub } from "@/lib/data/flags";
 import { bioUrl, menuUrl } from "@/lib/store-url";
 import { HomeCards } from "./home-cards";
 
@@ -27,7 +28,7 @@ async function Inicio() {
   const role = await getRole();
   if (role === "cozinha") redirect("/cozinha");
   const [store, dining, h] = await Promise.all([getCurrentStore(), getDiningSettings(), headers()]);
-  const [clock, orders] = await Promise.all([storeClock(store.slug), listLiveOrders(store.slug)]);
+  const [clock, orders, sub] = await Promise.all([storeClock(store.slug), listLiveOrders(store.slug), publicSub(store.slug)]);
   // pedido do iFood ainda aguardando o próprio iFood não pode ser aceito
   const waiting = orders?.filter((o) => o.status === "analise" && !o.ifood?.waiting).length;
   const origin = `${h.get("x-forwarded-proto") ?? "https"}://${h.get("host")}`;
@@ -46,8 +47,8 @@ async function Inicio() {
           </div>
         </div>
         <div className="page-actions">
-          <a className="btn" href={menuUrl(store.slug, origin)} target="_blank" rel="noreferrer">Ver o cardápio online</a>
-          <a className="btn" href={bioUrl(store.slug, origin)} target="_blank" rel="noreferrer">Link da bio</a>
+          <a className="btn" href={menuUrl(store.slug, sub, origin)} target="_blank" rel="noreferrer">Ver o cardápio online</a>
+          <a className="btn" href={bioUrl(store.slug, sub, origin)} target="_blank" rel="noreferrer">Link da bio</a>
         </div>
       </div>
       <HomeCards role={role} dining={dining} />

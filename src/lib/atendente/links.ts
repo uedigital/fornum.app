@@ -11,12 +11,12 @@ export function origemPadrao(): string {
   return process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : "";
 }
 
-export function linksDaLoja(slug: string, origem: string) {
+export function linksDaLoja(slug: string, sub: string, origem: string) {
   const d = dominio();
   const ok = !!(d || origem);
   return {
-    cardapio: ok ? `${menuUrl(slug, origem)}?utm_source=whatsapp&utm_medium=atendente&utm_campaign=cardapio` : null,
-    produto: (codigo: string) => (ok ? `${productUrl(slug, codigo, d, origem)}?utm_medium=atendente` : null),
-    sacola: (id: string) => (d ? `https://${slug}.${d}/s/${id}` : origem ? `${origem}/s/${slug}/${id}` : null),
+    cardapio: ok ? `${menuUrl(slug, sub, origem)}?utm_source=whatsapp&utm_medium=atendente&utm_campaign=cardapio` : null,
+    produto: (codigo: string) => (ok ? `${productUrl(slug, sub, codigo, d, origem)}?utm_medium=atendente` : null),
+    sacola: (id: string) => (d ? `https://${sub}.${d}/s/${id}` : origem ? `${origem}/s/${slug}/${id}` : null),
   };
 }

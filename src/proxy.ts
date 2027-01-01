@@ -1,6 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
-import { getCurrentStore } from "@/lib/data";
+import { getCurrentStore, storeOfSub } from "@/lib/data";
+import { publicSub } from "@/lib/data/flags";
 import { canOpen, H_EMAIL, H_ROLE, homeOf } from "@/lib/roles";
 import { authRequired, supabaseEnv } from "@/lib/supabase/env";
 import { memberFor } from "@/lib/team";
@@ -35,11 +36,35 @@ export async function proxy(req: NextRequest) {
   }
 }
 
+/**
+ * Endereço antigo (o slug, quando o público é outro): 301 para o mesmo caminho no novo.
+ * Ficam de fora APIs, webhooks e a volta do login (os cookies são do host em que o login começou),
+ * e o que não é leitura (uma tela aberta antes da troca ainda consegue salvar).
+ */
+const FICA_NO_ANTIGO = /^\/(api|auth|_next)\/|^\/entrar\/nova-senha$/;
+
+async function oldAddress(req: NextRequest, sub: string, slug: string): Promise<NextResponse | null> {
+  if (sub !== slug || FICA_NO_ANTIGO.test(req.nextUrl.pathname) || !["GET", "HEAD"].includes(req.method)) return null;
+  const now = await publicSub(slug);
+  if (now === slug) return null;
+  const base = (process.env.FORNUM_DOMAIN ?? "").toLowerCase();
+  return NextResponse.redirect(`https://${now}.${base}${req.nextUrl.pathname}${req.nextUrl.search}`, 301);
+}
+
+/** Caminhos que passam pelas regras abaixo. O resto só chega aqui pelo endereço antigo (ver config) e segue direto. */
+const COM_REGRA = /^\/([a-zA-Z0-9-]{0,40}\/?$|(cardapio|loja|cozinha|s)\/|api\/(pedidos|equipe|clientes|cardapio|financeiro|configuracoes|conversas|atendente)(\/|$))/;
+
 async function guard(req: NextRequest) {
   const { pathname, search } = req.nextUrl;
 
   // endereço curto do cardápio: minha-loja.fornum.com.br/cardapio (ou /cardapio no domínio principal)
-  const sub = storeFromHost(req.headers.get("host"));
+  const host = storeFromHost(req.headers.get("host"));
+  const sub = host ? await storeOfSub(host) : null; // daqui para baixo, `sub` é o slug da loja
+  if (host) {
+    const moved = await oldAddress(req, host, (await getCurrentStore()).slug);
+    if (moved) return moved;
+  }
+  if (!COM_REGRA.test(pathname)) return NextResponse.next();
   // sacola montada pelo atendente (minha-loja.fornum.com.br/s/<id>): público, sem login
   if (pathname.startsWith("/s/")) {
     const bag = /^\/s\/([a-z0-9]{6,20})\/?$/.exec(pathname)?.[1];
@@ -126,5 +151,7 @@ async function guard(req: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/", "/:um([a-zA-Z0-9-]{1,40})", "/cardapio", "/cardapio/:path*", "/loja/:path*", "/cozinha", "/cozinha/:path*", "/api/pedidos", "/api/pedidos/:path*", "/api/equipe/:path*", "/api/clientes/importar", "/api/clientes/etiquetas", "/api/clientes/fidelidade", "/api/cardapio", "/api/financeiro/:path*", "/api/configuracoes/:path*", "/api/conversas", "/s/:id", "/api/atendente", "/api/atendente/:path*"],
+  matcher: ["/", "/:um([a-zA-Z0-9-]{1,40})", "/cardapio", "/cardapio/:path*", "/loja/:path*", "/cozinha", "/cozinha/:path*", "/api/pedidos", "/api/pedidos/:path*", "/api/equipe/:path*", "/api/clientes/importar", "/api/clientes/etiquetas", "/api/clientes/fidelidade", "/api/cardapio", "/api/financeiro/:path*", "/api/configuracoes/:path*", "/api/conversas", "/s/:id", "/api/atendente", "/api/atendente/:path*",
+    // endereço antigo da Hugo's: todas as telas, para o 301 (APIs e volta do login ficam de fora)
+    { source: "/((?!api/|auth/|_next/).*)", has: [{ type: "host", value: "hugos-pizza\\..*" }] }],
 };

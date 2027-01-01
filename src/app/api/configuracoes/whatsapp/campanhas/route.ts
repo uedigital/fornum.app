@@ -2,6 +2,7 @@ import { connection, type NextRequest } from "next/server";
 import { headers } from "next/headers";
 import { getCurrentStore } from "@/lib/data";
 import { H_EMAIL, H_ROLE, isRole } from "@/lib/roles";
+import { publicSub } from "@/lib/data/flags";
 import { menuUrl } from "@/lib/store-url";
 import { cleanTag } from "@/lib/customer-tags";
 import { audience, cancelCampaign, createCampaign, createMarketingTemplate, type Audience } from "@/lib/whatsapp/campaigns";
@@ -25,7 +26,7 @@ export async function POST(req: NextRequest) {
     if (b?.acao === "publico") return Response.json({ total: (await audience(store, filter, days, cleanTag(b.etiqueta))).length });
     if (b?.acao === "modelo") {
       const h = await headers();
-      const menu = menuUrl(store, `${h.get("x-forwarded-proto") ?? "https"}://${h.get("host")}`);
+      const menu = menuUrl(store, await publicSub(store), `${h.get("x-forwarded-proto") ?? "https"}://${h.get("host")}`);
       const err = await createMarketingTemplate(store, { name: str(b.nome), body: str(b.texto), buttonText: str(b.botao) }, menu);
       if (err) return bad(400, err);
     } else if (b?.acao === "atualizar") await refreshTemplates(store);

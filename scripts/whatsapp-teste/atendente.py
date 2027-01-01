@@ -142,7 +142,7 @@ def run():
         wait(lambda: len(sent(a)) >= 3, "resposta no Graph")
         settle()
         out = sent(a)
-        ok(out[0].startswith("Oi! Aqui é o atendente automático") and out[1] == "Montei sua sacola." and "https://hugos-pizza.fornum.test/s/" in out[-1],
+        ok(out[0].startswith("Oi! Aqui é o atendente automático") and out[1] == "Montei sua sacola." and "https://hugopizza.fornum.test/s/" in out[-1],
            "mensagem do cliente: atendente responde pelo WhatsApp, em ordem, com o link da sacola")
         ok(sql("select string_agg(distinct source, ',') from wa_messages where direction = 'out'") == "atendente", "envio gravado com a origem 'atendente'")
         ok(sql("select count(*) from atendente_conversas where pausada_ate > now()") == "0", "o envio do próprio atendente não conta como pessoa")

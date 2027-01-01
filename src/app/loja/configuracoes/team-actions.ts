@@ -2,7 +2,9 @@
 
 import { revalidatePath } from "next/cache";
 import { getCurrentStore } from "@/lib/data";
+import { publicSub } from "@/lib/data/flags";
 import { inviteEmail, sendEmail } from "@/lib/email";
+import { storeBase } from "@/lib/store-url";
 import { isRole, ROLE_LABEL, type Role } from "@/lib/roles";
 import { reqInfo, requireRole } from "@/lib/session";
 import { createInvite, logAccess, removeMember, setRole } from "@/lib/team";
@@ -29,7 +31,7 @@ export async function convidar(_prev: InviteResult, form: FormData): Promise<Inv
   if ("erro" in r) return { erro: r.erro };
   const info = await reqInfo();
   await logAccess({ storeSlug: s.storeSlug, userId: s.user.id, email: s.member.email, action: "convite_criado", detail: `${email} como ${role}`, ip: info.ip, userAgent: info.userAgent });
-  const link = `${info.origin}/convite/${r.token}`;
+  const link = `${storeBase(await publicSub(s.storeSlug), info.origin)}/convite/${r.token}`;
   const store = await getCurrentStore();
   const m = inviteEmail(store.name, ROLE_LABEL[role], link);
   const emailed = await sendEmail(email, m.subject, m.text, m.html);

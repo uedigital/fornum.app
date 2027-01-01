@@ -4,6 +4,7 @@ import { getCurrentStore, getDelivery, getDining, getMenu, getShiftBoard } from 
 import { storeClock } from "@/lib/data/schedule";
 import { getAccount } from "@/lib/whatsapp/account";
 import { waOn } from "@/lib/whatsapp/graph";
+import { publicSub } from "@/lib/data/flags";
 import { storeBase } from "@/lib/store-url";
 import { Board } from "./board";
 import { ComandaInfo } from "./comanda";
@@ -27,7 +28,7 @@ async function Loaded() {
         store={store}
         dining={dining.settings}
         clock={clock}
-        storeUrl={storeBase(store.slug, "")}
+        storeUrl={storeBase(await publicSub(store.slug), "")}
       />
     </ComandaInfo>
   );

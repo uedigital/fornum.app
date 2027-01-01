@@ -1,5 +1,6 @@
 import type { NextRequest } from "next/server";
-import { getStoreBySlug } from "@/lib/data";
+import { getStoreBySlug, storeOfSub } from "@/lib/data";
+import { publicSub } from "@/lib/data/flags";
 import { menuUrl } from "@/lib/store-url";
 import { SITE } from "@/lib/vendas";
 
@@ -14,8 +15,8 @@ export async function GET(req: NextRequest) {
   const sub = base && host.endsWith(`.${base}`) ? host.slice(0, -(base.length + 1)) : null;
   const urls: string[] = [];
   if (sub && sub !== "www") {
-    const store = await getStoreBySlug(sub);
-    if (store) urls.push(menuUrl(store.slug, origin));
+    const store = await getStoreBySlug(await storeOfSub(sub));
+    if (store) urls.push(menuUrl(store.slug, await publicSub(store.slug), origin));
   } else {
     // endereços de produção apontam para o canônico
     const main = /(^|\.)fornum\.com\.br$|^fornum\.vercel\.app$/.test(host) ? SITE : origin;

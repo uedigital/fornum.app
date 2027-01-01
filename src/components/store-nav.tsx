@@ -11,7 +11,7 @@ import type { Role } from "@/lib/roles";
 import { sectionsFor } from "@/lib/sections";
 
 /** role vazio = ainda carregando: esconde o que é só do Administrador. */
-export function StoreNav({ storeName, city, slug, dining, account, role }: { storeName: string; city: string; slug: string; dining: DiningSettings; account?: React.ReactNode; role?: Role }) {
+export function StoreNav({ storeName, city, slug, sub, dining, account, role }: { storeName: string; city: string; slug: string; sub: string; dining: DiningSettings; account?: React.ReactNode; role?: Role }) {
   const path = usePathname();
   const d = useDiningSettings(dining);
   return (
@@ -21,7 +21,7 @@ export function StoreNav({ storeName, city, slug, dining, account, role }: { sto
         <Wordmark size={22} />
       </Link>
       <TopNav items={sectionsFor(role ?? "gerente", d.enabled)} path={path} />
-      <StoreLinks storeName={storeName} city={city} slug={slug} />
+      <StoreLinks storeName={storeName} city={city} slug={slug} sub={sub} />
       {account}
     </header>
   );

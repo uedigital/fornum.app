@@ -7,6 +7,7 @@ import { getDelivery, getMenu, getStoreBySlug } from "@/lib/data";
 import { autoDescription, autoTitle } from "@/lib/seo";
 import { onlinePayOn } from "@/lib/payments/mercadopago";
 import { menuUrl, storeBase } from "@/lib/store-url";
+import { subdomainOf } from "@/lib/subdomain";
 import { StoreInfo } from "./store-info";
 import { storeClock } from "@/lib/data/schedule";
 import { coverOf, diningOf, getFlags, logoOf, marketingOf } from "@/lib/data/flags";
@@ -20,11 +21,11 @@ export async function generateMetadata({ params }: PageProps<"/c/[loja]">): Prom
   const mk = marketingOf(flags);
   const city = flags.address?.city ?? store.city;
   const origin = `${h.get("x-forwarded-proto") ?? "https"}://${h.get("host")}`;
-  const url = menuUrl(store.slug, origin);
+  const url = menuUrl(store.slug, subdomainOf(store.slug, flags), origin);
   const title = mk.seoTitle || autoTitle(store.name, city);
   const description = mk.seoDescription || autoDescription(store.name, city, flags.address, onlinePayOn(store), diningOf(flags));
   const cover = coverOf(loja, flags);
-  const image = cover ? new URL(cover, storeBase(store.slug, origin)).toString() : undefined;
+  const image = cover ? new URL(cover, storeBase(subdomainOf(store.slug, flags), origin)).toString() : undefined;
   return {
     title: { absolute: title },
     description,
@@ -64,8 +65,8 @@ async function Loaded({ params }: { params: Promise<{ loja: string }> }) {
       settings={delivery.settings}
       categories={cats}
       products={products}
-      menuUrl={menuUrl(store.slug, origin)}
-      image={cover ? new URL(cover, storeBase(store.slug, origin)).toString() : null}
+      menuUrl={menuUrl(store.slug, subdomainOf(store.slug, flags), origin)}
+      image={cover ? new URL(cover, storeBase(subdomainOf(store.slug, flags), origin)).toString() : null}
       instagram={marketingOf(flags).instagram}
     />
   ) : null;

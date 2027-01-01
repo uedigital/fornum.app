@@ -21,6 +21,8 @@ import { chaveTelefone, semAcento, tirarCartao } from "./texto";
 
 export interface Contexto {
   slug: string;
+  /** subdomínio público da loja, para os links */
+  sub: string;
   canal: "whatsapp" | "simulador";
   /** telefone do cliente, vindo do WhatsApp (nunca do texto da conversa) */
   telefone: string;
@@ -108,7 +110,7 @@ async function buscar(ctx: Contexto, texto: string) {
     .sort((a, b) => b.pontos - a.pontos || Number(b.p.available) - Number(a.p.available))
     .slice(0, 8)
     .map((x) => x.p);
-  const links = linksDaLoja(ctx.slug, ctx.origem);
+  const links = linksDaLoja(ctx.slug, ctx.sub, ctx.origem);
   if (!achados.length) return { produtos: [], categorias: menu.categories.map((c) => c.name), link_do_cardapio: links.cardapio };
   const codes = linkCodes(menu.products);
   const grupos = new Set(achados.flatMap((p) => p.complementGroupIds));
@@ -183,12 +185,12 @@ async function info(ctx: Contexto) {
       pelo_app: online ? ["Pix", "cartão de crédito"] : "não há pagamento pelo app nesta loja",
       na_entrega_ou_retirada: ["maquininha (crédito ou débito)", "dinheiro"],
     },
-    link_do_cardapio: linksDaLoja(ctx.slug, ctx.origem).cardapio,
+    link_do_cardapio: linksDaLoja(ctx.slug, ctx.sub, ctx.origem).cardapio,
   };
 }
 
 async function taxa(ctx: Contexto, endereco: string) {
-  const noApp = { calculado: false, orientacao: "Diga que o valor da entrega aparece no app quando o cliente informar o endereço.", link_do_cardapio: linksDaLoja(ctx.slug, ctx.origem).cardapio };
+  const noApp = { calculado: false, orientacao: "Diga que o valor da entrega aparece no app quando o cliente informar o endereço.", link_do_cardapio: linksDaLoja(ctx.slug, ctx.sub, ctx.origem).cardapio };
   const address = endereco.trim().slice(0, 200);
   if (address.length < 5) return { erro: "Peça a rua, o número e o bairro, ou o CEP." };
   const semEntrega = { calculado: false, entrega: false, mensagem: SEM_ENTREGA, orientacao: "Responda com esta mensagem, sem prometer taxa nem prazo de entrega." };
@@ -258,7 +260,7 @@ async function montar(ctx: Contexto, entrada: Record<string, unknown>) {
   const modo = !retira ? "delivery" : !entrega ? "retirada" : pediu ?? (texto.length >= 5 ? "delivery" : null);
   // só o texto vai com o link: a distância e a taxa são calculadas de novo no app
   const endereco = modo === "delivery" && texto.length >= 5 ? texto : null;
-  const links = linksDaLoja(ctx.slug, ctx.origem);
+  const links = linksDaLoja(ctx.slug, ctx.sub, ctx.origem);
   if (!links.sacola("x")) return { erro: "O sistema está sem endereço para gerar links. Chame alguém da loja." };
   const link = links.sacola(await guardarSacola(ctx.slug, ctx.canal, ctx.conversaId, itens, modo, endereco))!;
   ctx.linkSacola = link;

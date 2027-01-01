@@ -10,6 +10,7 @@ import { ready } from "@/lib/db";
 import { getFlags, marketingOf } from "./flags";
 import { getSecret, secretsPlace, systemSecret } from "./secrets";
 import { menuUrl } from "@/lib/store-url";
+import { subdomainOf } from "@/lib/subdomain";
 
 export type Platform = "meta" | "tiktok";
 export const TOKEN_KEY: Record<Platform, string> = { meta: "meta_capi_token", tiktok: "tiktok_events_token" };
@@ -64,7 +65,7 @@ export async function queuePurchase(storeSlug: string, code: string) {
     if (o.ads?.consent !== true) return;
     const city = flags.address?.city ?? null;
     const state = flags.address?.state ?? null;
-    const url = o.ads?.url ?? menuUrl(storeSlug, "https://www.fornum.com.br");
+    const url = o.ads?.url ?? menuUrl(storeSlug, subdomainOf(storeSlug, flags), "https://www.fornum.com.br");
     const value = Math.round(o.total_cents) / 100;
     const items = (o.items ?? []).map((l) => ({ id: l.pick?.productId ?? l.name, name: l.name, qty: l.qty, price: l.unitCents / 100 }));
     const time = Math.floor(new Date(o.created_at).getTime() / 1000);

@@ -4,6 +4,7 @@ import { ready } from "@/lib/db";
 import type { Scheduling, StoreHours } from "@/lib/hours";
 import type { CourierPayRule, DeliverySettings, DiningSettings, DistanceBand } from "@/lib/types";
 import * as mock from "./mock";
+import { subdomainOf } from "@/lib/subdomain";
 import { CARD_TIERS_DEFAULT, type CardTier } from "@/lib/fees";
 import type { AtendenteSettings } from "@/lib/atendente/config";
 import { CASHBACK_DEFAULT, defaultRoulette, type CashbackSettings, type RouletteSettings } from "@/lib/loyalty";
@@ -15,6 +16,8 @@ export interface IfoodSteps { autorizado?: boolean; aceite?: boolean }
 export interface Food99Steps { conta?: boolean; teste?: boolean; homologado?: boolean }
 
 export interface StoreFlags {
+  /** endereço público: <subdomain>.fornum.com.br (sem ele vale o padrão de lib/subdomain ou o slug) */
+  subdomain?: string;
   /** Delivery, Retirada, consumo local, mesas e taxa de serviço */
   dining?: DiningSettings;
   ifoodSteps?: IfoodSteps;
@@ -183,6 +186,15 @@ export async function setFlags(storeSlug: string, patch: Partial<StoreFlags>) {
     insert into store_settings (store_slug, data) values (${storeSlug}, ${sql.json(next as never)})
     on conflict (store_slug) do update set data = excluded.data, updated_at = now()`;
   return next;
+}
+
+/** Subdomínio público da loja. Com o banco fora do ar, vale o padrão (o endereço não pode depender dele). */
+export async function publicSub(storeSlug: string): Promise<string> {
+  const flags = await getFlags(storeSlug).catch((e) => {
+    console.error("[subdominio]", e instanceof Error ? e.message : e);
+    return undefined;
+  });
+  return subdomainOf(storeSlug, flags);
 }
 
 /** Capa do cardápio: a que o dono subiu, a padrão da loja, ou nenhuma. */

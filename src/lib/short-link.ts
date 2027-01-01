@@ -65,6 +65,6 @@ export function ensureLinks(products: Product[]): boolean {
 }
 
 /** Endereço público do link. Com o domínio ligado: subdomínio da loja; sem ele: /l/loja/codigo no endereço atual. */
-export function productUrl(storeSlug: string, code: string, domain: string | undefined, origin: string): string {
-  return domain ? `https://${storeSlug}.${domain}/${code}` : `${origin}/l/${storeSlug}/${code}`;
+export function productUrl(storeSlug: string, sub: string, code: string, domain: string | undefined, origin: string): string {
+  return domain ? `https://${sub}.${domain}/${code}` : `${origin}/l/${storeSlug}/${code}`;
 }
