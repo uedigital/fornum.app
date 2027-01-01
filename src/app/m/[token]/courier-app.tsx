@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { FornumSymbol } from "@/components/brand";
 import { DeliveryCodeForm } from "@/components/delivery-code-form";
 import { IconCheck } from "@/components/icons";
+import { AppleIcon, GoogleMapsIcon, WazeIcon } from "@/components/map-icons";
 import { appleMapsUrl, collectText, routeUrl, wazeUrl } from "@/lib/courier-message";
 import { km, money } from "@/lib/money";
 import { dueCents, orderPayment } from "@/lib/order-format";
@@ -83,10 +84,10 @@ export function CourierApp(props: {
             {!checked && <p className="mb-hint">Confira os pedidos lá em cima antes de sair. A rota e a finalização liberam depois.</p>}
             {checked && o.address && (
               <div className="mb-routes" role="group" aria-label={`Rota até ${o.customerName}`}>
-                <a className="cx-cta" href={routeUrl(store, o.address)} target="_blank" rel="noreferrer">Rota no Google Maps</a>
+                <a className="cx-cta" href={routeUrl(store, o.address)} target="_blank" rel="noreferrer"><GoogleMapsIcon /> Rota no Google Maps</a>
                 <div className="mb-routes-alt">
-                  <a className="btn" href={wazeUrl(store, o.address)} target="_blank" rel="noreferrer">Waze</a>
-                  <a className="btn" href={appleMapsUrl(store, o.address)} target="_blank" rel="noreferrer">Apple Maps</a>
+                  <a className="btn" href={wazeUrl(store, o.address)} target="_blank" rel="noreferrer"><WazeIcon /> Waze</a>
+                  <a className="btn" href={appleMapsUrl(store, o.address)} target="_blank" rel="noreferrer"><AppleIcon /> Apple Maps</a>
                 </div>
               </div>
             )}
