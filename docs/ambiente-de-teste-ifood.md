@@ -28,3 +28,7 @@ As credenciais do aplicativo de teste nunca vão para o projeto de produção.
 ## Conferir no teste de verdade
 - `readyToPickup` e `dispatch`: a página de homologação pede `PUT`, a referência e este código usam `POST`.
 - Negociação: nomes dos campos do evento (`docs/ifood-api.md`).
+
+## Antes de juntar na main
+O build já cria as tabelas no banco. Por isso esta branch pula as prévias da Vercel (`ignoreCommand` no `vercel.json`): uma prévia no projeto da Hugo's mudaria o banco dela se usar o mesmo endereço.
+Tirar o `ignoreCommand` ao juntar na main.
