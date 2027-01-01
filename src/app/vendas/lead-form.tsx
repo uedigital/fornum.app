@@ -20,9 +20,10 @@ function mask(v: string) {
 }
 
 /** Tudo que fica atrás do formulário em tela cheia. */
-const BEHIND = ".v-header, .v-hero, .v-content, .v-bar";
+const BEHIND = ".v-header, .v-hero, .v-content, .v-bar, .b-foot";
 
-export function LeadForm() {
+/** `id` no próprio formulário: no blog o link leva à coluna fixa sem tirar a pessoa do ponto da leitura. */
+export function LeadForm({ id }: { id?: string } = {}) {
   const [open, setOpen] = useState(false);
   const [bar, setBar] = useState(false);
   const [state, setState] = useState<"form" | "enviando" | "ok">("form");
@@ -55,7 +56,7 @@ export function LeadForm() {
     const widen = () => !phone.matches && setOpen(false);
     document.addEventListener("click", click);
     phone.addEventListener("change", widen);
-    const hero = document.querySelector(".v-hero");
+    const hero = document.querySelector(".v-hero, .b-topo");
     const io = new IntersectionObserver(([e]) => setBar(e.intersectionRatio < 0.4), { threshold: [0, 0.4, 1] });
     if (hero) io.observe(hero);
     return () => {
@@ -111,7 +112,7 @@ export function LeadForm() {
 
   return (
     <>
-      <aside ref={box} tabIndex={-1} className={open ? "v-aside is-open" : "v-aside"} aria-labelledby="v-form-t" {...(open ? { role: "dialog", "aria-modal": true } : {})}>
+      <aside ref={box} id={id} tabIndex={-1} className={open ? "v-aside is-open" : "v-aside"} aria-labelledby="v-form-t" {...(open ? { role: "dialog", "aria-modal": true } : {})}>
         <div className="v-formbox">
           <button type="button" className="v-close" onClick={close}>Fechar</button>
           {state === "ok" ? (
@@ -159,7 +160,7 @@ export function LeadForm() {
         </div>
       </aside>
       <div className={bar && !open ? "v-bar is-on" : "v-bar"}>
-        <a className="v-btn" href="#inscricao" data-abrir="">Quero o preço de lançamento</a>
+        <a className="v-btn" href={`#${id ?? "inscricao"}`} data-abrir="">Quero o preço de lançamento</a>
       </div>
     </>
   );
