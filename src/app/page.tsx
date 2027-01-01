@@ -8,8 +8,8 @@ import { LeadForm } from "./vendas/lead-form";
 import "./vendas/vendas.css";
 
 const { essencial, ia } = PLANOS;
-const TITLE = "Fornum: cardápio próprio e gestão para restaurantes";
-const DESCRIPTION = `Cardápio próprio, gestão, motoboys e WhatsApp oficial, sem comissão por pedido. Lançamento: a partir de R$ ${essencial.lancamento}/mês para os ${VAGAS} primeiros.`;
+const TITLE = "Cardápio digital e sistema para restaurante | Fornum";
+const DESCRIPTION = `Cardápio digital, pedidos e motoboys para restaurante e pizzaria, sem comissão por pedido. R$ ${essencial.lancamento}/mês para os ${VAGAS} primeiros clientes.`;
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE),
@@ -25,10 +25,14 @@ const JSON_LD = {
   "@context": "https://schema.org",
   "@graph": [
     { "@type": "Organization", "@id": `${SITE}/#org`, name: "Ué Digital", url: "https://www.uedigital.com.br/", brand: { "@type": "Brand", name: "Fornum" }, email: "contato@uedigital.com.br" },
+    { "@type": "WebSite", "@id": `${SITE}/#site`, name: "Fornum", alternateName: "Fornum App", url: `${SITE}/`, inLanguage: "pt-BR", publisher: { "@id": `${SITE}/#org` } },
     {
       "@type": "SoftwareApplication",
+      "@id": `${SITE}/#app`,
       name: "Fornum",
       url: `${SITE}/`,
+      image: `${SITE}/og-fornum.png`,
+      inLanguage: "pt-BR",
       applicationCategory: "BusinessApplication",
       operatingSystem: "Web, Windows",
       description: "Cardápio digital próprio e sistema de gestão para pizzarias e restaurantes, com mensalidade fixa.",
@@ -54,6 +58,8 @@ const PIXELS = {
 const FAQ: [string, React.ReactNode][] = [
   ["O Fornum cobra comissão por pedido?", "Não. Você paga a mensalidade fixa. Continuam à parte as tarifas de terceiros: Mercado Pago no pagamento online, iFood nos pedidos que vierem de lá e Meta nas mensagens do WhatsApp oficial acima da franquia gratuita."],
   ["Dá para migrar do sistema que uso hoje?", "Sim, para os clientes: o Fornum importa a lista completa de clientes exportada em planilha CSV com nome e telefone (se o seu sistema atual permitir exportar). Quem é importado só recebe promoção depois de aceitar. O cadastro do cardápio a gente faz de graça para os 30 primeiros clientes."],
+  ["O que é o Fornum?", "O Fornum é um sistema para restaurantes e pizzarias que junta cardápio digital próprio, quadro de pedidos, tela da cozinha, mesas, entrega com motoboys, caixa, financeiro e WhatsApp oficial. O restaurante paga uma mensalidade fixa, sem comissão do Fornum por pedido."],
+  ["O Fornum serve para pizzaria?", "Sim. O pedido aceita sabores meio a meio, borda e adicionais, a comanda sai impressa e a taxa de entrega é calculada pela distância da rota."],
   ["O WhatsApp oficial tem custo?", CUSTO_META],
   ["Quantas conversas o atendente IA inclui?", `O plano com atendente IA inclui até ${CONVERSAS_IA} conversas por mês. Acima disso, a gente combina.`],
   ["Quanto custa a implantação?", `R$ ${IMPLANTACAO} pela implantação do cardápio, grátis para os ${VAGAS} primeiros.`],
