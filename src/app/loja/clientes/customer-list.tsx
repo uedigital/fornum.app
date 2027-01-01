@@ -6,7 +6,8 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { IconSearch, IconX } from "@/components/icons";
 import { WhatsButton, WhatsContext } from "@/components/whats-button";
 import type { Inbox } from "@/lib/whatsapp/types";
-import { money, parseCents, signedMoney } from "@/lib/money";
+import { downloadCsv } from "@/lib/csv-download";
+import { centsToInput, money, parseCents, signedMoney } from "@/lib/money";
 import type { Statement } from "@/lib/data/loyalty";
 import { cleanTag, reservedTag } from "@/lib/customer-tags";
 import type { Customer, CustomerSegment } from "@/lib/types";
@@ -171,6 +172,30 @@ const day = (iso: string) => new Date(iso).toLocaleDateString("pt-BR", { day: "2
 // só cadastro salvo no banco recebe etiqueta (os de exemplo não)
 const saved = (c: Customer) => /^[0-9a-f]{8}-/.test(c.id);
 
+/** Planilha com a lista como está filtrada. Nome e Telefone são as colunas que a importação lê. */
+function exportList(list: Customer[]) {
+  const today = new Date().toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" });
+  downloadCsv(`clientes-${today}.csv`, [
+    ["Nome", "Telefone", "E-mail", "Pedidos", "Último pedido", "Ticket médio (R$)", "Total gasto (R$)", "Situação", "Origem", "Etiquetas", "Aceita promoções", "Aceitou em", "Pedidos antes do Fornum", "Último pedido antes do Fornum"],
+    ...list.map((c) => [
+      c.name,
+      c.phone,
+      c.email ?? "",
+      c.orders,
+      c.lastOrder ?? "",
+      c.orders ? centsToInput(c.avgTicketCents) : "",
+      c.orders ? centsToInput(c.totalCents) : "",
+      SEG[c.segment].label,
+      c.source ? ORIGIN[c.source] : "",
+      c.tags?.join(", ") ?? "",
+      c.marketingOptIn ? "Sim" : "Não",
+      c.marketingOptIn && c.optInAt ? new Date(c.optInAt).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" }) : "",
+      c.before?.orders ?? "",
+      c.before?.lastOrder ?? "",
+    ]),
+  ]);
+}
+
 /** Barra do Administrador: põe ou tira etiqueta dos selecionados. */
 function TagBar({ ids, tags, onDone }: { ids: string[]; tags: string[]; onDone: () => void }) {
   const router = useRouter();
@@ -263,6 +288,11 @@ export function CustomerList({ customers, admin }: { customers: Customer[]; admi
             </button>
           ))}
         </div>
+        {admin && (
+          <button type="button" className="btn" disabled={!list.length} onClick={() => exportList(list)}>
+            Exportar lista <span className="muted num">{list.length}</span>
+          </button>
+        )}
       </div>
 
       {admin && list.some(saved) && (

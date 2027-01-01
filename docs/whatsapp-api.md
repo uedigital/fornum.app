@@ -63,12 +63,12 @@ Mídia: só o tipo, o id e a legenda são guardados. O arquivo não é baixado.
 
 A Meta mudou a cobrança em **01/10/2026**: mensagens de atendimento (dentro das 24 h) passaram a ser cobradas, com 1.000 gratuitas por número por mês, e modelos de utilidade passaram a ser cobrados também dentro da janela.
 
-| Categoria | Usado no projeto | Outra referência | Situação |
+| Categoria | Usado nas telas | Tabela oficial em reais | Situação |
 | --- | --- | --- | --- |
-| Utilidade e atendimento | US$ 0,0078 (cerca de R$ 0,04) | cerca de US$ 0,0068 | conferir |
-| Marketing | US$ 0,0718 (R$ 0,32 na estimativa da tela) | US$ 0,0625 (fonte de terceiros) | conferir |
+| Utilidade e atendimento | US$ 0,0078 (cerca de R$ 0,04) | R$ 0,0350 | conferido em 01/01/2027 |
+| Marketing | US$ 0,0718 (R$ 0,32 na estimativa da tela) | R$ 0,3217 | conferido em 01/01/2027 |
 
-Há cobrança em reais desde 01/07/2026. A loja precisa cadastrar forma de pagamento no WhatsApp Manager; sem isso as mensagens param. Os valores das telas são estimativas e ficam num lugar só, `src/lib/whatsapp/types.ts` (`MARKETING_CENTS`, `SERVICE_CENTS`, `SERVICE_USD`, `SERVICE_FREE_PER_MONTH`).
+Fonte: calculadora oficial (https://whatsappbusiness.com/pt-br/products/platform-pricing/, Brasil, BRL). As 1.000 gratuitas valem só para atendimento, não para utilidade nem marketing. Há cobrança em reais desde 01/07/2026. A loja precisa cadastrar forma de pagamento no WhatsApp Manager; sem isso as mensagens param. Os valores das telas são estimativas e ficam num lugar só, `src/lib/whatsapp/types.ts` (`MARKETING_CENTS`, `SERVICE_CENTS`, `SERVICE_USD`, `SERVICE_FREE_PER_MONTH`).
 
 ## Fila e repetição
 
