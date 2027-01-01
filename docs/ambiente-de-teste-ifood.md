@@ -13,7 +13,8 @@ a loja de teste roda em outro projeto da Vercel, com outro banco. O código é o
    - `IFOOD_CLIENT_ID` e `IFOOD_CLIENT_SECRET`: do aplicativo de teste **centralizado**.
    - Não copiar as chaves de WhatsApp, Mercado Pago, pixels, CRM e e-mail da produção. Sem elas, nada sai para cliente de verdade.
    - Deixar `FORNUM_DOMAIN` vazio: o endereço é o `.vercel.app` do projeto.
-4. Publicar de novo depois de gravar as variáveis.
+4. Publicar de novo depois de gravar as variáveis. Sem isso, o login responde "Esta conta não faz parte da equipe desta loja", porque a versão no ar ainda não conhece o `FORNUM_DONO`.
+5. Supabase do teste > Authentication > Users: criar o usuário com o mesmo e-mail do `FORNUM_DONO`, com "Auto confirm" marcado.
 
 ## Ligar ao iFood
 1. Portal do Desenvolvedor > aplicativo de teste (C) > Webhook: URL `https://<projeto>.vercel.app/api/ifood/webhook`, categoria FOOD, ligar e salvar.
