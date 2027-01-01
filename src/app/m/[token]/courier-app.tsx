@@ -1,6 +1,6 @@
 "use client";
 
-import { appName } from "@/lib/delivery-apps/apps";
+import { appName, art } from "@/lib/delivery-apps/apps";
 import { useEffect, useRef, useState } from "react";
 import { FornumSymbol } from "@/components/brand";
 import { DeliveryCodeForm } from "@/components/delivery-code-form";
@@ -95,11 +95,10 @@ export function CourierApp(props: {
             )}
             {o.ifood?.localizer && <p className="mb-hint">{o.ifood.app ? <>Localizador da {appName(o.ifood)}: {o.ifood.localizer}.</> : <>Telefone do cliente pelo iFood: {o.customerPhone}, localizador {o.ifood.localizer}.</>}</p>}
             {o.ifood?.notes && <p className="mb-hint">Observação: {o.ifood.notes}</p>}
-            {checked && o.ifood && !o.ifood.app && <IfoodDelivered token={props.token} code={o.code} onDone={() => finished("iFood")} />}
-            {checked && o.ifood?.app && <DeliveryCodeForm
+            {checked && o.ifood && <DeliveryCodeForm
               expected={null}
               maxDigits={8}
-              help={`O código de entrega que aparece no app da ${appName(o.ifood)} do cliente.`}
+              help={`O código de entrega que aparece no app ${art(o.ifood).do} ${appName(o.ifood)} do cliente.`}
               verify={async (how) => {
                 const res = await fetch("/api/motoboy/entrega", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token: props.token, pedido: o.code, ...how }) });
                 if (res.ok) return null;
@@ -140,29 +139,6 @@ export function CourierApp(props: {
       </ul>
       <p className="mb-foot">Link pessoal de {courier.name}. Não repasse: com ele dá para finalizar entregas. A loja pode trocar o link quando quiser.</p>
     </div>
-  );
-}
-
-/** Pedido do iFood com entrega própria: finaliza sem código. Se a chamada falhar, avisa o motoboy. */
-function IfoodDelivered({ token, code, onDone }: { token: string; code: string; onDone: () => void }) {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const send = async () => {
-    setBusy(true);
-    setError(null);
-    const res = await fetch("/api/motoboy/entrega", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token, pedido: code, reason: "iFood" }) }).catch(() => null);
-    if (res?.ok) return onDone();
-    const body = (await res?.json().catch(() => null)) as { erro?: string } | null | undefined;
-    setError(body?.erro ?? (res ? "Não foi possível finalizar. Tente de novo." : "Sem conexão. Tente de novo."));
-    setBusy(false);
-  };
-  return (
-    <>
-      {error && <p className="cx-alert" role="alert">{error}</p>}
-      <button type="button" className="btn btn--block" disabled={busy} onClick={() => void send()}>
-        <IconCheck size={14} /> {busy ? "Registrando…" : "Marcar como entregue"}
-      </button>
-    </>
   );
 }
 

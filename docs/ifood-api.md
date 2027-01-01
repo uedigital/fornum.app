@@ -63,6 +63,14 @@ Fontes: trechos oficiais de developer.ifood.com.br vistos pela busca (o site rec
 - Entrega própria: o motoboy (link) ou a loja finalizam no Fornum, sem chamada ao iFood (não conhecemos ação de concluir na API).
 - Sem pg_cron, o quadro ou a cozinha abertos puxam o ciclo (`GET /api/pedidos`, no máximo 1 vez a cada 30 s por servidor).
 
+## Visto no teste real (01/01/2027, loja de teste)
+
+- `confirm`, `readyToPickup` e `dispatch` por POST: 202 (a página de homologação escreve PUT; o guia de implementação, POST).
+- Cancelamento antes e depois do aceite: CANCELLATION_REQUESTED e CANCELLED em cerca de 1 s.
+- CONCLUDED chegou sozinho 24 min depois da saída. Em produção, o guia fala em 4 h na entrega própria.
+- Entrega própria: depois do aceite chega DELIVERY_DROP_CODE_REQUESTED. O código do cliente vai em `POST /orders/{id}/verifyDeliveryCode` (`{"code"}`); certo, o iFood conclui o pedido.
+- A negociação só nasce de um pedido feito no app do iFood, com o cliente pedindo ajuda. O guia usa `/alternative`; conferir contra `/alternatives/{id}` no primeiro caso real.
+
 ## Negociação (HANDSHAKE_DISPUTE / HANDSHAKE_SETTLEMENT)
 Fonte: guia oficial "Handshake platform", lido por cópia guardada. Os exemplos variam nos nomes: conferir no primeiro evento real.
 - HSD traz em `metadata`: `disputeId`, `action`, `handshakeType`, `timeoutAction`, `message`, `expiresAt`, `alternatives[]` e `metadata` (`items`, `garnishItems`, `evidences`, `acceptCancellationReasons`).

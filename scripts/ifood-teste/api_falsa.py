@@ -66,6 +66,8 @@ class H(BaseHTTPRequestHandler):
             oid = path.split("/")[4]
             if oid not in ORDERS:
                 return self.send(404, {"message": "não achei"})
+            if path.endswith("/verifyDeliveryCode"):
+                return self.send(200, {"valid": json.loads(raw).get("code") == "4321"})
             return self.send(200, ORDERS[oid]) if self.command == "GET" else self.send(202)
         self.send(404, {})
 

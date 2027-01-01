@@ -145,6 +145,18 @@ webhook(event("ped-1", "CON", "CONCLUDED"))
 wait(lambda: field("IF-1001") == "finalizado", "finalizado")
 ok(True, "pedido percorre aceite, pronto, saída e conclusão")
 
+# código de entrega do cliente, conferido no iFood pelo link do motoboy
+order("ped-1b", "1011")
+webhook([event("ped-1b", "PLC", "PLACED"), event("ped-1b", "CFM", "CONFIRMED"), event("ped-1b", "RTP", "READY_TO_PICKUP")])
+wait(lambda: field("IF-1011") == "pronto", "pronto para o teste do código")
+act("IF-1011", "despachar", motoboy=courier)
+webhook(event("ped-1b", "DSP", "DISPATCHED"))
+wait(lambda: field("IF-1011") == "entrega", "em entrega para o teste do código")
+deliver = lambda c: http("POST", BASE + "/api/motoboy/entrega", {"token": "beto-teste-if", "pedido": "IF-1011", "code": c})
+ok(deliver("0000")[0] == 409 and field("IF-1011") == "entrega", "código errado não finaliza")
+ok(deliver("4321")[0] == 200 and field("IF-1011") == "finalizado", "código certo finaliza")
+ok(json.loads(log("/ped-1b/verifyDeliveryCode")[-1]["body"]) == {"code": "4321"}, "código enviado ao iFood")
+
 # cancelamento, com o evento chegando antes do pedido
 order("ped-2", "1002")
 webhook([event("ped-2", "CFM", "CONFIRMED"), event("ped-2", "PLC", "PLACED")])

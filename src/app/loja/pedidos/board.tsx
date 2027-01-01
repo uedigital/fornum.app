@@ -1024,7 +1024,7 @@ export function Board({ initial, products, menu, bands, settings, whatsapp, wa, 
             <IconAlert size={18} />
             <span>
               {canceled.map((c) => (
-                <span key={c.code} className="ifood-canceled"><strong>{c.code} foi cancelado {art(c.app ? { app: c.app } : null).no} {appName(c.app ? { app: c.app } : null)}.</strong> {c.reason ?? ""} Avise a cozinha.</span>
+                <span key={c.code} className="ifood-canceled"><strong>{c.code} foi cancelado {art(c.app ? { app: c.app } : null).no} {appName(c.app ? { app: c.app } : null)}.</strong> {c.reason ? `${c.reason.replace(/[.\s]+$/, "")}. ` : ""}Avise a cozinha.</span>
               ))}
             </span>
             <button type="button" className="btn btn--ghost" onClick={() => setCanceled([])}>Entendi</button>

@@ -138,6 +138,21 @@ export async function orderAction(orderId: string, action: "confirm" | "startPre
   await api(`/order/v1.0/orders/${enc(orderId)}/${action}`, { method: "POST" });
 }
 
+/** Código que o cliente vê no app do iFood (entrega própria). Certo, o iFood conclui o pedido e manda o CON. */
+export async function verifyDeliveryCode(orderId: string, code: string): Promise<boolean> {
+  try {
+    const { data } = await api(`/order/v1.0/orders/${enc(orderId)}/verifyDeliveryCode`, { method: "POST", body: { code } });
+    const r = (data ?? {}) as { valid?: boolean; success?: boolean };
+    return (r.valid ?? r.success) !== false;
+  } catch (e) {
+    if (e instanceof IfoodError && (e.status === 400 || e.status === 422)) {
+      console.warn("[ifood] código de entrega recusado:", e.message);
+      return false;
+    }
+    throw e;
+  }
+}
+
 export interface CancelReason { code: string; description: string }
 
 export async function cancellationReasons(orderId: string): Promise<CancelReason[]> {

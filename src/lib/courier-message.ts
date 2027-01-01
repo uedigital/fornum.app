@@ -58,9 +58,7 @@ export function courierMessage(o: Order, courier: Courier, store: Store, appUrl:
       : "",
     !o.ifood
       ? `Na entrega, peça ao cliente o código (4 últimos números do celular dele) e finalize aqui: ${appUrl}`
-      : o.ifood.app
-        ? `Na entrega, peça ao cliente o código de entrega da ${appName(o.ifood)} e finalize aqui: ${appUrl}`
-        : `Depois de entregar, marque aqui: ${appUrl}`,
+      : `Na entrega, peça ao cliente o código de entrega ${art(o.ifood).do} ${appName(o.ifood)} e finalize aqui: ${appUrl}`,
   ]
     .filter(Boolean)
     .join("\n");

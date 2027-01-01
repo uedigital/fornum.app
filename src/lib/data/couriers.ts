@@ -6,6 +6,7 @@ import { isDrinkName } from "@/lib/order-format";
 import { randomBytes } from "node:crypto";
 import { ready } from "@/lib/db";
 import { quote } from "@/lib/delivery";
+import { verifyDeliveryCode } from "@/lib/ifood/client";
 import { odCourierFinish } from "@/lib/delivery-apps/actions";
 import { isMarketOrigin } from "@/lib/delivery-apps/apps";
 import type { Courier, DeliverySettings, DistanceBand, IfoodInfo, Order, OrderStatus } from "@/lib/types";
@@ -139,8 +140,8 @@ export async function courierOrders(storeSlug: string, courierId: string) {
 export async function finishDelivery(storeSlug: string, courierId: string, code: string, how: { code?: string; reason?: string }): Promise<string | null> {
   const sql = await ready();
   if (!sql) return "Sem banco.";
-  const [o] = await sql<{ customer_phone: string; origin: string }[]>`
-    select customer_phone, origin from orders where store_slug = ${storeSlug} and code = ${code} and courier_id = ${courierId} and status = 'entrega'`;
+  const [o] = await sql<{ customer_phone: string; origin: string; external_id: string | null }[]>`
+    select customer_phone, origin, external_id from orders where store_slug = ${storeSlug} and code = ${code} and courier_id = ${courierId} and status = 'entrega'`;
   if (!o) return "Esse pedido não está mais com você. Atualize a página.";
   let proof: string;
   if (o.origin === "99food") {
@@ -148,9 +149,16 @@ export async function finishDelivery(storeSlug: string, courierId: string, code:
     const r = await odCourierFinish("99food", storeSlug, code, how);
     if ("erro" in r) return r.erro;
     proof = r.proof;
-  } else if (o.origin === "ifood") {
-    // no iFood o telefone é um 0800: não existe o código dos 4 últimos números
-    proof = "pedido iFood";
+  } else if (o.origin === "ifood" && how.code !== undefined) {
+    // no iFood o telefone é um 0800: o código é o do app do cliente, conferido no próprio iFood
+    if (!/^\d{4,8}$/.test(how.code)) return "Digite o código de entrega que o cliente mostrar.";
+    try {
+      if (!(await verifyDeliveryCode(o.external_id ?? "", how.code))) return "Código não confere. Peça de novo ao cliente.";
+    } catch (e) {
+      console.error("[ifood] código de entrega", code, e);
+      return "Não deu para conferir no iFood. Tente de novo ou finalize sem o código.";
+    }
+    proof = "código iFood";
   } else if (how.code !== undefined) {
     if (!/^\d{4}$/.test(how.code)) return "O código tem 4 números.";
     if (o.customer_phone.replace(/\D/g, "").slice(-4) !== how.code) return "Código não confere. Peça de novo ao cliente.";
