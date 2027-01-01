@@ -14,6 +14,7 @@ export interface LeadInput {
   cidade: string;
   sistemaAtual: string;
   pedidosMes: string;
+  plano: string;
   utm: Record<string, string> | null;
   pagina: string;
   consentimentoTexto: string;
@@ -25,14 +26,14 @@ export async function saveLead(l: LeadInput): Promise<boolean> {
   const sql = await ready();
   if (!sql) return false;
   await sql`
-    insert into vendas_leads (nome, whatsapp, email, restaurante, cidade, sistema_atual, pedidos_mes, utm, pagina, consentimento_texto)
-    values (${l.nome}, ${l.whatsapp}, ${l.email}, ${l.restaurante}, ${l.cidade}, ${l.sistemaAtual}, ${l.pedidosMes},
+    insert into vendas_leads (nome, whatsapp, email, restaurante, cidade, sistema_atual, pedidos_mes, plano, utm, pagina, consentimento_texto)
+    values (${l.nome}, ${l.whatsapp}, ${l.email}, ${l.restaurante}, ${l.cidade}, ${l.sistemaAtual}, ${l.pedidosMes}, ${l.plano},
       ${l.utm ? sql.json(l.utm) : null}, ${l.pagina}, ${l.consentimentoTexto})`;
   return true;
 }
 
 interface Row {
-  id: string; nome: string; whatsapp: string; email: string; restaurante: string; cidade: string; sistema_atual: string; pedidos_mes: string;
+  id: string; nome: string; whatsapp: string; email: string; restaurante: string; cidade: string; sistema_atual: string; pedidos_mes: string; plano: string;
   utm: Record<string, string> | null; pagina: string; consentimento_em: Date; tentativas: number;
 }
 
@@ -57,7 +58,7 @@ export async function flushLeads(limit = 10, agora = false): Promise<{ enviados:
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${process.env.UE_CRM_TOKEN}` },
         body: JSON.stringify({
           origem: "site-fornum", produto: "Fornum", nome: r.nome, whatsapp: r.whatsapp, email: r.email, restaurante: r.restaurante, cidade: r.cidade,
-          sistemaAtual: r.sistema_atual, pedidosMes: r.pedidos_mes, utm: r.utm, pagina: r.pagina, consentimentoEm: r.consentimento_em.toISOString(),
+          sistemaAtual: r.sistema_atual, pedidosMes: r.pedidos_mes, planoInteresse: r.plano, utm: r.utm, pagina: r.pagina, consentimentoEm: r.consentimento_em.toISOString(),
         }),
         signal: AbortSignal.timeout(8_000),
       });

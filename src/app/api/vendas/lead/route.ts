@@ -1,7 +1,7 @@
 import { after } from "next/server";
 import { ensureLeadJob, flushLeads, saveLead } from "@/lib/data/leads";
 import { tooManyLookups } from "@/lib/geo";
-import { CONSENT_TEXT, MIN_MS, PEDIDOS_MES, SISTEMAS } from "@/lib/vendas";
+import { CONSENT_TEXT, MIN_MS, PEDIDOS_MES, PLANOS_INTERESSE, SISTEMAS } from "@/lib/vendas";
 
 const bad = (status: number, erro: string) => Response.json({ erro }, { status });
 const text = (v: unknown, max = 80) => (typeof v === "string" ? v.replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, max) : "");
@@ -43,6 +43,7 @@ export async function POST(req: Request) {
     cidade: text(b.cidade),
     sistemaAtual: oneOf(b.sistemaAtual, SISTEMAS),
     pedidosMes: oneOf(b.pedidosMes, PEDIDOS_MES),
+    plano: oneOf(b.plano, PLANOS_INTERESSE),
     utm: Object.keys(utm).length ? utm : null,
     pagina: text(b.pagina, 200),
     consentimentoTexto: CONSENT_TEXT,

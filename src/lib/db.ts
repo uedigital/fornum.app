@@ -688,6 +688,7 @@ const SCHEMA = `
         enviado_em timestamptz,
         proxima_tentativa timestamptz not null default now()
       );
+      alter table vendas_leads add column if not exists plano text not null default '';
       create index if not exists vendas_leads_fila on vendas_leads (proxima_tentativa) where status = 'pendente';
       alter table vendas_leads enable row level security;
 

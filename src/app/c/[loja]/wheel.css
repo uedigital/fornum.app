@@ -1,0 +1,35 @@
+/* cores de parque: usadas pela roda e pelos botões em volta */
+.cx-roulette, .cx-play, .v-roleta {
+  --rl-red: #e11d2e; --rl-green: #15803d; --rl-yellow: #facc15;
+  --rl-on-dark: #fff; --rl-on-light: #1f1300;
+  --rl-rim: #2a1206; --rl-gold: #d99a1e; --rl-bulb: #fff6c2; --rl-bulb-off: #8a5a12; --rl-cream: #fff8db;
+}
+.cx-wheel { display: block; width: min(340px, 100%); height: auto; margin: 0 auto; flex: none; overflow: hidden; }
+.cx-wheel-turn { transform-origin: 100px 100px; transition: transform 4s cubic-bezier(0.12, 0.7, 0.1, 1); }
+.cx-wheel-rim { fill: var(--rl-rim); stroke: var(--rl-gold); stroke-width: 2; }
+.cx-wheel-gold { fill: none; stroke: var(--rl-gold); stroke-width: 3; }
+.cx-wheel-turn path { stroke: var(--rl-rim); stroke-width: 0.8; }
+.cx-wheel-a path { fill: var(--rl-red); }
+.cx-wheel-b path { fill: var(--rl-green); }
+.cx-wheel-c path { fill: var(--rl-yellow); }
+/* contorno por baixo da letra, na cor oposta à do texto */
+.cx-wheel text { font-family: var(--font-display); font-weight: 800; fill: var(--rl-on-dark); stroke: var(--rl-rim); stroke-width: 2.2px; stroke-linejoin: round; paint-order: stroke; }
+.cx-wheel-c text { fill: var(--rl-on-light); stroke: var(--rl-cream); }
+.cx-wheel-turn path.cx-wheel-winner { fill: none; stroke: var(--rl-on-dark); stroke-width: 3.5; stroke-linejoin: round; }
+.cx-bulb-off { fill: var(--rl-bulb-off); }
+.cx-bulb-on { fill: var(--rl-bulb); }
+.cx-bulb-halo { opacity: 0.35; }
+.cx-bulb:nth-of-type(odd) .cx-bulb-on { opacity: 0.15; }
+.cx-wheel-hub { fill: var(--rl-rim); stroke: var(--rl-gold); stroke-width: 4; }
+.cx-wheel-cap { fill: var(--rl-yellow); }
+.cx-wheel-pin { fill: var(--rl-gold); stroke: var(--rl-rim); stroke-width: 3; stroke-linejoin: round; }
+@media (prefers-reduced-motion: reduce) { .cx-wheel-turn { transition: none; } }
+@keyframes rl-blink { 0% { opacity: 1; } 50% { opacity: 0.15; } }
+@keyframes rl-glow { from { opacity: 0.25; } }
+@media (prefers-reduced-motion: no-preference) {
+  .cx-bulb .cx-bulb-on { animation: rl-blink 1.6s steps(1) infinite; }
+  .cx-bulb:nth-of-type(odd) .cx-bulb-on { animation-delay: -0.8s; }
+  .cx-wheel--spinning .cx-bulb .cx-bulb-on { animation-duration: 0.4s; }
+  .cx-wheel--spinning .cx-bulb:nth-of-type(odd) .cx-bulb-on { animation-delay: -0.2s; }
+  .cx-wheel-winner { animation: rl-glow 0.9s ease-in-out infinite alternate; }
+}

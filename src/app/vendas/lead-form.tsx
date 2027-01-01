@@ -6,7 +6,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { captureUtm, readUtm, trackLead } from "@/lib/track";
-import { CONSENT_TEXT, PEDIDOS_MES, PRECO, SISTEMAS, VENDAS_SLUG } from "@/lib/vendas";
+import { CONSENT_TEXT, PEDIDOS_MES, PLANOS, PLANOS_INTERESSE, SISTEMAS, VAGAS, VENDAS_SLUG } from "@/lib/vendas";
 
 const WHATS = (process.env.NEXT_PUBLIC_VENDAS_WHATSAPP ?? "").replace(/\D/g, "");
 
@@ -28,6 +28,7 @@ export function LeadForm() {
   const [state, setState] = useState<"form" | "enviando" | "ok">("form");
   const [error, setError] = useState("");
   const [whats, setWhats] = useState("");
+  const [plano, setPlano] = useState("");
   const box = useRef<HTMLElement>(null);
   const opener = useRef<HTMLElement | null>(null);
   const started = useRef(0);
@@ -41,6 +42,7 @@ export function LeadForm() {
     const click = (e: MouseEvent) => {
       const a = (e.target as Element).closest<HTMLElement>("[data-abrir]");
       if (!a) return;
+      if (a.dataset.plano) setPlano(a.dataset.plano);
       if (phone.matches) {
         e.preventDefault();
         opener.current = a;
@@ -126,11 +128,14 @@ export function LeadForm() {
           ) : (
             <form onSubmit={send}>
               <h2 id="v-form-t">Quero o preço de lançamento</h2>
-              <p className="v-formlead">R$ {PRECO.lancamento} por mês durante 1 ano, para os {PRECO.vagas} primeiros clientes.</p>
+              <p className="v-formlead">A partir de R$ {PLANOS.essencial.lancamento} por mês durante 1 ano, para os {VAGAS} primeiros clientes.</p>
               <div className="v-fields">
                 <label className="v-f"><span>Nome *</span><input name="nome" required minLength={2} maxLength={80} autoComplete="name" /></label>
                 <label className="v-f"><span>WhatsApp *</span><input name="whatsapp" required inputMode="tel" autoComplete="tel-national" placeholder="(51) 90000-0000" value={whats} onChange={(e) => setWhats(mask(e.target.value))} minLength={14} /></label>
-                <label className="v-f v-f--wide"><span>E-mail</span><input name="email" type="email" maxLength={120} autoComplete="email" /></label>
+                <label className="v-f"><span>E-mail</span><input name="email" type="email" maxLength={120} autoComplete="email" /></label>
+                <label className="v-f"><span>Plano de interesse</span>
+                  <select name="plano" value={plano} onChange={(e) => setPlano(e.target.value)}><option value="">Selecione</option>{PLANOS_INTERESSE.map((s) => <option key={s}>{s}</option>)}</select>
+                </label>
                 <label className="v-f"><span>Nome do restaurante</span><input name="restaurante" maxLength={120} autoComplete="organization" /></label>
                 <label className="v-f"><span>Cidade</span><input name="cidade" maxLength={80} autoComplete="address-level2" /></label>
                 <label className="v-f"><span>Sistema que usa hoje</span>
