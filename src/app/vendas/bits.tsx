@@ -4,8 +4,8 @@
 
 import { animate, motion, MotionConfig, useInView, useReducedMotion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
+import { Wheel } from "@/app/c/[loja]/wheel";
 import { AreaIcon, type AreaIconName } from "@/components/area-icons";
-import { PRECO } from "@/lib/vendas";
 
 export function Motion({ children }: { children: React.ReactNode }) {
   return <MotionConfig reducedMotion="user">{children}</MotionConfig>;
@@ -32,8 +32,8 @@ export function LiveIcon({ name, size = 44, label }: { name: AreaIconName; size?
   );
 }
 
-/** Preço descendo de 249 para 149. O texto do servidor já é o preço certo. */
-export function Price({ className = "" }: { className?: string }) {
+/** Preço descendo do normal para o de lançamento. O texto do servidor já é o preço certo. */
+export function Price({ cheio, novo }: { cheio: number; novo: number }) {
   const ref = useRef<HTMLSpanElement>(null);
   const num = useRef<HTMLSpanElement>(null);
   const seen = useInView(ref, { once: true, amount: 0.8 });
@@ -41,95 +41,68 @@ export function Price({ className = "" }: { className?: string }) {
   useEffect(() => {
     if (!seen || still || !num.current) return;
     const el = num.current;
-    const c = animate(PRECO.cheio, PRECO.lancamento, { duration: 1.4, delay: 0.3, ease: "easeOut", onUpdate: (v) => (el.textContent = String(Math.round(v))) });
+    const c = animate(cheio, novo, { duration: 1.4, delay: 0.3, ease: "easeOut", onUpdate: (v) => (el.textContent = String(Math.round(v))) });
     return () => {
       c.stop();
-      el.textContent = String(PRECO.lancamento);
+      el.textContent = String(novo);
     };
-  }, [seen, still]);
+  }, [seen, still, cheio, novo]);
   return (
-    <span ref={ref} className={`v-price ${className}`}>
-      <span className="sr-only">Preço original R$ {PRECO.cheio} por mês. No lançamento, R$ {PRECO.lancamento} por mês.</span>
-      <span className="v-price-old" aria-hidden="true">R$ {PRECO.cheio}</span>
+    <span ref={ref} className="v-price">
+      <span className="sr-only">De R$ {cheio} por R$ {novo} por mês.</span>
+      <span className="v-price-old" aria-hidden="true">de R$ {cheio}</span>
       <span className="v-price-new" aria-hidden="true">
         <small>R$</small>
-        <span ref={num} className="num">{PRECO.lancamento}</span>
+        <span ref={num} className="num">{novo}</span>
         <small>/mês</small>
       </span>
     </span>
   );
 }
 
-const COLS = ["Em análise", "Em preparo", "Pronto", "Em entrega"];
-const DISHES = ["Calabresa", "Portuguesa", "Frango", "Margherita", "Quatro queijos", "Combo família"];
-type Card = { n: number; col: number };
-const START: Card[] = [{ n: 27, col: 3 }, { n: 28, col: 2 }, { n: 29, col: 1 }, { n: 30, col: 1 }, { n: 31, col: 0 }];
-
-/** Quadro de pedidos de demonstração: os cartões andam pelas colunas. */
-export function Board() {
-  const ref = useRef<HTMLDivElement>(null);
-  const seen = useInView(ref, { amount: 0.4 });
-  const still = useReducedMotion();
-  const [cards, setCards] = useState(START);
-  const step = useRef(0);
-  useEffect(() => {
-    if (!seen || still) return;
-    const t = setInterval(() => {
-      const turn = step.current++ % 4; // 0: entrega sai; 1: pronto; 2: preparo; 3: análise. Depois chega um novo.
-      setCards((list) => {
-        const col = 3 - turn;
-        const first = list.filter((c) => c.col === col).sort((a, b) => a.n - b.n)[0];
-        if (!first) return list;
-        if (col === 3) return [...list.filter((c) => c !== first), { n: Math.max(...list.map((c) => c.n)) + 1, col: 0 }];
-        return list.map((c) => (c === first ? { ...c, col: col + 1 } : c));
-      });
-    }, 1700);
-    return () => clearInterval(t);
-  }, [seen, still]);
+/** Cardápio inteiro rolando dentro do celular. Para com o mouse em cima, no botão ou com "reduzir movimento". */
+export function MenuScroll() {
+  const [paused, setPaused] = useState(false);
   return (
-    <div ref={ref} className="v-board" role="img" aria-label="Demonstração do quadro de pedidos: os pedidos passam por Em análise, Em preparo, Pronto e Em entrega.">
-      {COLS.map((title, col) => (
-        <div key={title} className="v-col" aria-hidden="true">
-          <p>{title}</p>
-          {cards.filter((c) => c.col === col).sort((a, b) => a.n - b.n).map((c) => (
-            <motion.div key={c.n} layoutId={`p${c.n}`} layout="position" className={`v-card v-card--${col}`} initial={{ scale: 0.8 }} animate={{ scale: 1 }} transition={{ type: "spring", stiffness: 260, damping: 28 }}>
-              <strong>#{c.n}</strong>
-              <span>{DISHES[c.n % DISHES.length]}</span>
-            </motion.div>
-          ))}
+    <figure className="v-rolagem">
+      <div className="v-device">
+        <div className={paused ? "v-tela is-paused" : "v-tela"}>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/vendas/cardapio-completo-390.webp" srcSet="/vendas/cardapio-completo-390.webp 390w, /vendas/cardapio-completo-520.webp 520w" sizes="250px" width={520} height={14151} loading="lazy" decoding="async" alt="Cardápio online no celular, com fotos, preços e categorias" />
         </div>
-      ))}
-    </div>
+      </div>
+      <figcaption className="v-caption">Exemplo: cardápio da Hugo’s Pizza</figcaption>
+      <button type="button" className="v-pausa" onClick={() => setPaused((v) => !v)}>{paused ? "Continuar rolagem" : "Pausar rolagem"}</button>
+    </figure>
   );
 }
 
-/** Rota de entrega: o motoboy vai da loja ao cliente. */
-export function Route() {
-  const ref = useRef<HTMLDivElement>(null);
-  const seen = useInView(ref, { amount: 0.5 });
-  const still = useReducedMotion();
-  return (
-    <div ref={ref} className="v-route" aria-hidden="true">
-      <span className="v-route-line" />
-      <span className="v-route-pin v-route-pin--a">Loja</span>
-      <span className="v-route-pin v-route-pin--b">Cliente</span>
-      <motion.span className="v-route-run" initial={{ x: "0%" }} animate={seen && !still ? { x: ["0%", "100%"] } : { x: "45%" }} transition={seen && !still ? { duration: 3.6, repeat: Infinity, repeatDelay: 0.8, ease: "easeInOut" } : { duration: 0 }}>
-        <i><AreaIcon name="entrega" size={44} /></i>
-      </motion.span>
-    </div>
-  );
-}
+const PREMIOS = ["10% off", "20% off", "R$ 25 off", "Frete grátis"];
+const FATIAS = [...PREMIOS, ...PREMIOS]; // 8 fatias, como no cardápio
 
-/** Roleta de prêmios girando até parar. */
-export function Wheel() {
-  const ref = useRef<HTMLDivElement>(null);
-  const seen = useInView(ref, { once: true, amount: 0.6 });
+/** A roleta do cardápio em demonstração: sorteia só na tela, sem API e sem gravar nada. */
+export function RouletteDemo() {
+  const [turn, setTurn] = useState(0);
+  const [win, setWin] = useState<number | null>(null);
+  const [spinning, setSpinning] = useState(false);
   const still = useReducedMotion();
+  const timer = useRef(0);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  const spin = () => {
+    const i = Math.floor(Math.random() * FATIAS.length);
+    const seg = 360 / FATIAS.length;
+    // próxima volta múltipla de 360 mais o meio da fatia sorteada (o ponteiro fica no alto)
+    setTurn((t) => (Math.ceil(t / 360) + (still ? 0 : 5)) * 360 + 360 - (i + 0.5) * seg);
+    setWin(i);
+    setSpinning(true);
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => setSpinning(false), still ? 50 : 4200);
+  };
   return (
-    <div ref={ref} className="v-wheel" aria-hidden="true">
-      <motion.div className="v-wheel-disc" initial={{ rotate: 0 }} animate={seen && !still ? { rotate: 1110 } : { rotate: 30 }} transition={{ duration: still ? 0 : 3.2, ease: [0.12, 0.8, 0.2, 1] }} />
-      <span className="v-wheel-hub" />
-      <span className="v-wheel-pin" />
+    <div className="v-roleta">
+      <Wheel slices={FATIAS} turn={turn} spinning={spinning} winner={spinning ? null : win} />
+      <button type="button" className="v-girar" onClick={spin} disabled={spinning}>{spinning ? "Girando…" : "Girar"}</button>
+      <p role="status">{win !== null && !spinning ? `Caiu: ${FATIAS[win]}. ` : ""}Demonstração: nada é gravado.</p>
     </div>
   );
 }
