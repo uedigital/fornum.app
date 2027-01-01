@@ -3,19 +3,42 @@
 // Sem a variável, as funções devolvem null e o protótipo segue com dados de exemplo.
 
 import postgres from "postgres";
+import net from "node:net";
 import { createHash } from "node:crypto";
 
 type Sql = ReturnType<typeof postgres>;
-const g = globalThis as typeof globalThis & { __fornumSql?: Sql; __fornumSchema?: Promise<void> };
+const g = globalThis as typeof globalThis & { __fornumSql?: Sql; __fornumSqlUse?: number; __fornumSchema?: Promise<void> };
+
+// A Vercel congela o servidor parado. Ao acordar, as conexões de antes podem ter morrido sem aviso, e o
+// driver espera a resposta para sempre: a tela fica em "Carregando…" até esse servidor ser trocado.
+/** Parado por mais que isso: começa com conexões novas. */
+const STALE_MS = 10_000;
+/** Conexão sem nenhum byte por esse tempo é derrubada. A consulta presa vira erro em vez de esperar para sempre. */
+const SILENCE_MS = 20_000;
+
+/** Devolve o socket já conectando: o que for escrito antes de conectar espera na fila do Node. */
+function openSocket(o: { host: string[]; port: number[] }) {
+  const s = net.connect(o.port[0], o.host[0]) as net.Socket & { host?: string };
+  s.host = o.host[0]; // o driver usa no SNI
+  s.setTimeout(SILENCE_MS, () => s.destroy());
+  return s;
+}
 
 export function db(): Sql | null {
   const url = process.env.POSTGRES_URL;
   if (!url) return null;
+  const now = Date.now();
+  if (g.__fornumSql && now - (g.__fornumSqlUse ?? now) > STALE_MS) {
+    // quem ainda estiver no meio de uma consulta tem 5 s para terminar
+    void g.__fornumSql.end({ timeout: 5 }).catch(() => {});
+    g.__fornumSql = undefined;
+  }
+  g.__fornumSqlUse = now;
   if (!g.__fornumSql) {
     const local = /localhost|127\.0\.0\.1/.test(url);
     // pooler do Supabase (porta 6543) não aceita prepared statements
     // a Vercel põe parâmetros extras no endereço (sslmode, supa); o SSL vai pela opção abaixo
-    g.__fornumSql = postgres(url.split("?")[0], { onnotice: () => {}, prepare: false, max: 3, idle_timeout: 20, ssl: local ? false : "require", connection: { idle_in_transaction_session_timeout: 15000 } });
+    g.__fornumSql = postgres(url.split("?")[0], { onnotice: () => {}, prepare: false, max: 3, idle_timeout: 20, ssl: local ? false : "require", connection: { idle_in_transaction_session_timeout: 15000 }, socket: openSocket } as postgres.Options<Record<string, postgres.PostgresType>>);
   }
   return g.__fornumSql;
 }

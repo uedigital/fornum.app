@@ -2222,7 +2222,7 @@ function CourierMessageDialog({ order, courier, store, storeUrl, onClose }: { or
     };
   }, []);
   if (!order) return null;
-  const appUrl = `${storeUrl || "https://fornum.vercel.app"}/m/${courier.token}`;
+  const appUrl = `${storeUrl || window.location.origin}/m/${courier.token}`;
   const text = courierMessage(order, courier, store, appUrl);
   return (
     <dialog ref={ref} className="modal" onClose={onClose} aria-labelledby="msg-title">

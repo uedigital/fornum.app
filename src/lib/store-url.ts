@@ -16,3 +16,9 @@ export function bioUrl(slug: string, sub: string, origin: string): string {
   const d = process.env.FORNUM_DOMAIN ?? process.env.NEXT_PUBLIC_FORNUM_DOMAIN;
   return d ? `https://${sub}.${d}/bio` : `${origin}/b/${slug}`;
 }
+
+/** Endereço deste projeto na Vercel: o Fornum de teste não pode mandar link que abre na loja de verdade. */
+export function projectOrigin(): string {
+  const host = process.env.VERCEL_PROJECT_PRODUCTION_URL;
+  return host ? `https://${host}` : "https://fornum.vercel.app";
+}

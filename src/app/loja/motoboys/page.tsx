@@ -8,7 +8,7 @@ import { ShiftTable } from "./shift-table";
 import { TeamPanel } from "./team-panel";
 import { storeOrigin } from "@/lib/geo";
 import { publicSub } from "@/lib/data/flags";
-import { storeBase } from "@/lib/store-url";
+import { projectOrigin, storeBase } from "@/lib/store-url";
 
 export const metadata: Metadata = { title: "Motoboys" };
 
@@ -39,7 +39,7 @@ async function Loaded() {
   return (
     <>
       <ShiftTable rule={rule} couriers={couriers} shift={shift} settlements={settlements} canEditRule={role === "admin"} />
-      <TeamPanel couriers={couriers} locations={locations} storeLocation={(await storeOrigin(store.slug).catch(() => null)) ?? storeLocation} canRemove={role === "admin"} checks={checks} storeSlug={store.slug} storeUrl={storeBase(await publicSub(store.slug), "https://fornum.vercel.app")} />
+      <TeamPanel couriers={couriers} locations={locations} storeLocation={(await storeOrigin(store.slug).catch(() => null)) ?? storeLocation} canRemove={role === "admin"} checks={checks} storeSlug={store.slug} storeUrl={storeBase(await publicSub(store.slug), projectOrigin())} />
     </>
   );
 }
