@@ -61,10 +61,11 @@ export async function ifoodBoardAction(storeSlug: string, code: string, action: 
     case "despachar": {
       if (o.type !== "delivery" || info.deliveredBy !== "MERCHANT") throw new ActionError("Quem entrega esse pedido é o iFood.");
       if (o.status !== "pronto") throw new ActionError("Marque o pedido como pronto antes de sair para entrega.");
-      const c = (await listCouriers(storeSlug)).find((x) => x.id === extra.motoboy && !x.example);
-      if (!c) throw new ActionError("Escolha um motoboy cadastrado da equipe.", 400);
+      // sem motoboy também pode: a loja entrega por fora e o pedido fica fora do acerto
+      const c = extra.motoboy ? (await listCouriers(storeSlug)).find((x) => x.id === extra.motoboy && !x.example) : null;
+      if (extra.motoboy && !c) throw new ActionError("Escolha um motoboy cadastrado da equipe.", 400);
       // grava o motoboy antes: o evento de saída pode chegar logo em seguida
-      await sql`update orders set external = external || ${sql.json({ courierId: c.id } as never)} where store_slug = ${storeSlug} and code = ${code}`;
+      await sql`update orders set external = external || ${sql.json({ courierId: c?.id ?? null } as never)} where store_slug = ${storeSlug} and code = ${code}`;
       // o iFood ainda não sabe do pronto: avisa antes da saída (se falhar, a saída segue)
       if (info.ready?.failed) await sendReady(storeSlug, code, id, claim(info.ready.tries));
       await orderAction(id, "dispatch");

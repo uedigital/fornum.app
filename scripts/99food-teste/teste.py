@@ -203,6 +203,11 @@ with sync_playwright() as p:
     c = log(f"/{A}/confirm")[-1]
     ok(c["body"]["orderExternalCode"] == "99-101" and c["body"]["createdAt"] and c["auth"] == "Bearer ", "confirm com createdAt e código do Fornum")
     ok(act("99-101", "pronto")[0] == 200 and field("99-101") == "pronto" and log(f"/{A}/readyForPickup"), "pronto avisa readyForPickup")
+    # sem motoboy: a 99Food é avisada do mesmo jeito; volta o pedido para testar com motoboy
+    ok(act("99-101", "despachar", motoboy="m999")[0] == 400 and field("99-101") == "pronto", "motoboy desconhecido é recusado")
+    r = act("99-101", "despachar")
+    ok(r[0] == 200 and field("99-101") == "entrega" and log(f"/{A}/dispatch") and not field("99-101", "courier_id"), "despacho sem motoboy")
+    sql("update orders set status = 'pronto' where code = '99-101'")
     r = act("99-101", "despachar", motoboy=courier)
     ok(r[0] == 200 and field("99-101") == "entrega" and log(f"/{A}/dispatch"), "despacho com motoboy")
 

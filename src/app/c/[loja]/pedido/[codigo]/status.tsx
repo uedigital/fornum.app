@@ -148,7 +148,7 @@ export function OrderStatus({ code }: { code: string }) {
           : o.status === "preparo"
             ? "Já está na cozinha."
             : o.status === "pronto"
-              ? delivery ? "Está pronto e sai com o motoboy em seguida." : "Está pronto. Pode vir buscar."
+              ? delivery ? "Está pronto e sai para entrega em seguida." : "Está pronto. Pode vir buscar."
               : o.status === "entrega"
                 ? "Saiu para entrega."
                 : delivery ? "Entregue. Bom apetite!" : "Retirado. Bom apetite!";
@@ -247,7 +247,7 @@ export function OrderStatus({ code }: { code: string }) {
       {delivery && open && (
         <p className="cx-card cx-code">
           <strong>Código de entrega: {o.deliveryCode ?? "fica com quem fez o pedido"}</strong>
-          <span>São os 4 últimos números do {o.owner ? "seu WhatsApp" : "WhatsApp de quem fez o pedido"}. O motoboy pede esse código na porta para finalizar a entrega, como no iFood. Não passe o código antes de receber o pedido.</span>
+          <span>São os 4 últimos números do {o.owner ? "seu WhatsApp" : "WhatsApp de quem fez o pedido"}. Quem entrega pode pedir esse código na porta para finalizar a entrega, como no iFood. Não passe o código antes de receber o pedido.</span>
         </p>
       )}
 

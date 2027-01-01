@@ -23,9 +23,9 @@ export async function PATCH(req: NextRequest, ctx: RouteContext<"/api/pedidos/[c
   // pedido de app de delivery: a mudança passa por /api/pedidos/<app>, que avisa o app
   const app = await marketOf(store.slug, codigo);
   if (app) return fail(409, `Pedido do ${APP_NAME[app]}: use os botões do próprio pedido.`);
-  // saindo para entrega: só com um motoboy real da equipe (o de exemplo não recebe pedido real)
+  // saindo para entrega: com um motoboy real da equipe (o de exemplo não recebe pedido real) ou sem motoboy
   let courierId: string | null = null;
-  if (b.status === "entrega") {
+  if (b.status === "entrega" && b.motoboy) {
     const c = (await listCouriers(store.slug)).find((x) => x.id === b.motoboy && !x.example);
     if (!c) return fail(400, "Escolha um motoboy cadastrado da equipe.");
     courierId = c.id;
