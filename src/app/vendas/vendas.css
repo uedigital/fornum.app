@@ -11,6 +11,25 @@
 .v-logo:hover { color: var(--marca-terracota); }
 .v-enter { display: inline-flex; align-items: center; min-height: 44px; padding: 0 20px; border: 1px solid var(--rule-strong); border-radius: var(--r-pill); text-decoration: none; font-weight: 600; background: var(--surface); }
 
+/* atalhos para os recursos: cabeçalho e trilho no computador, lista "Recursos" no celular */
+.v-topo { display: none; }
+.v-trilho { display: none; }
+.v-abre-recursos { min-height: 44px; padding: 0 16px; border: 1px solid var(--rule-strong); border-radius: var(--r-pill); background: var(--surface); font-weight: 600; cursor: pointer; }
+.v-header .v-abre-recursos { margin: 0 8px 0 auto; }
+.v-pilares a { color: inherit; text-decoration: underline; text-decoration-color: var(--rule-strong); text-underline-offset: 4px; }
+.v-pilares a:hover { text-decoration-color: currentColor; }
+.v-sinal { display: grid; place-items: center; width: 24px; height: 24px; font: 800 var(--t-sm)/1 var(--font-display); color: var(--tijolo); }
+.v-recursos { position: fixed; inset: auto 0 0; width: 100%; max-width: 560px; max-height: 85vh; margin: 0 auto; padding: 14px 16px calc(16px + env(safe-area-inset-bottom)); border: 0; border-radius: 18px 18px 0 0; background: var(--surface); color: var(--ink); overflow-y: auto; }
+.v-recursos::backdrop { background: var(--scrim); }
+.v-recursos-topo { display: flex; align-items: center; justify-content: space-between; font: 700 var(--t-lg)/1.2 var(--font-display); }
+.v-recursos-topo button { min-height: 44px; padding: 0 8px; border: 0; background: none; font: 600 var(--t-sm)/1 var(--font-body); text-decoration: underline; cursor: pointer; }
+.v-recursos ul { list-style: none; margin: 8px 0 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.v-recursos li a { display: flex; align-items: center; gap: 10px; min-height: 52px; height: 100%; padding: 6px 12px; border: 1px solid var(--rule); border-radius: 12px; color: inherit; font-size: var(--t-sm); font-weight: 600; line-height: 1.2; text-decoration: none; }
+/* o ícone se redesenha ao animar: sem isto, o clique em cima dele se perde */
+.v-trilho svg, .v-recursos li svg { pointer-events: none; }
+.v-recursos svg, .v-recursos .v-sinal { flex: none; }
+.v-recursos li a[aria-current] { border-color: var(--tijolo); background: var(--accent-soft); }
+
 .v-fold { position: relative; display: flex; flex-direction: column; justify-content: center; gap: 20px; padding: 36px clamp(20px, 3.5vw, 48px); }
 .v-content > .v-fold > * { width: 100%; max-width: 1080px; margin-inline: auto; }
 .v-fold > .v-reveal { min-width: 0; }
@@ -192,6 +211,20 @@
   .v-body { grid-template-columns: minmax(0, 1fr) var(--aside); }
   .v-aside { position: sticky; top: 0; align-self: start; height: 100vh; height: 100svh; display: flex; flex-direction: column; overflow-y: auto; padding: 14px; }
   .v-formbox { margin: auto 0; }
+
+  .v-abre-recursos { display: none; }
+  .v-topo { display: flex; align-items: center; gap: clamp(2px, .6vw, 12px); }
+  .v-topo a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 8px; color: var(--ink); font-size: var(--t-sm); font-weight: 600; text-decoration: none; }
+  .v-topo a:hover { color: var(--tijolo); text-decoration: underline; text-underline-offset: 4px; }
+}
+/* o trilho mora no respiro lateral das dobras: não ocupa altura nem empurra o conteúdo */
+@media (min-width: 1024px) and (min-height: 480px) {
+  .v-trilho { position: fixed; left: 4px; top: 50%; z-index: 30; display: grid; width: 36px; border: 1px solid var(--rule); border-radius: 18px; background: var(--surface); transform: translateY(-50%); opacity: 0; visibility: hidden; transition: opacity 200ms, visibility 200ms; }
+  .v-trilho.is-on { opacity: 1; visibility: visible; }
+  .v-trilho a { position: relative; display: grid; place-items: center; height: 38px; border-radius: 17px; color: var(--marca-terracota); text-decoration: none; }
+  .v-trilho a:hover, .v-trilho a[aria-current] { background: var(--accent-soft); }
+  .v-dica { position: absolute; left: calc(100% + 8px); padding: 7px 12px; border-radius: 8px; background: var(--carvao); color: var(--farinha); font-size: var(--t-sm); font-weight: 600; line-height: 1.2; white-space: nowrap; visibility: hidden; pointer-events: none; }
+  .v-trilho a:hover .v-dica, .v-trilho a:focus-visible .v-dica { visibility: visible; }
 }
 @media (min-width: 1024px) and (max-height: 700px) {
   .v-f input, .v-f select { height: 36px; }
@@ -280,6 +313,7 @@
 }
 @media (min-width: 1024px) and (max-width: 1199px) {
   .vendas { --aside: 380px; }
+  .v-content > .v-fold { padding-left: 48px; }
   .v-split, .v-trio, .v-grid2, .v-planos, .v-entrega { grid-template-columns: minmax(0, 1fr); }
   .v-pedidos { grid-template-columns: minmax(0, 1fr) minmax(0, 180px); }
   .v-passos { grid-template-columns: minmax(0, 1fr); }
@@ -293,9 +327,10 @@
   .v-aside.is-open { display: block; position: fixed; inset: 0; z-index: 60; overflow-y: auto; overscroll-behavior: contain; padding: 10px; }
   .v-close { display: block; margin-left: auto; min-height: 44px; padding: 0 12px; border: 0; background: none; font-weight: 600; text-decoration: underline; cursor: pointer; }
   .v-formbox { max-width: 520px; margin: 0 auto; }
-  .v-bar { display: block; position: fixed; inset: auto 0 0; z-index: 40; padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); background: var(--surface); border-top: 1px solid var(--rule-strong); transform: translateY(110%); visibility: hidden; transition: transform 250ms var(--ease), visibility 250ms; }
+  .v-bar { display: flex; gap: 8px; position: fixed; inset: auto 0 0; z-index: 40; padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); background: var(--surface); border-top: 1px solid var(--rule-strong); transform: translateY(110%); visibility: hidden; transition: transform 250ms var(--ease), visibility 250ms; }
   .v-bar.is-on { transform: none; visibility: visible; }
-  .v-bar .v-btn { width: 100%; }
+  .v-bar .v-btn { flex: 1; width: 100%; padding-inline: 12px; }
+  .v-bar .v-abre-recursos { flex: none; min-height: 52px; }
 }
 @media (max-width: 700px) {
   .v-split, .v-trio, .v-grid2, .v-planos, .v-pedidos, .v-entrega, .v-dinheiro, .v-passos { grid-template-columns: minmax(0, 1fr); }
@@ -323,7 +358,7 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .v-reveal { opacity: 1 !important; transform: none !important; }
-  .v-btn, .v-bar { transition: none; }
+  .v-btn, .v-bar, .v-trilho { transition: none; }
 }
 
 /* aviso de cookies (mesmo componente do cardápio) */

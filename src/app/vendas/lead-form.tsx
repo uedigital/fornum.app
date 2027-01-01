@@ -22,8 +22,8 @@ function mask(v: string) {
 /** Tudo que fica atrás do formulário em tela cheia. */
 const BEHIND = ".v-header, .v-hero, .v-content, .v-bar, .b-foot";
 
-/** `id` no próprio formulário: no blog o link leva à coluna fixa sem tirar a pessoa do ponto da leitura. */
-export function LeadForm({ id }: { id?: string } = {}) {
+/** `id` no próprio formulário: no blog o link leva à coluna fixa sem tirar a pessoa do ponto da leitura. `barra` entra ao lado do botão do rodapé, no celular. */
+export function LeadForm({ id, barra }: { id?: string; barra?: React.ReactNode } = {}) {
   const [open, setOpen] = useState(false);
   const [bar, setBar] = useState(false);
   const [state, setState] = useState<"form" | "enviando" | "ok">("form");
@@ -160,6 +160,7 @@ export function LeadForm({ id }: { id?: string } = {}) {
         </div>
       </aside>
       <div className={bar && !open ? "v-bar is-on" : "v-bar"}>
+        {barra}
         <a className="v-btn" href={`#${id ?? "inscricao"}`} data-abrir="">Quero o preço de lançamento</a>
       </div>
     </>

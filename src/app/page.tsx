@@ -3,6 +3,7 @@ import Link from "next/link";
 import { FornumSymbol, Wordmark } from "@/components/brand";
 import { MarketingTags } from "@/components/marketing-tags";
 import { CONVERSAS_IA, CUSTO_META, GARANTIA, IMPLANTACAO, PLANOS, SITE, VAGAS, VENDAS_SLUG } from "@/lib/vendas";
+import { Atalhos, AtalhosTopo, BotaoRecursos } from "./vendas/atalhos";
 import { LiveIcon, MapaRota, MenuScroll, Motion, Price, Reveal, RouletteDemo } from "./vendas/bits";
 import { LeadForm } from "./vendas/lead-form";
 import "./vendas/vendas.css";
@@ -16,8 +17,8 @@ export const metadata: Metadata = {
   title: { absolute: TITLE },
   description: DESCRIPTION,
   alternates: { canonical: `${SITE}/` },
-  openGraph: { type: "website", locale: "pt_BR", url: `${SITE}/`, siteName: "Fornum", title: TITLE, description: DESCRIPTION, images: [{ url: "/og-fornum.png", width: 1200, height: 630, alt: "Fornum: cardápio próprio e gestão do seu restaurante, sem comissão por pedido" }] },
-  twitter: { card: "summary_large_image", title: TITLE, description: DESCRIPTION, images: ["/og-fornum.png"] },
+  openGraph: { type: "website", locale: "pt_BR", url: `${SITE}/`, siteName: "Fornum", title: TITLE, description: DESCRIPTION, images: [{ url: "/og/inicio.jpg", width: 1200, height: 630, alt: "Fornum: cardápio próprio e gestão do seu restaurante, sem comissão por pedido" }] },
+  twitter: { card: "summary_large_image", title: TITLE, description: DESCRIPTION, images: ["/og/inicio.jpg"] },
   robots: { index: true, follow: true },
 };
 
@@ -100,6 +101,8 @@ export default function VendasPage() {
             <FornumSymbol size={34} />
             <Wordmark size={27} />
           </a>
+          <AtalhosTopo />
+          <BotaoRecursos />
           <Link className="v-enter" href="/entrar" prefetch={false}>Entrar</Link>
         </header>
 
@@ -109,8 +112,8 @@ export default function VendasPage() {
               <p className="v-selo"><strong>Lançamento:</strong> preço especial para os {VAGAS} primeiros clientes</p>
               <h1>Cardápio próprio e gestão do seu restaurante, sem comissão por pedido</h1>
               <ul className="v-pilares">
-                {([["cardapio", "Cardápio próprio"], ["pedidos", "Gestão do seu restaurante"], ["motoboys", "Controle de entrega por motoboy"], ["atendente", "WhatsApp API oficial"]] as const).map(([icon, t]) => (
-                  <li key={icon}><LiveIcon name={icon} size={40} /><span>{t}</span></li>
+                {([["cardapio", "Cardápio próprio", "cardapio"], ["pedidos", "Gestão do seu restaurante", "pedidos"], ["motoboys", "Controle de entrega por motoboy", "entrega"], ["atendente", "WhatsApp API oficial", "atendente"]] as const).map(([icon, t, id]) => (
+                  <li key={icon}><LiveIcon name={icon} size={40} /><a href={`#${id}`}>{t}</a></li>
                 ))}
               </ul>
               <div className="v-oferta">
@@ -142,7 +145,7 @@ export default function VendasPage() {
 
           <div className="v-body" id="inscricao">
             <div className="v-content">
-              <section className="v-fold" aria-labelledby="s-cardapio">
+              <section className="v-fold" id="cardapio" aria-labelledby="s-cardapio">
                 <Reveal className="v-split v-split--fone">
                   <div>
                     <LiveIcon name="cardapio" />
@@ -161,7 +164,7 @@ export default function VendasPage() {
                 </Reveal>
               </section>
 
-              <section className="v-fold v-fold--alt" aria-labelledby="s-pedidos">
+              <section className="v-fold v-fold--alt" id="pedidos" aria-labelledby="s-pedidos">
                 <div className="v-pedidos">
                   <div>
                     <Reveal>
@@ -186,7 +189,7 @@ export default function VendasPage() {
                 </div>
               </section>
 
-              <section className="v-fold" aria-labelledby="s-salao">
+              <section className="v-fold" id="garcom" aria-labelledby="s-salao">
                 <Reveal className="v-split v-split--fone">
                   <div>
                     <LiveIcon name="mesas" />
@@ -202,7 +205,7 @@ export default function VendasPage() {
                 </Reveal>
               </section>
 
-              <section className="v-fold v-fold--alt" aria-labelledby="s-entrega">
+              <section className="v-fold v-fold--alt" id="entrega" aria-labelledby="s-entrega">
                 <Reveal>
                   <div className="v-icons"><LiveIcon name="entrega" /><LiveIcon name="motoboys" /></div>
                   <h2 id="s-entrega">Taxa certa e motoboy com a rota na mão</h2>
@@ -224,7 +227,7 @@ export default function VendasPage() {
                 </div>
               </section>
 
-              <section className="v-fold v-fold--dark" aria-labelledby="s-caixa">
+              <section className="v-fold v-fold--dark" id="financeiro" aria-labelledby="s-caixa">
                 <Reveal>
                   <div className="v-icons v-icons--chip"><LiveIcon name="caixa" /><LiveIcon name="financeiro" /></div>
                   <h2 id="s-caixa">Saiba para onde o dinheiro foi</h2>
@@ -249,7 +252,7 @@ export default function VendasPage() {
                 </div>
               </section>
 
-              <section className="v-fold" aria-labelledby="s-whats">
+              <section className="v-fold" id="atendente" aria-labelledby="s-whats">
                 <Reveal>
                   <div className="v-icons"><LiveIcon name="atendente" /></div>
                   <h2 id="s-whats">O atendente IA responde no WhatsApp da loja</h2>
@@ -261,7 +264,7 @@ export default function VendasPage() {
                 </Reveal>
               </section>
 
-              <section className="v-fold v-fold--alt" aria-labelledby="s-clientes">
+              <section className="v-fold v-fold--alt" id="clientes" aria-labelledby="s-clientes">
                 <Reveal>
                   <LiveIcon name="clientes" />
                   <h2 id="s-clientes">Traga o cliente de volta</h2>
@@ -273,7 +276,7 @@ export default function VendasPage() {
                 </Reveal>
               </section>
 
-              <section className="v-fold" aria-labelledby="s-premios">
+              <section className="v-fold" id="premios" aria-labelledby="s-premios">
                 <Reveal className="v-split v-split--roleta">
                   <div>
                     <LiveIcon name="mais" />
@@ -286,7 +289,7 @@ export default function VendasPage() {
                 </Reveal>
               </section>
 
-              <section className="v-fold v-fold--alt" aria-labelledby="s-integra">
+              <section className="v-fold v-fold--alt" id="integracoes" aria-labelledby="s-integra">
                 <Reveal>
                   <LiveIcon name="integracoes" />
                   <h2 id="s-integra">Ligado ao que a loja já usa</h2>
@@ -311,7 +314,7 @@ export default function VendasPage() {
                 <p>Anúncios: Pixel da Meta e do TikTok, API de Conversões (CAPI), Google Tag Manager e origem por UTM.</p>
               </section>
 
-              <section className="v-fold v-fold--brand" aria-labelledby="s-preco">
+              <section className="v-fold v-fold--brand" id="preco" aria-labelledby="s-preco">
                 <Reveal>
                   <h2 id="s-preco">Preço de lançamento</h2>
                   <p>Para os {VAGAS} primeiros clientes, garantido por {GARANTIA}. Implantação do cardápio: <s>R$&nbsp;{IMPLANTACAO}</s> grátis.</p>
@@ -332,7 +335,7 @@ export default function VendasPage() {
                 <p className="v-meta">{CUSTO_META}</p>
               </section>
 
-              <section className="v-fold" aria-labelledby="s-faq">
+              <section className="v-fold" id="duvidas" aria-labelledby="s-faq">
                 <Reveal>
                   <h2 id="s-faq">Perguntas frequentes</h2>
                   <div className="v-faq">
@@ -364,8 +367,9 @@ export default function VendasPage() {
                 </footer>
               </section>
             </div>
-            <LeadForm />
+            <LeadForm barra={<BotaoRecursos />} />
           </div>
+          <Atalhos />
         </main>
         {(PIXELS.metaPixelId || PIXELS.tiktokPixelId || PIXELS.gtmId) && (
           <MarketingTags slug={VENDAS_SLUG} storeName="Fornum" {...PIXELS} bannerText="O Fornum usa cookies para saber quais anúncios e links trazem contatos. O site funciona igual se você rejeitar." />
