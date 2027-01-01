@@ -1,0 +1,58 @@
+/* Blog: usa a base da página de vendas (.vendas) e só define a leitura do artigo. */
+.b-head { position: static; border-bottom: 1px solid var(--rule); }
+.b-head nav { display: flex; align-items: center; gap: clamp(12px, 2vw, 24px); }
+.b-head nav a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; text-decoration: none; }
+.b-main { padding: clamp(24px, 4vw, 56px) clamp(20px, 3.5vw, 48px) 72px; }
+.b-wrap { max-width: 720px; margin-inline: auto; }
+.blog h1 { font-size: clamp(1.9rem, 1.2rem + 2.2vw, 2.9rem); }
+.blog h2 { font-size: clamp(1.4rem, 1.1rem + 1vw, 1.9rem); }
+.b-topo { display: flex; flex-direction: column; align-items: flex-start; gap: 16px; margin-bottom: 32px; }
+.b-lead { font-size: var(--t-lg); color: var(--ink-2); }
+.b-data { font-size: var(--t-sm); color: var(--muted); }
+
+.b-lista { list-style: none; margin: 0 0 40px; padding: 0; }
+.b-lista li { display: grid; gap: 6px; padding: 24px 0; border-top: 1px solid var(--rule-strong); }
+.b-lista h2 a { color: var(--ink); text-decoration: none; }
+.b-lista h2 a:hover { color: var(--tijolo); text-decoration: underline; }
+.b-cat { font-size: var(--t-sm); font-weight: 700; color: var(--tijolo); }
+
+.b-trilha ol { list-style: none; display: flex; flex-wrap: wrap; margin: 0; padding: 0; font-size: var(--t-sm); color: var(--muted); }
+.b-trilha li + li::before { content: "/"; margin: 0 8px; }
+.b-resposta { padding: 18px 20px; border-radius: 14px; background: var(--paper-2); font-size: var(--t-lg); line-height: 1.5; }
+.b-indice { margin-bottom: 40px; }
+.b-indice ol { margin: 8px 0 0; padding-left: 22px; }
+.b-indice li { padding: 4px 0; }
+.blog .b-indice h2 { font-size: var(--t-lg); }
+
+.b-artigo { font-size: 1.0625rem; line-height: 1.65; }
+.b-artigo section { display: flex; flex-direction: column; gap: 14px; margin-bottom: 40px; }
+.b-artigo h2 { scroll-margin-top: 20px; }
+.b-artigo h3 { margin-top: 6px; }
+.b-artigo section a, .b-foot a { color: var(--tijolo); }
+.b-artigo section ul, .b-artigo section ol { margin: 0; padding-left: 22px; }
+.b-artigo section li { margin-bottom: 6px; }
+.b-tabela { overflow-x: auto; }
+.b-tabela table { width: 100%; border-collapse: collapse; font-size: var(--t-md); line-height: 1.4; }
+.b-tabela caption { padding-bottom: 8px; text-align: left; font-size: var(--t-sm); color: var(--muted); }
+.b-tabela th, .b-tabela td { padding: 10px 12px 10px 0; border-bottom: 1px solid var(--rule); text-align: left; vertical-align: top; }
+.b-tabela thead th { border-bottom: 2px solid var(--ink); }
+.b-artigo figure { margin: 0; }
+.blog .b-artigo figure img { width: 100%; height: auto; border: 1px solid var(--rule); border-radius: 14px; }
+.blog .b-artigo figure.b-alta img { width: min(320px, 100%); margin-inline: auto; }
+.b-fontes { font-size: var(--t-sm); overflow-wrap: anywhere; }
+
+.b-cta { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; margin-bottom: 40px; padding: 24px; border-radius: 18px; background: var(--carvao); color: var(--farinha); }
+.b-cta-t { font: 700 var(--t-xl)/1.2 var(--font-display); }
+
+.b-calc { display: grid; gap: 16px; padding: 20px; border: 1px solid var(--rule-strong); border-radius: 14px; background: var(--surface); }
+.b-campos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.b-campos label { display: flex; flex-direction: column; justify-content: flex-end; gap: 4px; font-size: var(--t-sm); font-weight: 600; line-height: 1.3; }
+.b-campos input { width: 100%; height: 46px; padding: 0 12px; border: 1px solid var(--rule-strong); border-radius: 8px; background: #fff; font-size: 1rem; }
+.b-saida { display: grid; gap: 4px; }
+.b-saida strong { font: 700 var(--t-xl)/1.2 var(--font-display); color: var(--tijolo); }
+
+.b-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 24px; padding: 20px clamp(20px, 3.5vw, 48px); border-top: 1px solid var(--rule-strong); font-size: var(--t-sm); }
+.b-foot nav { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+.b-foot nav a { padding: 4px 0; }
+@media (max-width: 1023px) { .b-foot { padding-bottom: 96px; } }
+@media (max-width: 480px) { .b-campos { grid-template-columns: minmax(0, 1fr); } }
