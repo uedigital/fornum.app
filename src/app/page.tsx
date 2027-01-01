@@ -56,10 +56,10 @@ const PIXELS = {
 };
 
 const FAQ: [string, React.ReactNode][] = [
-  ["O que é o Fornum?", "O Fornum é um sistema para restaurantes e pizzarias que junta cardápio digital próprio, quadro de pedidos, tela da cozinha, mesas, entrega com motoboys, caixa, financeiro e WhatsApp oficial. O restaurante paga uma mensalidade fixa, sem comissão do Fornum por pedido."],
-  ["O Fornum serve para pizzaria?", "Sim. O pedido aceita sabores meio a meio, borda e adicionais, a comanda sai impressa e a taxa de entrega é calculada pela distância da rota."],
   ["O Fornum cobra comissão por pedido?", "Não. Você paga a mensalidade fixa. Continuam à parte as tarifas de terceiros: Mercado Pago no pagamento online, iFood nos pedidos que vierem de lá e Meta nas mensagens do WhatsApp oficial acima da franquia gratuita."],
   ["Dá para migrar do sistema que uso hoje?", "Sim, para os clientes: o Fornum importa a lista completa de clientes exportada em planilha CSV com nome e telefone (se o seu sistema atual permitir exportar). Quem é importado só recebe promoção depois de aceitar. O cadastro do cardápio a gente faz de graça para os 30 primeiros clientes."],
+  ["O que é o Fornum?", "O Fornum é um sistema para restaurantes e pizzarias que junta cardápio digital próprio, quadro de pedidos, tela da cozinha, mesas, entrega com motoboys, caixa, financeiro e WhatsApp oficial. O restaurante paga uma mensalidade fixa, sem comissão do Fornum por pedido."],
+  ["O Fornum serve para pizzaria?", "Sim. O pedido aceita sabores meio a meio, borda e adicionais, a comanda sai impressa e a taxa de entrega é calculada pela distância da rota."],
   ["O WhatsApp oficial tem custo?", CUSTO_META],
   ["Quantas conversas o atendente IA inclui?", `O plano com atendente IA inclui até ${CONVERSAS_IA} conversas por mês. Acima disso, a gente combina.`],
   ["Quanto custa a implantação?", `R$ ${IMPLANTACAO} pela implantação do cardápio, grátis para os ${VAGAS} primeiros.`],
