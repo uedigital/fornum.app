@@ -5,13 +5,14 @@ import { money } from "@/lib/money";
 import { onlinePayOn } from "@/lib/payments/mercadopago";
 import { menuUrl } from "@/lib/store-url";
 import { subdomainOf } from "@/lib/subdomain";
-import { IMPLANTACAO, PLANOS, SITE, VAGAS } from "@/lib/vendas";
+import { CONVERSAS_IA, CUSTO_META, GARANTIA, IMPLANTACAO, PLANOS, SITE, VAGAS } from "@/lib/vendas";
 
 const SOBRE = `# Fornum
 
 > Cardápio digital próprio e sistema de gestão para pizzarias e restaurantes, com mensalidade fixa e sem comissão do Fornum por pedido.
 
-- Lançamento, durante 1 ano para os ${VAGAS} primeiros clientes: plano Essencial R$ ${PLANOS.essencial.lancamento} por mês (preço normal R$ ${PLANOS.essencial.cheio}); com atendente IA R$ ${PLANOS.ia.lancamento} por mês (preço normal R$ ${PLANOS.ia.cheio}).
+- Preço de lançamento, garantido por ${GARANTIA} para os ${VAGAS} primeiros clientes: plano Essencial R$ ${PLANOS.essencial.lancamento} por mês (preço normal R$ ${PLANOS.essencial.cheio}); com atendente IA R$ ${PLANOS.ia.lancamento} por mês (preço normal R$ ${PLANOS.ia.cheio}), com até ${CONVERSAS_IA} conversas por mês no atendente IA.
+- ${CUSTO_META}
 - Implantação do cardápio: R$ ${IMPLANTACAO}, grátis para os ${VAGAS} primeiros clientes.
 - Recursos: cardápio online com link e QR, quadro de pedidos, cozinha (KDS), entrega por km, motoboys, caixa, financeiro, WhatsApp oficial, atendente com IA, cashback e roleta de prêmios. iFood e 99Food em integração.
 

@@ -6,7 +6,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { captureUtm, readUtm, trackLead } from "@/lib/track";
-import { CONSENT_TEXT, PEDIDOS_MES, PLANOS, PLANOS_INTERESSE, SISTEMAS, VAGAS, VENDAS_SLUG } from "@/lib/vendas";
+import { CONSENT_TEXT, PEDIDOS_MES, PLANOS, PLANOS_INTERESSE, GARANTIA, SISTEMAS, VAGAS, VENDAS_SLUG } from "@/lib/vendas";
 
 const WHATS = (process.env.NEXT_PUBLIC_VENDAS_WHATSAPP ?? "").replace(/\D/g, "");
 
@@ -128,7 +128,7 @@ export function LeadForm() {
           ) : (
             <form onSubmit={send}>
               <h2 id="v-form-t">Quero o preço de lançamento</h2>
-              <p className="v-formlead">A partir de R$ {PLANOS.essencial.lancamento} por mês durante 1 ano, para os {VAGAS} primeiros clientes.</p>
+              <p className="v-formlead">A partir de R$ {PLANOS.essencial.lancamento} por mês, preço garantido por {GARANTIA} para os {VAGAS} primeiros clientes.</p>
               <div className="v-fields">
                 <label className="v-f"><span>Nome *</span><input name="nome" required minLength={2} maxLength={80} autoComplete="name" /></label>
                 <label className="v-f"><span>WhatsApp *</span><input name="whatsapp" required inputMode="tel" autoComplete="tel-national" placeholder="(51) 90000-0000" value={whats} onChange={(e) => setWhats(mask(e.target.value))} minLength={14} /></label>

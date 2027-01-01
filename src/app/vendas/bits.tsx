@@ -107,16 +107,21 @@ export function RouletteDemo() {
   );
 }
 
-/** Conversa de exemplo no WhatsApp. */
-export function Chat({ lines }: { lines: { from: "cliente" | "loja"; text: string }[] }) {
+/** Mapa do Google só depois do clique: antes disso nada é pedido ao Google (nem cookies). */
+export function MapaRota({ src }: { src: string }) {
+  const [on, setOn] = useState(false);
   return (
-    <motion.ul className="v-chat" initial="off" whileInView="on" viewport={{ once: true, amount: 0.4 }} transition={{ staggerChildren: 0.45 }} aria-label="Exemplo de conversa">
-      {lines.map((l) => (
-        <motion.li key={l.text} className={`v-reveal v-msg v-msg--${l.from}`} variants={{ off: { opacity: 0, y: 14 }, on: { opacity: 1, y: 0 } }}>
-          <span className="sr-only">{l.from === "cliente" ? "Cliente: " : "Loja: "}</span>
-          {l.text}
-        </motion.li>
-      ))}
-    </motion.ul>
+    <div className="v-mapa">
+      {on ? (
+        <iframe src={src} title="Google Maps: exemplo de rota de entrega em Novo Hamburgo/RS, da Praça do Imigrante à Rua Bento Gonçalves" referrerPolicy="no-referrer-when-downgrade" tabIndex={0} />
+      ) : (
+        <>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/vendas/rota-640.webp" width={640} height={300} loading="lazy" alt="Desenho ilustrativo da rota entre a loja e o cliente" />
+          <button type="button" className="v-btn" onClick={() => setOn(true)}>Ver mapa da rota</button>
+          <p>Desenho ilustrativo. O mapa é carregado do Google ao clicar.</p>
+        </>
+      )}
+    </div>
   );
 }

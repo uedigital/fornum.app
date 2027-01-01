@@ -1,10 +1,11 @@
-"""Página de vendas: contato com plano de interesse (banco e CRM), roleta só na tela, sem rolagem lateral. Rode por rodar.sh."""
+"""Página de vendas: preços, mapa só no clique, contato com plano (banco e CRM), roleta só na tela, sem rolagem lateral. Rode por rodar.sh."""
 import json, os, subprocess, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from playwright.sync_api import sync_playwright, expect
 
 BASE, DB = f"http://localhost:{os.environ.get('PORTA', '3507')}", os.environ["TESTE_DB"]
 CRM = []
+META = "As mensagens do WhatsApp oficial acima da franquia gratuita da Meta (1.000 por mês por número) são cobradas pela Meta direto na conta do restaurante, hoje R$ 0,035 por mensagem."
 
 
 class Crm(BaseHTTPRequestHandler):
@@ -37,7 +38,8 @@ with sync_playwright() as p:
         c = browser.new_context(viewport={"width": w, "height": h})
         c.route("https://maps.google.com/**", lambda r: r.fulfill(content_type="text/html", body=""))
         pg = c.new_page()
-        errors, api = [], []
+        errors, api, maps = [], [], []
+        pg.on("request", lambda r: maps.append(r.url) if "maps.google" in r.url else None)
         pg.on("pageerror", lambda e: errors.append(str(e)))
         pg.on("request", lambda r: api.append(r.url) if "/api/" in r.url else None)
         pg.goto(BASE + "/")
@@ -46,6 +48,25 @@ with sync_playwright() as p:
         text = pg.evaluate("document.body.textContent + document.title")
         ok("—" not in text and "–" not in text, "nenhum travessão no texto")
         ok("Hugo" not in pg.locator(".v-hero").text_content(), "a 1ª dobra não cita a Hugo's")
+
+        ok("6 meses" in text and "1 ano" not in text, "preço garantido por 6 meses, sem menção a 1 ano")
+        page_html = pg.evaluate("document.body.textContent + [...document.querySelectorAll('script[type=\"application/ld+json\"]')].map(e => e.textContent).join()")
+        ok("R$ 349" in page_html and "R$ 299" not in page_html, "atendente IA: de R$ 349")
+        ok("1.500 conversas por mês" in page_html, "conversas incluídas no atendente IA")
+        ok(pg.locator(".v-meta").text_content() == META and page_html.count(META) >= 2, "linha do custo da Meta nos planos e na FAQ")
+        ok(not maps and pg.locator("iframe").count() == 0, "antes do clique, nada é pedido ao Google Maps")
+        pg.get_by_role("button", name="Ver mapa da rota").click()
+        expect(pg.locator(".v-mapa iframe")).to_have_count(1)
+        pg.wait_for_timeout(800)
+        ok(maps, "o mapa carrega depois do clique")
+        ok(pg.evaluate("document.documentElement.scrollWidth") <= w, f"sem rolagem horizontal com o mapa em {w}px")
+        # rola a página toda para as imagens lazy carregarem
+        for y in range(0, pg.evaluate("document.body.scrollHeight"), h // 2):
+            pg.evaluate(f"window.scrollTo(0, {y})")
+            pg.wait_for_timeout(40)
+        pg.wait_for_load_state("networkidle")
+        broken = pg.evaluate("[...document.images].filter(i => i.getClientRects().length && (!i.complete || !i.naturalWidth)).map(i => i.src)")
+        ok(not broken, f"todas as imagens carregam {broken}")
 
         pg.get_by_role("button", name="Girar", exact=True).click()
         expect(pg.get_by_role("status").filter(has_text="Caiu:")).to_be_visible(timeout=8000)

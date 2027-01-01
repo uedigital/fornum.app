@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { FornumSymbol, Wordmark } from "@/components/brand";
 import { MarketingTags } from "@/components/marketing-tags";
-import { IMPLANTACAO, PLANOS, SITE, VAGAS, VENDAS_SLUG } from "@/lib/vendas";
-import { Chat, LiveIcon, MenuScroll, Motion, Price, Reveal, RouletteDemo } from "./vendas/bits";
+import { CONVERSAS_IA, CUSTO_META, GARANTIA, IMPLANTACAO, PLANOS, SITE, VAGAS, VENDAS_SLUG } from "@/lib/vendas";
+import { LiveIcon, MapaRota, MenuScroll, Motion, Price, Reveal, RouletteDemo } from "./vendas/bits";
 import { LeadForm } from "./vendas/lead-form";
 import "./vendas/vendas.css";
 
@@ -38,7 +38,7 @@ const JSON_LD = {
         name: `Plano ${pl.nome}`,
         price: pl.lancamento,
         priceCurrency: "BRL",
-        description: `Lançamento: para os ${VAGAS} primeiros clientes, R$ ${pl.lancamento} por mês durante 1 ano. Preço normal R$ ${pl.cheio} por mês.`,
+        description: `Lançamento: para os ${VAGAS} primeiros clientes, R$ ${pl.lancamento} por mês, preço garantido por ${GARANTIA}. Preço normal R$ ${pl.cheio} por mês.${pl === ia ? ` Inclui até ${CONVERSAS_IA} conversas por mês no atendente IA.` : ""}`,
         priceSpecification: { "@type": "UnitPriceSpecification", price: pl.lancamento, priceCurrency: "BRL", unitText: "mês" },
       })),
     },
@@ -52,16 +52,38 @@ const PIXELS = {
 };
 
 const FAQ: [string, React.ReactNode][] = [
-  ["O Fornum cobra comissão por pedido?", "Não. Você paga a mensalidade fixa. Continuam à parte as tarifas de terceiros: Mercado Pago no pagamento online, iFood nos pedidos que vierem de lá e Meta nas mensagens pela API oficial do WhatsApp."],
+  ["O Fornum cobra comissão por pedido?", "Não. Você paga a mensalidade fixa. Continuam à parte as tarifas de terceiros: Mercado Pago no pagamento online, iFood nos pedidos que vierem de lá e Meta nas mensagens do WhatsApp oficial acima da franquia gratuita."],
   ["Dá para migrar do sistema que uso hoje?", "Sim, para os clientes: o Fornum importa a lista completa de clientes exportada em planilha CSV com nome e telefone (se o seu sistema atual permitir exportar). Quem é importado só recebe promoção depois de aceitar. O cadastro do cardápio a gente faz de graça para os 30 primeiros clientes."],
+  ["O WhatsApp oficial tem custo?", CUSTO_META],
+  ["Quantas conversas o atendente IA inclui?", `O plano com atendente IA inclui até ${CONVERSAS_IA} conversas por mês. Acima disso, a gente combina.`],
   ["Quanto custa a implantação?", `R$ ${IMPLANTACAO} pela implantação do cardápio, grátis para os ${VAGAS} primeiros.`],
   ["O que fica no cadastro do cliente?", "Nome, WhatsApp, e-mail e o histórico de pedidos. A base é da sua loja."],
-  ["Preciso trocar de número para usar o WhatsApp oficial?", "Não. O número continua no aplicativo WhatsApp Business do celular e passa a funcionar também pela API oficial da Meta, que cobra da loja por mensagem."],
+  ["Preciso trocar de número para usar o WhatsApp oficial?", "Não. O número continua no aplicativo WhatsApp Business do celular e passa a funcionar também pela API oficial da Meta, que cobra da loja as mensagens acima da franquia gratuita."],
   ["Quanto tempo leva para começar?", <>Você envia o formulário, chamamos no WhatsApp e a nossa equipe ativa a loja. O prazo depende do tamanho do cardápio e a gente combina na conversa.</>],
-  ["O que acontece depois de 1 ano do preço de lançamento?", `A mensalidade volta para o preço normal do plano: R$ ${essencial.cheio} por mês no Essencial e R$ ${ia.cheio} por mês com atendente IA.`],
+  ["O que acontece depois de 6 meses do preço de lançamento?", `O preço de lançamento é garantido por ${GARANTIA}. Depois, a mensalidade volta para o preço normal do plano: R$ ${essencial.cheio} por mês no Essencial e R$ ${ia.cheio} por mês com atendente IA.`],
 ];
 
 const MAPA = `https://maps.google.com/maps?saddr=${encodeURIComponent("Praça do Imigrante, Novo Hamburgo, RS")}&daddr=${encodeURIComponent("Rua Bento Gonçalves, Novo Hamburgo, RS")}&output=embed`;
+
+const Selos = ({ items }: { items: string[] }) => (
+  <ul className="v-badges" aria-label="Destaques">{items.map((i) => <li key={i}>{i}</li>)}</ul>
+);
+
+/** Captura do sistema. `cel` troca por um recorte legível em telas estreitas. */
+function Shot({ name, widths, w, h, alt, cel, sizes = "(max-width: 1023px) 92vw, 60vw", caption, className = "" }: {
+  name: string; widths: number[]; w: number; h: number; alt: string; cel?: { width: number; w: number; h: number }; sizes?: string; caption?: React.ReactNode; className?: string;
+}) {
+  return (
+    <figure className={`v-shot ${className}`}>
+      <picture>
+        {cel && <source media="(max-width: 700px)" srcSet={`/vendas/${name}-cel-${cel.width}.webp`} width={cel.w} height={cel.h} />}
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={`/vendas/${name}-${widths[0]}.webp`} srcSet={widths.map((x) => `/vendas/${name}-${x}.webp ${x}w`).join(", ")} sizes={sizes} width={w} height={h} loading="lazy" decoding="async" alt={alt} />
+      </picture>
+      {caption && <figcaption className="v-caption">{caption}</figcaption>}
+    </figure>
+  );
+}
 
 const Check = ({ items }: { items: string[] }) => (
   <ul className="v-list">{items.map((i) => <li key={i}>{i}</li>)}</ul>
@@ -100,14 +122,15 @@ export default function VendasPage() {
                     </div>
                   ))}
                 </div>
-                <p className="v-oferta-nota">Preço de lançamento durante 1 ano. Implantação do cardápio (R$&nbsp;{IMPLANTACAO}) grátis.</p>
+                <p className="v-oferta-nota">Preço de lançamento garantido por {GARANTIA}. Implantação do cardápio (R$&nbsp;{IMPLANTACAO}) grátis.</p>
               </div>
               <a className="v-btn" href="#inscricao" data-abrir="">Quero o preço de lançamento</a>
+              <Selos items={["Pix e cartão", "Comanda automática", "Código de entrega", "WhatsApp oficial"]} />
             </div>
             <figure className="v-duo">
               <div className="v-monitor">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src="/vendas/quadro-960.webp" srcSet="/vendas/quadro-640.webp 640w, /vendas/quadro-960.webp 960w, /vendas/quadro-1366.webp 1366w" sizes="(max-width: 1023px) 92vw, 52vw" width={1366} height={768} fetchPriority="high" alt="Quadro de pedidos do Fornum no computador, com as colunas Em análise, Em preparo, Pronto e Em entrega" />
+                <img src="/vendas/quadro-960.webp" srcSet="/vendas/quadro-640.webp 640w, /vendas/quadro-960.webp 960w, /vendas/quadro-1366.webp 1366w" sizes="(max-width: 1023px) 92vw, 56vw" width={1366} height={768} fetchPriority="high" alt="Quadro de pedidos do Fornum no computador, com as colunas Em análise, Em preparo, Pronto e Em entrega" />
               </div>
               <div className="v-duo-fone">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -120,66 +143,85 @@ export default function VendasPage() {
           <div className="v-body" id="inscricao">
             <div className="v-content">
               <section className="v-fold" aria-labelledby="s-cardapio">
-                <Reveal className="v-split">
+                <Reveal className="v-split v-split--fone">
                   <div>
                     <LiveIcon name="cardapio" />
                     <h2 id="s-cardapio">O cliente pede no seu cardápio, não no dos outros</h2>
                     <p>Um endereço só da sua loja, para divulgar na bio, no anúncio e na embalagem.</p>
+                    <Selos items={["Sem comissão por pedido", "Link e QR Code", "Pix e cartão"]} />
+                    <Check items={["Cardápio online com fotos e categorias", "Pagamento na entrega, se o cliente preferir", "Endereço com taxa calculada pela rota"]} />
                     <div className="v-pagamento">
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img src="/marcas/mercadopago.svg" width={160} height={48} loading="lazy" alt="Mercado Pago" />
                       <h3>Pagamento online processado pelo Mercado Pago</h3>
                       <p>Pix ou cartão de crédito, em ambiente seguro do Mercado Pago. O dinheiro cai na conta do restaurante pelo Mercado Pago.</p>
                     </div>
-                    <Check items={["Cardápio online com link e QR Code", "Pedidos sem comissão do Fornum", "Pagamento na entrega, se o cliente preferir", "Endereço com taxa calculada pela rota"]} />
                   </div>
                   <MenuScroll />
                 </Reveal>
               </section>
 
               <section className="v-fold v-fold--alt" aria-labelledby="s-pedidos">
-                <Reveal>
-                  <div className="v-icons"><LiveIcon name="pedidos" /><LiveIcon name="cozinha" /></div>
-                  <h2 id="s-pedidos">Do pedido ao forno, sem papel perdido.</h2>
-                  <p>O pedido entra no quadro com alerta sonoro, aparece na cozinha e sai impresso na comanda.</p>
-                </Reveal>
-                <ol className="v-trio v-passos">
-                  {[
-                    ["Quadro de pedidos", "Colunas do turno e aceite automático. No app para Windows, o painel fica ao lado do WhatsApp da loja."],
-                    ["Cozinha (KDS)", "Um tablet na cozinha mostra o que preparar e avisa o balcão quando fica pronto."],
-                    ["Comanda impressa", "Em formato de cupom, no computador do caixa, com impressão automática se você ligar."],
-                  ].map(([t, d], i) => <li key={t}><Reveal delay={i * 0.12} className="v-tile"><h3>{t}</h3><p>{d}</p></Reveal></li>)}
-                </ol>
-                <Reveal className="v-split">
+                <div className="v-pedidos">
+                  <div>
+                    <Reveal>
+                      <div className="v-icons"><LiveIcon name="pedidos" /><LiveIcon name="cozinha" /></div>
+                      <h2 id="s-pedidos">Do pedido ao forno, sem papel perdido.</h2>
+                      <p>O pedido entra no quadro com alerta sonoro, aparece na cozinha e sai impresso na comanda.</p>
+                      <Selos items={["Alerta sonoro", "Aceite automático", "Cozinha no tablet", "Comanda automática"]} />
+                    </Reveal>
+                    <Reveal>
+                      <Shot name="cozinha" widths={[800, 1280]} w={1280} h={640} cel={{ width: 720, w: 720, h: 535 }} alt="Tela da cozinha com quatro pedidos em preparo, itens, observações e botão Pronto" caption="Cozinha (KDS): o que preparar, com aviso ao balcão quando fica pronto" />
+                    </Reveal>
+                    <ul className="v-passos">
+                      {[
+                        ["Quadro de pedidos", "Colunas do turno. No app para Windows, o painel fica ao lado do WhatsApp da loja."],
+                        ["Impressão", "Comanda em formato de cupom no computador do caixa, automática se você ligar."],
+                      ].map(([t, d], i) => <li key={t}><Reveal delay={i * 0.12} className="v-tile"><h3>{t}</h3><p>{d}</p></Reveal></li>)}
+                    </ul>
+                  </div>
+                  <Reveal delay={0.15}>
+                    <Shot className="v-comanda" name="comanda" widths={[360, 516]} w={516} h={1648} sizes="240px" alt="Comanda impressa de um pedido fictício, com itens, total e troco" caption="Comanda impressa" />
+                  </Reveal>
+                </div>
+              </section>
+
+              <section className="v-fold" aria-labelledby="s-salao">
+                <Reveal className="v-split v-split--fone">
                   <div>
                     <LiveIcon name="mesas" />
-                    <h3>Modo garçom: o salão no celular</h3>
+                    <h2 id="s-salao">Modo garçom: o salão no celular</h2>
                     <p>O garçom abre a mesa e lança o pedido ali mesmo. Cada rodada vai direto para a cozinha.</p>
+                    <Selos items={["Modo garçom", "Meio a meio", "Taxa de serviço"]} />
                     <Check items={["Sabores meio a meio, borda e adicionais", "Quantidade e observação para a cozinha", "Conta da mesa com taxa de serviço"]} />
                   </div>
-                  <figure className="v-device">
+                  <figure className="v-device v-device--grande">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src="/vendas/mesas-garcom-360.webp" srcSet="/vendas/mesas-garcom-360.webp 360w, /vendas/mesas-garcom-600.webp 600w" sizes="240px" width={600} height={1169} loading="lazy" alt="Tela Mesas no celular: pizza meio a meio com borda, adicionais e observação" />
+                    <img src="/vendas/mesas-garcom-360.webp" srcSet="/vendas/mesas-garcom-360.webp 360w, /vendas/mesas-garcom-600.webp 600w" sizes="(max-width: 700px) 78vw, 320px" width={600} height={1169} loading="lazy" alt="Tela Mesas no celular: pizza meio a meio com borda, adicionais e observação" />
                   </figure>
                 </Reveal>
               </section>
 
-              <section className="v-fold" aria-labelledby="s-entrega">
+              <section className="v-fold v-fold--alt" aria-labelledby="s-entrega">
                 <Reveal>
                   <div className="v-icons"><LiveIcon name="entrega" /><LiveIcon name="motoboys" /></div>
-                  <h2 id="s-entrega">Taxa certa e motoboy no mapa</h2>
+                  <h2 id="s-entrega">Taxa certa e motoboy com a rota na mão</h2>
                   <p>A entrega é cobrada pela distância da rota, não por chute de bairro.</p>
+                  <Selos items={["Taxa por distância", "Rota no celular", "Código de entrega", "Acerto do turno"]} />
                 </Reveal>
-                <div className="v-mapa">
-                  <div className="v-mapa-quadro">
-                    <iframe src={MAPA} title="Google Maps: exemplo de rota de entrega em Novo Hamburgo/RS, da Praça do Imigrante à Rua Bento Gonçalves" loading="lazy" referrerPolicy="no-referrer-when-downgrade" />
-                  </div>
-                  <div className="v-mapa-cartao">
-                    <h3>Em cada entrega, o Fornum</h3>
-                    <Check items={["Cobra a taxa pela distância calculada pelo Google Maps", "Manda o link da rota para o motoboy", "Confirma a entrega com o código do cliente", "Informa o tempo estimado"]} />
+                <div className="v-entrega">
+                  <Reveal>
+                    <Shot className="v-motoboy" name="motoboy" widths={[360, 640]} w={640} h={1005} sizes="(max-width: 700px) 92vw, 340px" alt="Tela do motoboy no celular: endereço, valor a cobrar, troco, botão de rota e campo do código de entrega" caption="O que o motoboy vê" />
+                  </Reveal>
+                  <div className="v-entrega-lado">
+                    <MapaRota src={MAPA} />
+                    <div className="v-tile">
+                      <h3>Em cada entrega, o Fornum</h3>
+                      <Check items={["Cobra a taxa pela distância calculada pelo Google Maps", "Manda o link da rota para o motoboy", "Confirma a entrega com o código do cliente", "Informa o tempo estimado"]} />
+                      <p>Você define as faixas por km e o repasse. O GPS aparece no mapa se o motoboy ligar.</p>
+                    </div>
                   </div>
                 </div>
-                <p>Você define as faixas por km e o repasse. No fim do turno, o acerto de cada motoboy sai pronto, e o GPS aparece no mapa se o motoboy ligar.</p>
               </section>
 
               <section className="v-fold v-fold--dark" aria-labelledby="s-caixa">
@@ -187,50 +229,69 @@ export default function VendasPage() {
                   <div className="v-icons v-icons--chip"><LiveIcon name="caixa" /><LiveIcon name="financeiro" /></div>
                   <h2 id="s-caixa">Saiba para onde o dinheiro foi</h2>
                   <p>Caixa do turno e resultado do mês no mesmo lugar em que os pedidos entram.</p>
+                  <Selos items={["Caixa do turno", "Nota pelo XML", "CMV", "Taxas da maquininha"]} />
                 </Reveal>
-                <div className="v-trio">
-                  {[
-                    ["Caixa", "Abertura, fechamento, entradas e saídas, sempre com o registro de quem fez."],
-                    ["Notas e CMV", "Lance a nota pelo XML e acompanhe o custo da mercadoria vendida."],
-                    ["Maquininha", "As taxas de pagamento entram na conta do resultado."],
-                  ].map(([t, d], i) => <Reveal key={t} delay={i * 0.12} className="v-tile"><h3>{t}</h3><p>{d}</p></Reveal>)}
+                <div className="v-dinheiro">
+                  <Reveal>
+                    <figure className="v-shot">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src="/vendas/financeiro-cel-640.webp" width={640} height={777} loading="lazy" decoding="async" alt="Resultado do mês com vendas, taxas, compras, custos fixos e lucro, em valores fictícios" />
+                      <figcaption className="v-caption">Resultado do mês: notas de compra, custo da mercadoria vendida (CMV) e taxas de pagamento na conta</figcaption>
+                    </figure>
+                  </Reveal>
+                  <Reveal delay={0.12}>
+                    <figure className="v-shot">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src="/vendas/caixa-cel-640.webp" width={640} height={1019} loading="lazy" decoding="async" alt="Caixa do turno com troco inicial, vendas recebidas, saídas e dinheiro na gaveta" />
+                      <figcaption className="v-caption">Caixa: abertura, fechamento, entradas e saídas, com o registro de quem fez</figcaption>
+                    </figure>
+                  </Reveal>
                 </div>
               </section>
 
               <section className="v-fold" aria-labelledby="s-whats">
-                <Reveal className="v-split">
-                  <div>
-                    <div className="v-icons"><LiveIcon name="clientes" /><LiveIcon name="atendente" /></div>
-                    <h2 id="s-whats">O WhatsApp atende e traz o cliente de volta</h2>
-                    <p>A base de clientes é da sua loja: quem pede, quanto e há quanto tempo sumiu.</p>
-                    <Check items={["WhatsApp pela API oficial da Meta", "Campanhas para quem aceitou receber", "Atendente com IA que tira dúvidas, monta a sacola e chama uma pessoa quando precisa"]} />
-                  </div>
-                  <Chat lines={[
-                    { from: "cliente", text: "Boa noite! Vocês entregam no Centro?" },
-                    { from: "loja", text: "Entregamos sim. Me passa a rua e o número que eu calculo a taxa." },
-                    { from: "cliente", text: "Quero uma calabresa grande." },
-                    { from: "loja", text: "Montei sua sacola. É só abrir o link e confirmar." },
-                  ]} />
+                <Reveal>
+                  <div className="v-icons"><LiveIcon name="atendente" /></div>
+                  <h2 id="s-whats">O atendente IA responde no WhatsApp da loja</h2>
+                  <p>Tira dúvidas, monta a sacola e chama uma pessoa quando precisa. Você acompanha cada conversa no painel.</p>
+                  <Selos items={["WhatsApp oficial", "Atendente com IA", `Até ${CONVERSAS_IA} conversas por mês`, "Histórico no painel"]} />
+                </Reveal>
+                <Reveal>
+                  <Shot name="atendente" widths={[800, 1200]} w={1200} h={868} cel={{ width: 640, w: 636, h: 1446 }} alt="Painel do atendente IA com uma conversa fictícia: entrega, taxa, sacola montada e pagamento por Pix" caption="Painel do atendente com uma conversa fictícia" />
                 </Reveal>
               </section>
 
-              <section className="v-fold v-fold--alt" aria-labelledby="s-premios">
-                <Reveal className="v-split">
+              <section className="v-fold v-fold--alt" aria-labelledby="s-clientes">
+                <Reveal>
+                  <LiveIcon name="clientes" />
+                  <h2 id="s-clientes">Traga o cliente de volta</h2>
+                  <p>A base é da sua loja: quem pede, quanto e há quanto tempo sumiu.</p>
+                  <Selos items={["Campanhas no WhatsApp", "Só para quem aceitou", "Importa planilha", "Sumidos há 90 dias"]} />
+                </Reveal>
+                <Reveal>
+                  <Shot name="clientes" widths={[800, 1200]} w={1200} h={733} cel={{ width: 640, w: 640, h: 1125 }} alt="Tela Clientes com pedidos, último pedido, ticket médio e situação de clientes fictícios" caption="Tela Clientes com dados fictícios" />
+                </Reveal>
+              </section>
+
+              <section className="v-fold" aria-labelledby="s-premios">
+                <Reveal className="v-split v-split--roleta">
                   <div>
                     <LiveIcon name="mais" />
                     <h2 id="s-premios">Motivo para pedir de novo</h2>
                     <p>Cashback e roleta de prêmios dentro do seu cardápio. Você escolhe se liga e define as regras.</p>
+                    <Selos items={["Cashback", "Roleta de prêmios", "Teto semanal"]} />
                     <Check items={["O cliente gira a roleta ao entrar no cardápio", "Você escolhe os prêmios e as chances, com teto semanal", "Prêmio aplicado no pagamento", "Cashback por pedido finalizado, com validade e saldo pelo WhatsApp"]} />
                   </div>
                   <RouletteDemo />
                 </Reveal>
               </section>
 
-              <section className="v-fold" aria-labelledby="s-integra">
+              <section className="v-fold v-fold--alt" aria-labelledby="s-integra">
                 <Reveal>
                   <LiveIcon name="integracoes" />
                   <h2 id="s-integra">Ligado ao que a loja já usa</h2>
                   <p>Os pedidos e os anúncios conversam com o mesmo sistema.</p>
+                  <Selos items={["Pixel e CAPI", "Google Tag Manager", "Origem por UTM"]} />
                 </Reveal>
                 <div className="v-grid2">
                   {[
@@ -253,7 +314,8 @@ export default function VendasPage() {
               <section className="v-fold v-fold--brand" aria-labelledby="s-preco">
                 <Reveal>
                   <h2 id="s-preco">Preço de lançamento</h2>
-                  <p>Para os {VAGAS} primeiros clientes, durante 1 ano. Implantação do cardápio: <s>R$&nbsp;{IMPLANTACAO}</s> grátis.</p>
+                  <p>Para os {VAGAS} primeiros clientes, garantido por {GARANTIA}. Implantação do cardápio: <s>R$&nbsp;{IMPLANTACAO}</s> grátis.</p>
+                  <Selos items={["Mensalidade fixa", "Sem comissão por pedido", "Implantação grátis"]} />
                 </Reveal>
                 <div className="v-planos">
                   {Object.entries(PLANOS).map(([id, pl], i) => (
@@ -261,12 +323,13 @@ export default function VendasPage() {
                       <h3>{id === "ia" ? "Plano com Atendente IA" : "Plano Essencial"}</h3>
                       <Price cheio={pl.cheio} novo={pl.lancamento} />
                       <Check items={id === "ia"
-                        ? ["Tudo do plano Essencial", "Atendente com IA no WhatsApp: tira dúvidas, monta a sacola e chama uma pessoa quando precisa"]
+                        ? ["Tudo do plano Essencial", "Atendente com IA no WhatsApp: tira dúvidas, monta a sacola e chama uma pessoa quando precisa", `Até ${CONVERSAS_IA} conversas por mês no atendente IA`]
                         : ["Cardápio, pedidos, cozinha, mesas e entrega", "Caixa, financeiro e clientes", "WhatsApp pela API oficial, cashback e roleta", "Sem comissão do Fornum por pedido"]} />
                       <a className="v-btn" href="#inscricao" data-abrir="" data-plano={pl.nome}>{id === "ia" ? "Quero com atendente IA" : "Quero o Essencial"}</a>
                     </Reveal>
                   ))}
                 </div>
+                <p className="v-meta">{CUSTO_META}</p>
               </section>
 
               <section className="v-fold" aria-labelledby="s-faq">
