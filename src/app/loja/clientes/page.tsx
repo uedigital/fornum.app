@@ -36,7 +36,6 @@ export default async function ClientesPage() {
             <CampaignsLink />
             <Import />
           </Suspense>
-          <button type="button" className="btn">Exportar lista</button>
         </div>
       </div>
       <Suspense fallback={<p className="muted">Carregando clientes…</p>}>

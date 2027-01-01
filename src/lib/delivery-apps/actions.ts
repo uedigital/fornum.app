@@ -54,11 +54,12 @@ export async function odBoardAction(app: OdAppId, storeSlug: string, code: strin
     case "despachar": {
       if (o.type !== "delivery" || info.deliveredBy !== "MERCHANT") throw new ActionError(`Quem entrega esse pedido é a ${name}.`);
       if (o.status !== "pronto") throw new ActionError("Marque o pedido como pronto antes de sair para entrega.");
-      const c = (await listCouriers(storeSlug)).find((x) => x.id === extra.motoboy && !x.example);
-      if (!c) throw new ActionError("Escolha um motoboy cadastrado da equipe.", 400);
+      // sem motoboy também pode: a loja entrega por fora e o pedido fica fora do acerto
+      const c = extra.motoboy ? (await listCouriers(storeSlug)).find((x) => x.id === extra.motoboy && !x.example) : null;
+      if (extra.motoboy && !c) throw new ActionError("Escolha um motoboy cadastrado da equipe.", 400);
       await api.dispatch(id);
-      await patchInfo(storeSlug, code, { courierId: c.id });
-      await setOrderStatus(storeSlug, code, "entrega", c.id);
+      await patchInfo(storeSlug, code, { courierId: c?.id ?? null });
+      await setOrderStatus(storeSlug, code, "entrega", c?.id);
       break;
     }
     case "entregue":

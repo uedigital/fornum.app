@@ -1,4 +1,5 @@
 import type { NextRequest } from "next/server";
+import { POSTS } from "@/content/blog";
 import { getMenu, getStoreBySlug, storeOfSub } from "@/lib/data";
 import { addressLine, getFlags } from "@/lib/data/flags";
 import { money } from "@/lib/money";
@@ -21,6 +22,10 @@ const SOBRE = `# Fornum
 - [Fornum](${SITE}/): recursos, preço e contato
 - [Política de privacidade](${SITE}/privacidade)
 - [Termos de uso](${SITE}/termos)
+
+## Blog
+
+${POSTS.map((p) => `- [${p.title}](${SITE}/blog/${p.slug}): ${p.description}`).join("\n")}
 `;
 
 /**

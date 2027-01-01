@@ -297,6 +297,9 @@ export async function setOrderStatus(storeSlug: string, code: string, status: Or
     const { delivery } = await getFlags(storeSlug);
     const q = o?.distance_km != null ? quote(delivery.bands, delivery.settings, Number(o.distance_km)) : null;
     await sql`update orders set courier_payout_cents = ${q && q.ok ? q.payoutCents : 0} where store_slug = ${storeSlug} and code = ${code}`;
+  } else if (status === "entrega") {
+    // saiu sem motoboy: não há repasse
+    await sql`update orders set courier_payout_cents = null where store_slug = ${storeSlug} and code = ${code} and courier_id is null`;
   }
   // finalizado gera o cashback; cancelado estorna
   if (status === "finalizado" || status === "cancelado") await settleOrderLoyalty(storeSlug, code, actor || only?.by || "sistema");

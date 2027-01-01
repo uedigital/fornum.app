@@ -696,7 +696,7 @@ export function Board({ initial, products, menu, bands, settings, whatsapp, wa, 
             externallyDone.current.add(local.code);
             lastStatus.current.set(local.code, "finalizado");
             dispatch({ t: "gone", code: local.code });
-            setToast(local.type === "delivery" ? `${local.code} finalizado pelo motoboy.` : `${local.code} saiu do quadro em outro aparelho.`);
+            setToast(local.type === "delivery" && local.courierId ? `${local.code} finalizado pelo motoboy.` : `${local.code} saiu do quadro em outro aparelho.`);
           }
         }
         for (const done of stateRef.current.finalized) {
@@ -852,6 +852,12 @@ export function Board({ initial, products, menu, bands, settings, whatsapp, wa, 
     setToast(how.code ? `${o.code} entregue, código conferido.` : `${o.code} finalizado sem código: ${how.reason}.`);
   };
 
+  // sem motoboy ninguém digita o código: a loja confirma a entrega
+  const finishNoCourier = (o: Order) => {
+    dispatch({ t: "advance", id: o.id });
+    setToast(`${o.code} entregue.`);
+  };
+
   const openChat = (id: number) => {
     inbox.setOpen(id);
     setWaOpen(true);
@@ -864,7 +870,6 @@ export function Board({ initial, products, menu, bands, settings, whatsapp, wa, 
     accept: (id) => dispatch({ t: "accept", id }),
     advance: (id) => dispatch({ t: "advance", id }),
     sendOut: (o) => {
-      if (!couriersFor(o).length) return setToast("Cadastre um motoboy em Motoboys para despachar.");
       moveTo(o.id, "entrega");
     },
     finishHere: setFinishFor,
@@ -880,14 +885,14 @@ export function Board({ initial, products, menu, bands, settings, whatsapp, wa, 
       if (o.type !== "delivery") return setToast(`${o.code} é ${o.type === "mesa" ? `da mesa ${o.tableNumber}` : "retirada"}: não sai para entrega.`);
       return setPickCourierFor(o.id);
     }
-    if (to === "finalizado" && o.type === "delivery") {
+    if (to === "finalizado" && o.type === "delivery" && !(o.status === "entrega" && !o.courierId)) {
       return setToast(`Entrega só finaliza com o código do cliente. Abra ${o.code} em Em entrega e digite o código.`);
     }
     if (o.ifood) return dispatch({ t: "move", id, to });
     const back = ORDER_RANK[to] < ORDER_RANK[o.status];
     dispatch({ t: "move", id, to });
     if (to === "finalizado") setToast(`${o.code} finalizado.`);
-    else if (back) setToast(`${o.code} voltou para ${COL_LABEL[to]}.${o.status === "entrega" ? " Avise o motoboy." : ""}`);
+    else if (back) setToast(`${o.code} voltou para ${COL_LABEL[to]}.${o.status === "entrega" && o.courierId ? " Avise o motoboy." : ""}`);
   };
   const dropProps = (to: OrderStatus) => ({
     onDragOver: (e: React.DragEvent) => {
@@ -1112,9 +1117,10 @@ export function Board({ initial, products, menu, bands, settings, whatsapp, wa, 
                     couriers={couriersFor(o)}
                     busy={!!o.ifood?.waiting}
                     onGo={(cid) => {
-                      dispatch({ t: "advance", id: o.id, courierId: cid });
+                      dispatch({ t: "advance", id: o.id, courierId: cid || undefined });
                       // no iFood o resumo abre depois que o iFood aceita a saída
-                      if (!o.ifood) setSent({ orderId: o.id, courierId: cid });
+                      if (!cid) setToast(`${o.code} saiu sem motoboy. Quando entregar, marque como entregue.`);
+                      else if (!o.ifood) setSent({ orderId: o.id, courierId: cid });
                     }}
                   />
                 ) : (
@@ -1134,11 +1140,16 @@ export function Board({ initial, products, menu, bands, settings, whatsapp, wa, 
           </Column>
 
           <Column title="Em entrega" count={by("entrega").length} drop={dropProps("entrega")}>
-            {by("entrega").length === 0 && <p className="empty">Nenhum motoboy na rua.</p>}
+            {by("entrega").length === 0 && <p className="empty">Nenhuma entrega na rua.</p>}
             {by("entrega").map((o) => (
               <div key={o.id} className="card-wrap" {...dragProps(o)}>
                 <OrderCard phone={phoneOf(o)} o={o} now={s.now} selected={s.selOrder === o.id} onPick={() => dispatch({ t: "pickOrder", id: o.id })} courier={courierName(o.courierId)} />
-                {s.selOrder === o.id && !o.ifood && <DeliveryCodeForm compact expected={codeOf(o)} onDone={(how) => finish(o, how)} />}
+                {!o.ifood && !o.courierId && (
+                  <button type="button" className="btn btn--sm btn--block" onClick={() => finishNoCourier(o)}>
+                    <IconCheck size={14} /> Marcar como entregue
+                  </button>
+                )}
+                {s.selOrder === o.id && !o.ifood && o.courierId && <DeliveryCodeForm compact expected={codeOf(o)} onDone={(how) => finish(o, how)} />}
                 {s.selOrder === o.id && o.ifood && o.ifood.deliveredBy !== "IFOOD" && (
                   <button type="button" className="btn btn--sm btn--block" onClick={() => dispatch({ t: "advance", id: o.id })}>
                     <IconCheck size={14} /> Marcar como entregue
@@ -1225,8 +1236,10 @@ export function Board({ initial, products, menu, bands, settings, whatsapp, wa, 
           couriers={couriersFor(s.orders.find((o) => o.id === pickCourierFor)!)}
           onCancel={() => setPickCourierFor(null)}
           onPick={(cid) => {
-            dispatch({ t: "move", id: pickCourierFor, to: "entrega", courierId: cid });
-            if (!s.orders.find((o) => o.id === pickCourierFor)?.ifood) setSent({ orderId: pickCourierFor, courierId: cid });
+            dispatch({ t: "move", id: pickCourierFor, to: "entrega", courierId: cid || undefined });
+            const picked = s.orders.find((o) => o.id === pickCourierFor);
+            if (!cid) setToast(`${picked?.code} saiu sem motoboy. Quando entregar, marque como entregue.`);
+            else if (!picked?.ifood) setSent({ orderId: pickCourierFor, courierId: cid });
             setPickCourierFor(null);
           }}
         />
@@ -1354,15 +1367,15 @@ function OrderCard({ o, now, selected, onPick, courier, phone }: { phone: string
           </>
         ) : (
           <>
-            {courier && (
+            {(courier || o.status === "entrega") && (
               <>
                 <dt>Motoboy</dt>
-                <dd>{courier}</dd>
+                <dd>{courier || "sem motoboy"}</dd>
               </>
             )}
             <dt>Distância</dt>
             <dd>{o.distanceKm !== null ? km(o.distanceKm) : "sem rota"}</dd>
-            {o.status === "entrega" ? (
+            {o.status === "entrega" && o.courierId ? (
               <>
                 <dt>Repasse</dt>
                 <dd>{money(o.courierPayoutCents)}</dd>
@@ -1414,14 +1427,14 @@ function OrderCard({ o, now, selected, onPick, courier, phone }: { phone: string
 function Dispatch({ couriers, onGo, busy }: { couriers: Courier[]; onGo: (id: string) => void; busy?: boolean }) {
   const [cid, setCid] = useState(couriers[0]?.id ?? "");
   if (couriers.length === 0)
-    return <p className="muted" style={{ fontSize: "var(--t-sm)", margin: 0 }}>Cadastre um motoboy em Motoboys para despachar.</p>;
+    return <button type="button" className="btn btn--sm btn--strong btn--block" disabled={busy} onClick={() => onGo("")}>Saiu para entrega</button>;
   return (
     <div className="dispatch">
-      <label className="sr-only" htmlFor={`m-${cid}`}>Motoboy</label>
-      <select id={`m-${cid}`} className="input input--sm" value={cid} onChange={(e) => setCid(e.target.value)}>
+      <select aria-label="Motoboy" className="input input--sm" value={cid} onChange={(e) => setCid(e.target.value)}>
         {couriers.map((c) => (
           <option key={c.id} value={c.id}>{c.name}</option>
         ))}
+        <option value="">Sem motoboy</option>
       </select>
       <button type="button" className="btn btn--sm btn--strong" disabled={busy} onClick={() => onGo(cid)}>Saiu para entrega</button>
     </div>
@@ -1759,7 +1772,7 @@ function OrderView({ order: o, now, courier, acts, code, onFinish }: { order: Or
   const late = lateBy(o, now);
   // a próxima etapa, igual ao cartão do quadro; entrega da loja só finaliza com o código do cliente
   const [asking, setAsking] = useState<string | null>(null);
-  const ownDelivery = o.status === "entrega" && !x;
+  const ownDelivery = o.status === "entrega" && !x && !!o.courierId;
   const advance = () => acts.advance(o.id);
   const next: { label: string; run: () => void; off?: boolean } | null =
     o.status === "analise" ? { label: "Aceitar", run: () => acts.accept(o.id), off: !!x?.waiting }
@@ -1767,7 +1780,7 @@ function OrderView({ order: o, now, courier, acts, code, onFinish }: { order: Or
       : o.status === "pronto" && o.type !== "delivery" ? { label: o.type === "mesa" ? `Servido na mesa ${o.tableNumber}` : "Cliente retirou", run: advance }
       : o.status === "pronto" && x?.deliveredBy !== "IFOOD" ? { label: "Saiu para entrega", run: () => acts.sendOut(o), off: !!x?.waiting }
       : ownDelivery ? { label: "Finalizar", run: () => setAsking(asking === o.code ? null : o.code) }
-      : o.status === "entrega" && x && x.deliveredBy !== "IFOOD" ? { label: "Marcar como entregue", run: advance }
+      : o.status === "entrega" && x?.deliveredBy !== "IFOOD" ? { label: "Marcar como entregue", run: advance }
       : null;
   return (
     <>
@@ -1861,9 +1874,13 @@ function OrderView({ order: o, now, courier, acts, code, onFinish }: { order: Or
             <dt>Distância pela rota</dt>
             <dd>{o.distanceKm !== null ? km(o.distanceKm) : "—"}</dd>
             <dt>Motoboy</dt>
-            <dd>{courier || "ainda não saiu"}</dd>
-            <dt>Repasse do motoboy</dt>
-            <dd>{money(o.courierPayoutCents)}</dd>
+            <dd>{courier || (o.status === "entrega" || o.status === "finalizado" ? "sem motoboy" : "ainda não saiu")}</dd>
+            {(o.courierId || (o.status !== "entrega" && o.status !== "finalizado")) && (
+              <>
+                <dt>Repasse do motoboy</dt>
+                <dd>{money(o.courierPayoutCents)}</dd>
+              </>
+            )}
             <dt>Previsão</dt>
             <dd>até {clock(o.createdAt + o.promisedMin)}</dd>
           </dl>
@@ -2199,8 +2216,10 @@ function CourierPickDialog({ order, couriers, onCancel, onPick }: { order: Order
           <span>Motoboy</span>
           <select className="input" value={cid} onChange={(e) => setCid(e.target.value)}>
             {couriers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            <option value="">Sem motoboy</option>
           </select>
         </label>
+        {!cid && <p className="muted" style={{ fontSize: "var(--t-sm)" }}>Sem repasse e fora do acerto. Quando o pedido for entregue, marque como entregue no quadro.</p>}
       </div>
       <div className="modal-foot">
         <button type="button" className="btn" onClick={onCancel}>Cancelar</button>
@@ -2270,7 +2289,7 @@ function FinalizedDialog({ open, onClose, list, base, courierName }: { open: boo
             {list.map((o) => (
               <li key={o.id}>
                 <strong className="num">{o.code}</strong> {o.customerName}
-                <span className="muted">{o.type === "retirada" ? "retirada" : o.ifood?.deliveredBy === "IFOOD" ? `entregue ${art(o.ifood).pelo} ${appName(o.ifood)}` : `entregue por ${courierName(o.courierId)}`}</span>
+                <span className="muted">{o.type === "retirada" ? "retirada" : o.ifood?.deliveredBy === "IFOOD" ? `entregue ${art(o.ifood).pelo} ${appName(o.ifood)}` : o.courierId ? `entregue por ${courierName(o.courierId)}` : "entregue sem motoboy"}</span>
                 <span className="num">{money(o.totalCents)}</span>
                 {o.ifood?.concluded && <span className="tag tag--ok">Concluído {art(o.ifood).no} {appName(o.ifood)}</span>}
               </li>

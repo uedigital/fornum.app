@@ -57,8 +57,9 @@
 .card-wrap { display: flex; flex-direction: column; gap: 6px; }
 .card-actions { display: flex; gap: 6px; }
 .card-actions .btn { flex: 1; }
-.dispatch { display: flex; gap: 6px; }
-.dispatch .input { min-height: 30px; flex: 1; min-width: 0; font-size: var(--t-xs); }
+.dispatch { display: flex; flex-wrap: wrap; gap: 6px; }
+.dispatch .input { min-height: 30px; flex: 1 1 120px; min-width: 0; font-size: var(--t-xs); }
+.dispatch .btn { flex: 1 0 auto; }
 
 .strip { display: flex; flex-direction: row; align-items: center; gap: 10px; padding: var(--s-md) 0; border: 0; border-radius: var(--r-card); background: var(--paper-2); color: var(--ink); font: 600 var(--t-sm)/1 var(--font-body); cursor: pointer; writing-mode: vertical-rl; transition: background-color var(--dur) var(--ease); }
 .strip:hover { background: var(--accent-soft); }

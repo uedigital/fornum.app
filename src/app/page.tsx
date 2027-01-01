@@ -52,13 +52,13 @@ const PIXELS = {
 };
 
 const FAQ: [string, React.ReactNode][] = [
-  ["O Fornum cobra comissão por pedido?", "Não. Você paga a mensalidade fixa. Continuam à parte as tarifas de terceiros: Mercado Pago no pagamento online, iFood nos pedidos que vierem de lá e Meta nas mensagens do WhatsApp oficial acima da franquia gratuita."],
+  ["O Fornum cobra comissão por pedido?", "Não. Você paga a mensalidade fixa. Continuam à parte as tarifas de terceiros: Mercado Pago no pagamento online, iFood nos pedidos que vierem de lá e Meta nas mensagens do WhatsApp oficial."],
   ["Dá para migrar do sistema que uso hoje?", "Sim, para os clientes: o Fornum importa a lista completa de clientes exportada em planilha CSV com nome e telefone (se o seu sistema atual permitir exportar). Quem é importado só recebe promoção depois de aceitar. O cadastro do cardápio a gente faz de graça para os 30 primeiros clientes."],
   ["O WhatsApp oficial tem custo?", CUSTO_META],
   ["Quantas conversas o atendente IA inclui?", `O plano com atendente IA inclui até ${CONVERSAS_IA} conversas por mês. Acima disso, a gente combina.`],
   ["Quanto custa a implantação?", `R$ ${IMPLANTACAO} pela implantação do cardápio, grátis para os ${VAGAS} primeiros.`],
   ["O que fica no cadastro do cliente?", "Nome, WhatsApp, e-mail e o histórico de pedidos. A base é da sua loja."],
-  ["Preciso trocar de número para usar o WhatsApp oficial?", "Não. O número continua no aplicativo WhatsApp Business do celular e passa a funcionar também pela API oficial da Meta, que cobra da loja as mensagens acima da franquia gratuita."],
+  ["Preciso trocar de número para usar o WhatsApp oficial?", "Não. O número continua no aplicativo WhatsApp Business do celular e passa a funcionar também pela API oficial da Meta, que cobra da loja por mensagem entregue. Só as respostas de atendimento têm franquia: 1.000 grátis por mês."],
   ["Quanto tempo leva para começar?", <>Você envia o formulário, chamamos no WhatsApp e a nossa equipe ativa a loja. O prazo depende do tamanho do cardápio e a gente combina na conversa.</>],
   ["O que acontece depois de 6 meses do preço de lançamento?", `O preço de lançamento é garantido por ${GARANTIA}. Depois, a mensalidade volta para o preço normal do plano: R$ ${essencial.cheio} por mês no Essencial e R$ ${ia.cheio} por mês com atendente IA.`],
 ];
@@ -356,6 +356,7 @@ export default function VendasPage() {
                 <footer className="v-foot">
                   <p>Fornum, um produto Ué Digital. <a href="mailto:contato@uedigital.com.br">contato@uedigital.com.br</a></p>
                   <nav aria-label="Documentos e acesso">
+                    <Link href="/blog" prefetch={false}>Blog</Link>
                     <Link href="/privacidade" prefetch={false}>Privacidade</Link>
                     <Link href="/termos" prefetch={false}>Termos de uso</Link>
                     <Link href="/entrar" prefetch={false}>Entrar</Link>
