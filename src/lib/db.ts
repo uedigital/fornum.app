@@ -27,7 +27,7 @@ function openSocket(o: { host: string[]; port: number[] }) {
 export function db(): Sql | null {
   const url = process.env.POSTGRES_URL;
   if (!url) return null;
-  const now = Date.now();
+  const now = performance.now(); // Date.now() aqui quebra o build: o Next não deixa ler a hora ao pré-gerar página
   if (g.__fornumSql && now - (g.__fornumSqlUse ?? now) > STALE_MS) {
     // quem ainda estiver no meio de uma consulta tem 5 s para terminar
     void g.__fornumSql.end({ timeout: 5 }).catch(() => {});
