@@ -198,6 +198,86 @@
   .v-formlead, .v-fine { display: none; }
   .v-formbox .v-btn { min-height: 44px; }
 }
+/* cada dobra cabe inteira na janela: as imagens medem pela altura que sobra (largura = altura livre x proporção) */
+@media (min-width: 1200px) {
+  .vendas { --livre: calc(100svh - 300px); }
+  [aria-labelledby="s-clientes"] .v-shot { max-width: calc(var(--livre) * 1.637); margin-inline: auto; }
+}
+/* notebook: textos e respiros menores, ícone ao lado do título */
+@media (min-width: 1200px) and (max-height: 920px) {
+  .vendas { --livre: calc(100svh - 232px); }
+  .vendas h2 { font-size: clamp(1.6rem, 5.4svh, 2.5rem); }
+  .v-fold { gap: clamp(10px, 2svh, 20px); padding-block: clamp(14px, 3svh, 36px); }
+  .v-fold h2 + p { margin-top: 0; font-size: var(--t-md); }
+  .v-fold .v-badges { margin-top: 0; }
+  .v-caption { margin-top: 6px; }
+
+  .v-hero { padding-top: 64px; padding-bottom: 14px; }
+  .v-hero-text { gap: clamp(7px, 1.4svh, 16px); }
+  .vendas .v-hero h1 { font-size: clamp(1.9rem, min(1.1rem + 2.1vw, 6.3svh), 3rem); }
+  .v-hero .v-duo { max-width: calc((100svh - 150px) * 1.6); margin-inline: auto; }
+  .v-hero .v-btn { min-height: 46px; }
+
+  .v-content > .v-fold > .v-reveal:has(> .v-icon, > .v-icons), .v-split > div:first-child { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; justify-items: start; gap: clamp(8px, 1.5svh, 14px) 14px; }
+  .v-content > .v-fold > .v-reveal:has(> .v-icon, > .v-icons) > :not(.v-icon, .v-icons, h2), .v-split > div:first-child > :not(.v-icon, h2) { grid-column: 1 / -1; }
+  .v-content > .v-fold > .v-reveal:not(:has(> .v-icon, > .v-icons, > .v-shot)):not(.v-split, .v-end) { display: grid; gap: clamp(8px, 1.5svh, 14px); }
+  .v-icons { margin: 0; }
+  .v-icons--chip .v-icon { padding: 4px; }
+
+  .v-split--fone { grid-template-columns: minmax(0, 1fr) auto; }
+  .v-rolagem .v-device { width: min(330px, calc((100svh - 130px) * .5)); }
+  .v-device--grande { width: min(320px, calc((100svh - 60px) * .505)); }
+  .v-pagamento { grid-template-columns: auto minmax(0, 1fr); column-gap: 14px; align-items: center; padding: 10px 14px; }
+  .v-pagamento p { grid-column: 1 / -1; font-size: var(--t-sm); }
+
+  .v-pedidos { grid-template-columns: minmax(0, 1fr) min(220px, calc((100svh - 90px) * .313 + 22px)); }
+  .v-pedidos > div:first-child { grid-template-columns: minmax(0, 7fr) minmax(0, 4fr); align-items: center; }
+  .v-pedidos > div:first-child > :first-child { grid-column: 1 / -1; display: grid; gap: clamp(8px, 1.5svh, 14px); }
+  .v-pedidos h2 + p { margin-top: 0; }
+  .v-pedidos .v-passos { grid-template-columns: minmax(0, 1fr); }
+
+  .v-entrega { grid-template-columns: min(340px, calc(var(--livre) * .637)) minmax(0, 1fr); gap: 16px; align-items: stretch; }
+  .v-entrega-lado { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .v-entrega .v-tile { padding: 14px; font-size: var(--t-sm); }
+  .v-mapa { min-height: 0; }
+
+  .v-dinheiro { justify-items: center; }
+  .v-dinheiro .v-shot { max-width: min(380px, calc((var(--livre) - 20px) * .824)); }
+  .v-dinheiro > div + div .v-shot { max-width: min(345px, calc((var(--livre) - 20px) * .628)); }
+  [aria-labelledby="s-whats"] .v-shot { max-width: min(720px, calc(var(--livre) * 1.382)); }
+
+  .v-roleta { width: min(420px, calc(100svh - 170px)); }
+  .v-split--roleta { grid-template-columns: minmax(0, 1fr) auto; }
+  .v-grid2 { gap: 10px; }
+  .v-marca { padding: 12px 16px; font-size: var(--t-sm); }
+  .v-marca img { height: clamp(34px, 6svh, 48px); }
+  .v-marca p { margin-top: 0; }
+
+  .v-pricebox { gap: clamp(7px, 1.4svh, 14px); padding: clamp(12px, 2.2svh, 28px) 22px; }
+  .v-pricebox .v-list { gap: 4px; font-size: var(--t-sm); }
+  .v-pricebox .v-btn { min-height: 44px; }
+  .v-faq { margin-top: 0; }
+  .v-faq summary { min-height: clamp(44px, 7.6svh, 48px); }
+}
+/* janela baixa (768 px de altura com barra de favoritos) */
+@media (min-width: 1200px) and (max-height: 700px) {
+  .v-content > .v-fold:not(.v-fold--end) { min-height: 100svh; }
+  .v-hero .v-badges { gap: 4px; }
+  .v-hero .v-badges li { padding: 3px 8px; }
+  .v-hero .v-badges li::before { display: none; }
+  .v-selo { padding: 6px 12px; font-size: var(--t-sm); }
+  .v-selo strong { font-size: var(--t-md); }
+  .v-pilares { gap: 4px 12px; }
+  .v-pilares li { font-size: var(--t-sm); }
+  .v-pilares .area-icon { width: 30px; height: 30px; }
+  .v-oferta { padding: 10px 16px; }
+  .v-oferta-nota { margin-top: 6px; font-size: var(--t-xs); }
+  .v-price-old { font-size: var(--t-md); }
+  .v-price-new { font-size: 2.5rem; }
+  .v-pedidos .v-tile { padding: 10px 12px; }
+  .v-pedidos .v-tile p { margin-top: 2px; font-size: var(--t-sm); }
+  .v-meta { font-size: var(--t-xs); }
+}
 @media (min-width: 1024px) and (max-width: 1199px) {
   .vendas { --aside: 380px; }
   .v-split, .v-trio, .v-grid2, .v-planos, .v-entrega { grid-template-columns: minmax(0, 1fr); }
