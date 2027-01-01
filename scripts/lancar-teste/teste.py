@@ -391,6 +391,68 @@ with sync_playwright() as p:
     bar.get_by_role("textbox").fill("0012")
     bar.get_by_role("button", name="Finalizar").last.click()
     wait_status("F-2002", "finalizado")
+
+    # ---------- entrega sem motoboy ----------
+    def seed(code):
+        sql(f"""insert into orders (store_slug, code, customer_name, customer_phone, type, address, distance_km, items, total_cents, payment_method, payment_status, status, origin)
+            values ('{STORE}', '{code}', 'Cliente {code}', '51900000077', 'delivery', '{KNOWN}', 2.4, '[{{"name":"Coca-Cola 2 L","qty":1,"unitCents":1500}}]', 1500, 'dinheiro', 'na_entrega', 'pronto', 'telefone')""")
+        expect(card(code)).to_be_visible(timeout=15000)
+
+    wrap = lambda code: page.locator(".card-wrap", has=page.locator(".order-top strong", has_text=code))
+    courier_of = lambda code: sql(f"select coalesce(courier_id, '-') || ' ' || coalesce(courier_payout_cents::text, '-') from orders where code = '{code}'")
+    patch = lambda code, **b: desk.request.patch(BASE + f"/api/pedidos/{code}", data={"loja": STORE, **b}).status
+    seed("F-3001")
+    ok(patch("F-3001", status="entrega", motoboy="m999") == 400 and status("F-3001") == "pronto", "motoboy desconhecido continua recusado")
+    wrap("F-3001").get_by_label("Motoboy").select_option(label="Sem motoboy")
+    wrap("F-3001").screenshot(path=f"{SHOTS}/sem-motoboy-pronto.png")
+    wrap("F-3001").get_by_role("button", name="Saiu para entrega").click()
+    wait_status("F-3001", "entrega")
+    ok(courier_of("F-3001") == "- -", "saiu sem motoboy e sem repasse")
+    ok(page.locator("dialog[open]").count() == 0, "sem motoboy não abre o resumo para enviar")
+    expect(wrap("F-3001")).to_contain_text("sem motoboy")
+    ok(wrap("F-3001").get_by_text("Repasse").count() == 0, "cartão sem repasse")
+    page.wait_for_timeout(9000)  # duas buscas no banco depois da janela de 8 s: o cartão não pode sair do lugar
+    expect(wrap("F-3001").get_by_role("button", name="Marcar como entregue")).to_be_visible()
+    no_scroll(page, "entrega sem motoboy")
+    wrap("F-3001").screenshot(path=f"{SHOTS}/sem-motoboy-entrega.png")
+    wrap("F-3001").get_by_role("button", name="Marcar como entregue").click()
+    wait_status("F-3001", "finalizado")
+    ok(courier_of("F-3001") == "- -", "finalizado sem motoboy, fora do acerto")
+
+    # pelo painel do pedido, e a volta para Pronto solta e reescolhe
+    seed("F-3002")
+    card("F-3002").click()
+    act("Saiu para entrega").click()
+    dlg = page.get_by_role("dialog")
+    dlg.get_by_label("Motoboy").select_option(label="Motoboy Exemplo")
+    dlg.get_by_role("button", name="Saiu para entrega").click()
+    wait_status("F-3002", "entrega")
+    ok(courier_of("F-3002").startswith("m") and not courier_of("F-3002").endswith("-"), "com motoboy, grava quem leva e o repasse")
+    page.get_by_role("dialog").get_by_role("button", name="Fechar").click()
+    ok(wrap("F-3002").get_by_role("button", name="Marcar como entregue").count() == 0, "com motoboy, continua pedindo o código")
+    wrap("F-3002").get_by_role("button", name="Voltar para", exact=False).click()
+    wait_status("F-3002", "pronto")
+    act("Saiu para entrega").click()
+    dlg.get_by_label("Motoboy").select_option(label="Sem motoboy")
+    page.screenshot(path=f"{SHOTS}/sem-motoboy-escolha.png")
+    dlg.get_by_role("button", name="Saiu para entrega").click()
+    wait_status("F-3002", "entrega")
+    ok(courier_of("F-3002") == "- -", "reenviado sem motoboy: o repasse anterior some")
+    act("Marcar como entregue").click()
+    wait_status("F-3002", "finalizado")
+
+    # loja sem nenhum motoboy cadastrado
+    page.close()
+    saved = sql(f"with d as (delete from couriers where store_slug = '{STORE}' returning *) select json_agg(d) from d")
+    page = board(desk)
+    seed("F-3003")
+    wrap("F-3003").get_by_role("button", name="Saiu para entrega").click()
+    wait_status("F-3003", "entrega")
+    page.screenshot(path=f"{SHOTS}/sem-motoboy-nenhum.png")
+    wrap("F-3003").get_by_role("button", name="Marcar como entregue").click()
+    wait_status("F-3003", "finalizado")
+    ok(True, "loja sem motoboy cadastrado despacha e finaliza")
+    sql(f"insert into couriers overriding system value select * from json_populate_recordset(null::couriers, $j${saved}$j$)")
     page.close()
 
     # ---------- API oficial conectada: a conversa abre no Fornum ----------
