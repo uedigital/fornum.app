@@ -1,11 +1,16 @@
-.login { display: grid; place-items: center; min-height: 100dvh; padding: var(--s-lg); background: var(--paper); }
-.login-tagline { margin: calc(var(--s-xs) - var(--s-lg)) 0 0; font-size: var(--t-xs); color: var(--muted); }
-.login-card { display: flex; flex-direction: column; gap: var(--s-lg); width: min(420px, 100%); padding: var(--s-xl) var(--s-lg); border: 1px solid var(--rule); border-radius: var(--r-card); background: var(--surface); }
+/* Cabe na janela sem rolar: respiro e tipografia encolhem com a altura. */
+.login {
+  --lg-gap: clamp(8px, calc((100dvh - 520px) / 12), var(--s-lg));
+  --lg-pad: clamp(12px, calc((100dvh - 560px) / 6), var(--s-xl));
+  display: grid; place-items: center; min-height: 100vh; min-height: 100dvh; padding: clamp(8px, 2dvh, var(--s-lg)) var(--s-md); background: var(--paper);
+}
+.login-tagline { margin: calc(var(--s-2xs) - var(--lg-gap)) 0 0; font-size: var(--t-xs); color: var(--muted); }
+.login-card { display: flex; flex-direction: column; gap: var(--lg-gap); width: min(420px, 100%); padding: var(--lg-pad) var(--s-lg); border: 1px solid var(--rule); border-radius: var(--r-card); background: var(--surface); }
 .login-head { display: flex; flex-direction: column; gap: 6px; }
-.login-head h1 { font-size: var(--t-xl); font-weight: 600; overflow-wrap: break-word; }
+.login-head h1 { font-size: clamp(var(--t-lg), 3.4dvh, var(--t-xl)); font-weight: 600; overflow-wrap: break-word; }
 .login-head p { font-size: var(--t-sm); }
 .login-step { color: var(--muted); font-size: var(--t-xs); }
-.login-form { display: flex; flex-direction: column; gap: var(--s-md); }
+.login-form { display: flex; flex-direction: column; gap: min(var(--lg-gap), var(--s-md)); }
 .login-form .btn, .btn-google { min-height: 44px; width: 100%; justify-content: center; }
 .btn-google { display: inline-flex; align-items: center; gap: 10px; border: 1px solid var(--rule-strong, var(--rule)); background: var(--surface); color: var(--ink); font-weight: 600; }
 .btn-google:hover { background: var(--paper); }
@@ -27,3 +32,32 @@
 .btn-line { min-height: 44px; width: 100%; justify-content: center; border-color: var(--rule-strong); }
 .turnstile { min-height: 65px; display: flex; flex-direction: column; gap: 6px; }
 .login-legal { display: flex; justify-content: center; gap: 16px; font-size: 13px; margin-top: 4px; } .login-legal a { color: var(--muted); }
+
+/* telas baixas (notebook com barra de tarefas, modo aplicativo, celular pequeno) */
+@media (max-height: 700px) {
+  .login .brand svg { transform: scale(.88); transform-origin: left center; }
+  .login-head { gap: var(--s-2xs); }
+  .login-head p { line-height: 1.35; }
+  .login-form .btn, .btn-google, .btn-line { min-height: 40px; }
+  .login .field { gap: 0; }
+  .login .notice { padding: var(--s-2xs) var(--s-sm); line-height: 1.35; }
+  .login .field-hint { line-height: 1.35; }
+  .login-legal { margin-top: 0; font-size: var(--t-xs); }
+}
+@media (max-height: 600px) {
+  .login-tagline, .login-lead--extra { display: none; }
+}
+@media (max-height: 520px) {
+  .login { --lg-gap: 6px; --lg-pad: 8px; }
+  .login-head p { font-size: var(--t-xs); }
+  .login .input { min-height: 34px; }
+  .login-form .btn, .btn-google, .btn-line { min-height: 36px; }
+  .login .field > label { font-size: var(--t-xs); }
+}
+/* com mensagem de erro, o texto de apresentação cede o lugar */
+@media (max-height: 860px) {
+  .login:has(.notice--alert) .login-lead--extra { display: none; }
+}
+@media (max-height: 660px) and (max-width: 480px) {
+  .login:has(.notice--alert) .login-tagline { display: none; }
+}

@@ -8,7 +8,7 @@ export const metadata: Metadata = { title: "Entrar no painel", robots: { index: 
 
 export default function EntrarPage() {
   return (
-    <AuthShell title="Entrar no painel da loja" lead="Pedidos, cozinha, clientes e financeiro. Só entra quem foi convidado pelo Administrador.">
+    <AuthShell leadExtra title="Entrar no painel da loja" lead="Pedidos, cozinha, clientes e financeiro. Só entra quem foi convidado pelo Administrador.">
       <GoogleButton campos={<VoltaInput />} depois={<p className="login-or">ou com e-mail e senha</p>} />
       <LoginForm />
     </AuthShell>

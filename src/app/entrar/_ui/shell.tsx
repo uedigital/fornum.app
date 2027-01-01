@@ -2,7 +2,7 @@ import { FornumSymbol, Wordmark } from "@/components/brand";
 import "../entrar.css";
 
 /** Moldura das telas de entrada, convite e senha. */
-export function AuthShell({ title, lead, step, children }: { title: string; lead?: React.ReactNode; step?: string; children: React.ReactNode }) {
+export function AuthShell({ title, lead, step, leadExtra, children }: { title: string; lead?: React.ReactNode; step?: string; /** texto que só apresenta: some em tela muito baixa */ leadExtra?: boolean; children: React.ReactNode }) {
   return (
     <main className="login">
       <div className="login-card">
@@ -14,7 +14,7 @@ export function AuthShell({ title, lead, step, children }: { title: string; lead
         <div className="login-head">
           {step && <p className="login-step">{step}</p>}
           <h1>{title}</h1>
-          {lead && <p className="muted">{lead}</p>}
+          {lead && <p className={leadExtra ? "muted login-lead--extra" : "muted"}>{lead}</p>}
         </div>
         {children}
         <nav className="login-legal" aria-label="Documentos">
