@@ -86,7 +86,7 @@ with sync_playwright() as p:
         pg.get_by_role("button", name="Lançar pedido").click()
         pg.get_by_role("searchbox", name="Buscar produto").fill("coca")
         pg.locator(".no-product").first.click()
-        pg.locator(".no-builder").get_by_role("button", name="Adicionar", exact=False).click()
+        expect(pg.locator("dialog.product-pop")).to_have_count(0)
         if note:
             pg.get_by_label("Observação para a cozinha", exact=False).fill(note)
         pg.get_by_role("button", name="Enviar para a cozinha", exact=False).click()
@@ -226,10 +226,10 @@ with sync_playwright() as p:
     def build(pg):
         pg.get_by_role("searchbox", name="Buscar produto").fill("marguerita (mozz")
         pg.locator(".no-product").first.click()
-        b = pg.locator(".no-builder")
-        b.get_by_label("2º sabor", exact=False).select_option(HALF)
-        b.get_by_label("Borda").select_option(label=b.get_by_label("Borda").locator("option").nth(1).inner_text())
-        b.get_by_text(SAUCE, exact=False).click()
+        b = pg.locator("dialog.product-pop")
+        b.locator(".cx-flavors + label select").select_option(HALF)
+        b.locator("label.cx-opt", has_text="Borda de catupiry").click()
+        b.locator("label.cx-opt", has_text=SAUCE).click()
         return b
 
     # balcão: mesmo seletor, mesmo preço
@@ -245,11 +245,16 @@ with sync_playwright() as p:
     cel.get_by_role("button", name="Abrir mesa 3").click()
     cel.get_by_role("button", name="Lançar pedido").click()
     b3 = build(cel)
-    b3.get_by_label("Observação").fill("bem assada")
-    b3.get_by_role("button", name="Mais").click()
+    b3.get_by_label("Alguma observação?").fill("bem assada")
+    b3.get_by_role("button", name="Aumentar quantidade").click()
     add = b3.get_by_role("button", name="Adicionar", exact=False)
     ok(brl(add.inner_text()) == 2 * menu_price, "na mesa a montagem custa o mesmo, vezes 2")
-    no_scroll(cel, "montagem do item em 360px", "main, .table-panel, .no-builder")
+    no_scroll(cel, "montagem do item em 360px", "main, .table-panel, dialog.product-pop, .product-pop .sheet-body")
+    cel.screenshot(path="/tmp/popup-mesa-360.png")
+    # Enter na observação não envia a rodada (o popup fica fora do formulário)
+    b3.get_by_label("Alguma observação?").press("Enter")
+    expect(b3).to_be_visible()
+    ok(sql("select count(*) from orders where table_number = 3") == "0", "Enter no popup não manda a rodada")
     add.click()
     expect(cel.locator(".round-line .item-parts li")).to_have_count(3)
     no_scroll(cel, "rodada em 360px", "main, .table-panel, .round-line")

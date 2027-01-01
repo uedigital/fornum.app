@@ -289,3 +289,19 @@ dialog.sheet::backdrop { background: var(--scrim); }
 @keyframes rl-ring { from { opacity: 0.9; transform: scale(0.97); } 70%, to { opacity: 0; transform: scale(1.02, 1.18); } }
 @keyframes rl-glow { from { opacity: 0.25; } }
 @keyframes rl-pop { from { opacity: 0; transform: scale(0.85); } }
+
+/* o mesmo popup do produto, aberto pelo painel (Novo pedido e Mesas): cor do painel, janela no
+   computador e folha em tela cheia no celular; só o meio rola, o rodapé fica à vista */
+dialog.sheet.product-pop { --store-accent: var(--accent); --store-accent-ink: var(--accent-ink); width: min(520px, 100%); overflow: hidden; }
+.product-pop:focus-visible { outline: none; }
+.product-pop .sheet-head h2 { min-width: 0; overflow-wrap: anywhere; }
+.product-pop .sheet-head .icon-btn { flex: none; }
+.product-pop .sheet-body { flex: 1; min-height: 0; overflow-x: hidden; overscroll-behavior: contain; }
+.product-pop .sheet-body > * { flex-shrink: 0; min-width: 0; }
+.product-pop .cx-field select, .product-pop .cx-field input { width: 100%; min-width: 0; }
+.product-pop .cx-opt > span:nth-of-type(1) { min-width: 0; overflow-wrap: anywhere; }
+.product-pop .cx-photo--img { max-height: 220px; }
+.product-pop div.cx-photo { aspect-ratio: auto; min-height: 72px; }
+.product-pop .cx-add-row .cx-cta { flex: 1; min-width: 0; }
+@media (min-width: 761px) { dialog.sheet.product-pop { margin: auto; max-height: min(780px, calc(100dvh - 48px)); border-radius: 16px; } }
+@media (max-width: 760px) { dialog.sheet.product-pop { width: 100%; height: calc(100dvh - 8px); max-height: none; } }

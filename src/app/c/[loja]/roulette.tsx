@@ -6,7 +6,7 @@ import { ddmm, WHEELS } from "@/lib/loyalty";
 import { money } from "@/lib/money";
 import { useCart } from "./cart";
 import { formatPhone, onlyDigits, useCustomer } from "./customer";
-import { Sheet } from "./sheet";
+import { Sheet } from "@/components/sheet";
 
 const SPIN_MS = 4200;
 const calm = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;

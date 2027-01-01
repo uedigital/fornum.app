@@ -11,7 +11,7 @@ import { money, parseCents } from "@/lib/money";
 import { hhmm, whenLabel } from "@/lib/hours";
 import type { StoreClock } from "@/lib/data/schedule";
 import type { DeliverySettings, DiningSettings, DistanceBand } from "@/lib/types";
-import { ItemPicker, type Line } from "./item-picker";
+import { ItemPicker, ItemPopup, type Line } from "./item-picker";
 
 /**
  * Pedido por telefone ou balcão. Vai para o banco como os do cardápio: chega no
@@ -72,6 +72,8 @@ export function NewOrderDialog({ storeSlug, city, menu, bands, settings, dining,
   const [lines, setLines] = useState<Line[]>([]);
   // item que acabou de entrar: pisca na lista
   const [added, setAdded] = useState<{ key: string; n: number } | null>(null);
+  // item reaberto no popup para editar
+  const [editing, setEditing] = useState<Line | null>(null);
   const [method, setMethod] = useState<"dinheiro" | "maquininha" | null>(null);
   const [change, setChange] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -250,6 +252,8 @@ export function NewOrderDialog({ storeSlug, city, menu, bands, settings, dining,
     if (hidden) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Enter" || !(e.ctrlKey || e.metaKey) || e.repeat) return;
+      // com o popup do produto aberto, o atalho é dele
+      if ((e.target as HTMLElement).closest?.("dialog.product-pop") || document.querySelector("dialog.product-pop[open]")) return;
       e.preventDefault();
       void submit();
     };
@@ -264,6 +268,14 @@ export function NewOrderDialog({ storeSlug, city, menu, bands, settings, dining,
     });
     setAdded((a) => ({ key: l.key, n: (a?.n ?? 0) + 1 }));
   };
+  /** item editado volta para o mesmo lugar; se ficou igual a outro, soma */
+  const save = (l: Line) =>
+    setLines((ls) => {
+      const old = editing?.key;
+      const twin = l.key !== old && ls.some((x) => x.key === l.key);
+      return ls.flatMap((x) => (x.key === old ? (twin ? [] : [l]) : twin && x.key === l.key ? [{ ...x, qty: x.qty + l.qty }] : [x]));
+    });
+  const editProduct = editing && menu.products.find((p) => p.id === editing.pick.productId);
   // no computador a lista fica ao lado: rola até o item novo (no celular, não tira o atendente dos produtos)
   useEffect(() => {
     if (added && window.matchMedia("(min-width: 761px)").matches) ref.current?.querySelector(".no-lines li.is-new")?.scrollIntoView({ block: "nearest" });
@@ -277,7 +289,7 @@ export function NewOrderDialog({ storeSlug, city, menu, bands, settings, dining,
   );
 
   return (
-    <dialog ref={ref} className="modal new-order" onClose={() => { if (!hidden) onClose(); }} aria-labelledby="no-title">
+    <dialog ref={ref} className="modal new-order" onClose={(e) => { if (!hidden && e.target === e.currentTarget) onClose(); }} aria-labelledby="no-title">
       <div className="modal-head">
         <h2 id="no-title">Novo pedido</h2>
         <button type="button" className="btn btn--ghost btn--sm" onClick={onClose} aria-label="Fechar"><IconX size={16} /></button>
@@ -377,10 +389,10 @@ export function NewOrderDialog({ storeSlug, city, menu, bands, settings, dining,
               <ul className="no-lines">
                 {lines.map((l) => (
                   <li key={added?.key === l.key ? `${l.key}#${added.n}` : l.key} className={added?.key === l.key ? "is-new" : undefined}>
-                    <span>
+                    <button type="button" className="no-line-edit" title="Editar item" aria-label={`Editar ${l.name}`} aria-haspopup="dialog" onClick={() => setEditing(l)}>
                       <strong>{l.name}</strong>
                       {l.detail && <small>{l.detail}</small>}
-                    </span>
+                    </button>
                     <span className="stepper">
                       <button type="button" aria-label={`Menos ${l.name}`} onClick={() => setLines(lines.flatMap((x) => (x !== l ? [x] : x.qty > 1 ? [{ ...x, qty: x.qty - 1 }] : [])))}>−</button>
                       <b className="num">{l.qty}</b>
@@ -452,6 +464,7 @@ export function NewOrderDialog({ storeSlug, city, menu, bands, settings, dining,
           </button>
         </div>
       </div>
+      {editing && editProduct && !hidden && <ItemPopup key={editing.key} menu={menu} product={editProduct} initial={editing} onDone={save} onClose={() => setEditing(null)} />}
     </dialog>
   );
 }

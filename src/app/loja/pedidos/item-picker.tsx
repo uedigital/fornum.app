@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
-import { IconPlus, IconSearch } from "@/components/icons";
+import { useEffect, useRef, useState } from "react";
+import { IconSearch } from "@/components/icons";
 import { Kbd, typing } from "@/components/kbd";
+import { ProductSheet } from "@/components/product-sheet";
 import { priceLine, type MenuDoc, type MenuPick, type PricedLine } from "@/lib/menu-price";
 import { money } from "@/lib/money";
 import { activeCrusts } from "@/lib/pizza";
@@ -17,13 +18,46 @@ export interface Line extends PricedLine {
 
 const fold = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 
-/** Lista do cardápio com busca; ao escolher, monta o item (sabores, borda, adicionais, combo). */
+const toLine = (line: PricedLine, qty: number, pick: MenuPick): Line => ({ key: JSON.stringify(pick), ...line, qty, pick });
+
+/** Sabores, borda, combo ou adicionais. Sem nada disso (uma Coca), entra direto no clique. */
+const hasOptions = (menu: MenuDoc, p: Product) =>
+  !!p.combo ||
+  (p.isPizza && (menu.pizzaRules.maxFlavors > 1 || activeCrusts(menu.pizzaRules).length > 0)) ||
+  menu.complements.some((g) => p.complementGroupIds.includes(g.id) && g.options.length > 0);
+
+/** Ao fechar o popup, o teclado volta para a busca. No toque não: abriria o teclado sozinho. */
+const backToSearch = () =>
+  requestAnimationFrame(() => {
+    if (window.matchMedia("(pointer: fine)").matches) document.getElementById("picker-q")?.focus({ preventScroll: true });
+  });
+
+/** O popup do produto no painel; com `initial`, edita um item já adicionado. */
+export function ItemPopup({ menu, product, initial, onDone, onClose }: { menu: MenuDoc; product: Product; initial?: Line; onDone: (l: Line) => void; onClose: () => void }) {
+  return (
+    <ProductSheet
+      panel
+      product={product}
+      doc={menu}
+      initial={initial}
+      onSubmit={(line, qty, pick) => onDone(toLine(line, qty, pick))}
+      onClose={() => {
+        onClose();
+        backToSearch();
+      }}
+    />
+  );
+}
+
+/** Lista do cardápio com busca; o produto abre o mesmo popup do cardápio do cliente. */
 export function ItemPicker({ menu, onAdd }: { menu: MenuDoc; onAdd: (l: Line) => void }) {
   const available = menu.products.filter((p) => p.available);
   const cats = [...menu.categories].sort((a, b) => a.position - b.position).filter((c) => available.some((p) => p.categoryId === c.id));
   const [cat, setCat] = useState(cats[0]?.id ?? "");
   const [q, setQ] = useState("");
   const [open, setOpen] = useState<Product | null>(null);
+  // item que entrou direto: pisca na lista
+  const [flash, setFlash] = useState<{ id: string; name: string; n: number } | null>(null);
   const search = useRef<HTMLInputElement>(null);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -37,139 +71,47 @@ export function ItemPicker({ menu, onAdd }: { menu: MenuDoc; onAdd: (l: Line) =>
   const term = fold(q.trim());
   const shown = term ? available.filter((p) => fold(`${p.name} ${p.description}`).includes(term)) : available.filter((p) => p.categoryId === cat);
 
+  const choose = (p: Product) => {
+    if (hasOptions(menu, p)) return setOpen(p);
+    const pick: MenuPick = { kind: "item", productId: p.id, flavors: p.isPizza ? [p.id] : undefined, crust: null, options: [], note: "" };
+    const line = priceLine(menu, pick);
+    if (typeof line === "string") return setOpen(p);
+    onAdd(toLine(line, 1, pick));
+    setFlash((f) => ({ id: p.id, name: p.name, n: (f?.n ?? 0) + 1 }));
+  };
+
   return (
     <section className="no-picker" aria-label="Itens do cardápio">
       <div className="picker-search">
         <IconSearch size={16} />
-        <input ref={search} id="picker-q" className="input" type="search" aria-keyshortcuts="/" title="Atalho: /" placeholder="Buscar pelo nome do produto" aria-label="Buscar produto" value={q} onChange={(e) => setQ(e.target.value)} />
+        {/* na mesa o seletor fica dentro do formulário da rodada: Enter na busca não pode enviar */}
+        <input ref={search} id="picker-q" className="input" type="search" aria-keyshortcuts="/" title="Atalho: /" placeholder="Buscar pelo nome do produto" aria-label="Buscar produto" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === "Enter" && !e.ctrlKey && !e.metaKey && e.preventDefault()} />
         {!q && <Kbd>/</Kbd>}
       </div>
       {!term && (
         <div className="picker-cats" role="group" aria-label="Categorias">
           {cats.map((c) => (
-            <button key={c.id} type="button" aria-pressed={cat === c.id} onClick={() => { setCat(c.id); setOpen(null); }}>{c.short}</button>
+            <button key={c.id} type="button" aria-pressed={cat === c.id} onClick={() => setCat(c.id)}>{c.short}</button>
           ))}
         </div>
       )}
       <ul className="no-products">
-        {shown.map((p) => (
-          <li key={p.id} className={open?.id === p.id ? "is-open" : undefined}>
-            <button type="button" className="no-product" aria-expanded={open?.id === p.id} onClick={() => setOpen(open?.id === p.id ? null : p)}>
-              <span>{p.name}</span>
-              <span className="num">{money(p.promoPriceCents ?? p.priceCents)}</span>
-            </button>
-            {open?.id === p.id && <Builder key={p.id} menu={menu} product={p} onAdd={(l) => { onAdd(l); setOpen(null); }} />}
-          </li>
-        ))}
+        {shown.map((p) => {
+          const hit = flash?.id === p.id;
+          return (
+            <li key={p.id}>
+              <button type="button" className={`no-product${hit ? ` is-added is-added--${flash.n % 2}` : ""}`} aria-haspopup={hasOptions(menu, p) ? "dialog" : undefined} onClick={() => choose(p)}>
+                <span>{p.name}</span>
+                {hit && <small className="no-added" aria-hidden="true">Adicionado</small>}
+                <span className="num">{money(p.promoPriceCents ?? p.priceCents)}</span>
+              </button>
+            </li>
+          );
+        })}
         {shown.length === 0 && <li className="muted">Nada encontrado.</li>}
       </ul>
+      <p className="sr-only" role="status">{flash ? `${flash.name} adicionado (${flash.n})` : ""}</p>
+      {open && <ItemPopup key={open.id} menu={menu} product={open} onDone={onAdd} onClose={() => setOpen(null)} />}
     </section>
-  );
-}
-
-function Builder({ menu, product, onAdd }: { menu: MenuDoc; product: Product; onAdd: (l: Line) => void }) {
-  const pool = useMemo(() => menu.products.filter((p) => p.isPizza && !p.combo && p.available && p.categoryId !== "doces" && p.id !== product.id), [menu, product]);
-  const crusts = activeCrusts(menu.pizzaRules);
-  const groups = menu.complements.filter((g) => product.complementGroupIds.includes(g.id));
-  const [flavors, setFlavors] = useState<string[]>([]);
-  const [crust, setCrust] = useState("");
-  const [opts, setOpts] = useState<string[]>([]);
-  const [note, setNote] = useState("");
-  const [qty, setQty] = useState(1);
-  const combo = product.combo;
-  const [cp, setCp] = useState<string[]>(() => Array(combo?.pizzas ?? 0).fill(""));
-  const [cd, setCd] = useState<string[]>(() => Array(combo?.drinks ?? 0).fill(""));
-
-  const pick: MenuPick = combo
-    ? { kind: "combo", productId: product.id, pizzas: cp, drinks: cd, options: opts }
-    : { kind: "item", productId: product.id, flavors: product.isPizza ? [product.id, ...flavors.filter(Boolean)] : undefined, crust: crust || null, options: opts, note };
-  const line = priceLine(menu, pick);
-  const toggle = (g: (typeof groups)[number], id: string) => {
-    const inGroup = opts.filter((o) => g.options.some((x) => x.id === o));
-    if (opts.includes(id)) return setOpts(opts.filter((o) => o !== id));
-    if (inGroup.length >= g.max) return setOpts([...opts.filter((o) => o !== inGroup[0]), id]);
-    setOpts([...opts, id]);
-  };
-
-  return (
-    <div className="no-builder">
-      {product.isPizza && !combo && menu.pizzaRules.maxFlavors > 1 && (
-        <div className="no-row">
-          {Array.from({ length: menu.pizzaRules.maxFlavors - 1 }, (_, i) => (
-            <label key={i} className="field">
-              <span>{i + 2}º sabor (opcional)</span>
-              <select className="input" value={flavors[i] ?? ""} onChange={(e) => { const f = [...flavors]; f[i] = e.target.value; setFlavors(f.slice(0, i + 1).concat(e.target.value ? f.slice(i + 1) : [])); }} disabled={i > 0 && !flavors[i - 1]}>
-                <option value="">Inteira</option>
-                {pool.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-              </select>
-            </label>
-          ))}
-        </div>
-      )}
-      {product.isPizza && !combo && crusts.length > 0 && (
-        <label className="field">
-          <span>Borda</span>
-          <select className="input" value={crust} onChange={(e) => setCrust(e.target.value)}>
-            <option value="">Sem borda</option>
-            {crusts.map((c) => <option key={c.id} value={c.id}>{c.name}{c.priceCents ? ` (+${money(c.priceCents)})` : ""}</option>)}
-          </select>
-        </label>
-      )}
-      {combo && (
-        <div className="no-row">
-          {cp.map((v, i) => (
-            <label key={`p${i}`} className="field">
-              <span>Pizza {i + 1}</span>
-              <select className="input" value={v} onChange={(e) => setCp(cp.map((x, k) => (k === i ? e.target.value : x)))}>
-                <option value="">Escolha</option>
-                {combo.flavorOptions.map((o) => <option key={o.id} value={o.id}>{o.name}{o.extraCents ? ` (+${money(o.extraCents)})` : ""}</option>)}
-              </select>
-            </label>
-          ))}
-          {cd.map((v, i) => (
-            <label key={`d${i}`} className="field">
-              <span>Refri {i + 1}</span>
-              <select className="input" value={v} onChange={(e) => setCd(cd.map((x, k) => (k === i ? e.target.value : x)))}>
-                <option value="">Escolha</option>
-                {combo.drinkOptions.map((o) => <option key={o} value={o}>{o}</option>)}
-              </select>
-            </label>
-          ))}
-        </div>
-      )}
-      {groups.map((g) => (
-        <fieldset key={g.id} className="plain-fieldset no-opts">
-          <legend>{g.name}{g.max > 1 ? ` (até ${g.max})` : ""}</legend>
-          {g.options.map((o) => (
-            <label key={o.id} className="no-opt">
-              <input type="checkbox" checked={opts.includes(o.id)} onChange={() => toggle(g, o.id)} />
-              {o.name}{o.priceCents ? ` (+${money(o.priceCents)})` : ""}
-            </label>
-          ))}
-        </fieldset>
-      ))}
-      {!combo && (
-        <label className="field">
-          <span>Observação</span>
-          <input className="input" value={note} maxLength={120} onChange={(e) => setNote(e.target.value)} placeholder="Ex.: sem cebola" />
-        </label>
-      )}
-      <div className="no-row no-row--end">
-        <span className="stepper">
-          <button type="button" aria-label="Menos" onClick={() => setQty(Math.max(1, qty - 1))}>−</button>
-          <b className="num">{qty}</b>
-          <button type="button" aria-label="Mais" onClick={() => setQty(qty + 1)}>+</button>
-        </span>
-        <button
-          type="button"
-          className="btn btn--primary"
-          disabled={typeof line === "string"}
-          onClick={() => typeof line !== "string" && onAdd({ key: JSON.stringify(pick), ...line, qty, pick })}
-        >
-          <IconPlus size={14} />
-          {typeof line === "string" ? (combo ? "Escolha os itens do combo" : line) : `Adicionar ${money(qty * line.unitCents)}`}
-        </button>
-      </div>
-    </div>
   );
 }
