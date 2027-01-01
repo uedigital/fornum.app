@@ -96,6 +96,7 @@ export function CourierApp(props: {
             {o.ifood?.localizer && <p className="mb-hint">{o.ifood.app ? <>Localizador da {appName(o.ifood)}: {o.ifood.localizer}.</> : <>Telefone do cliente pelo iFood: {o.customerPhone}, localizador {o.ifood.localizer}.</>}</p>}
             {o.ifood?.notes && <p className="mb-hint">Observação: {o.ifood.notes}</p>}
             {checked && o.ifood && <DeliveryCodeForm
+              label={`Código ${art(o.ifood).do} ${appName(o.ifood)}`}
               expected={null}
               maxDigits={8}
               help={`O código de entrega que aparece no app ${art(o.ifood).do} ${appName(o.ifood)} do cliente.`}

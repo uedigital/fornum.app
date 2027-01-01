@@ -17,7 +17,10 @@ export function DeliveryCodeForm({
   allowWithout = true,
   help = "Os 4 últimos números do celular do cliente.",
   maxDigits = 4,
+  label = "Código de entrega",
 }: {
+  /** nos marketplaces diz de quem é o código, para ninguém digitar o final do telefone */
+  label?: string;
   /** 99Food: o código de entrega é dela e pode não ter 4 números */
   maxDigits?: number;
   help?: string;
@@ -72,7 +75,7 @@ export function DeliveryCodeForm({
       }}
     >
       <label className="field" htmlFor={id}>
-        <span>Código de entrega</span>
+        <span>{label}</span>
       </label>
       <div className="code-row">
         <input

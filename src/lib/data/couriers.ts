@@ -153,7 +153,7 @@ export async function finishDelivery(storeSlug: string, courierId: string, code:
     // no iFood o telefone é um 0800: o código é o do app do cliente, conferido no próprio iFood
     if (!/^\d{4,8}$/.test(how.code)) return "Digite o código de entrega que o cliente mostrar.";
     try {
-      if (!(await verifyDeliveryCode(o.external_id ?? "", how.code))) return "Código não confere. Peça de novo ao cliente.";
+      if (!(await verifyDeliveryCode(o.external_id ?? "", how.code))) return "O iFood não aceitou esse código. Peça ao cliente o código que aparece no app do iFood.";
     } catch (e) {
       console.error("[ifood] código de entrega", code, e);
       return "Não deu para conferir no iFood. Tente de novo ou finalize sem o código.";
