@@ -98,6 +98,7 @@ O instalador ainda não tem assinatura digital. Na primeira vez o Windows mostra
 
 * Só Windows 64 bits (Windows 10 ou mais novo).
 * Entrar com Google pode ser recusado pelo Google dentro de um app. Se acontecer, use e-mail e senha.
+* O painel do Fornum não muda o user agent: a verificação da Cloudflare no login pode falhar quando ele é trocado. Só o painel do WhatsApp se apresenta como Chrome.
 * Abrir uma conversa recarrega o WhatsApp Web no painel, o que leva alguns segundos.
 * Se o WhatsApp Web passar a exigir um navegador mais novo, publique uma versão com o Electron atualizado.
 * O alarme depende do app aberto e do som do computador ligado.

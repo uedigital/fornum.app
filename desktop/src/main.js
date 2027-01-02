@@ -10,7 +10,8 @@ const DIVIDER = 6;
 const MIN_FORNUM = 520;
 const MIN_WHATSAPP = 500;
 const WHATSAPP_HOME = "https://web.whatsapp.com/";
-// WhatsApp Web (e o login do Google) recusam navegador que não reconhecem: apresenta-se como o Chrome do mesmo motor.
+// O WhatsApp Web recusa navegador que não reconhece: o painel dele se apresenta como o Chrome do mesmo motor.
+// O painel do Fornum usa a identificação própria do app. Trocá-la pode fazer a verificação da Cloudflare no login falhar.
 const CHROME_UA = `Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${process.versions.chrome.split(".")[0]}.0.0.0 Safari/537.36`;
 
 let win, frame, fornum, whatsapp, active;
@@ -189,7 +190,6 @@ function panel(partition, extra = {}) {
 /** Permissões: só o site esperado, e só o que ele precisa. */
 function permissions(partition, allowedSite, names) {
   const ses = session.fromPartition(partition);
-  ses.setUserAgent(CHROME_UA, "pt-BR,pt");
   const allow = (permission, url) => names.includes(permission) && allowedSite(url ?? "");
   ses.setPermissionRequestHandler((_wc, permission, done, details) => done(allow(permission, details.requestingUrl)));
   ses.setPermissionCheckHandler((_wc, permission, origin) => allow(permission, origin));
@@ -390,6 +390,7 @@ else {
     loadConfig();
     permissions("persist:fornum", (url) => rules.isFornumUrl(url, DEV), ["notifications", "clipboard-sanitized-write", "fullscreen"]);
     permissions("persist:whatsapp", rules.isWhatsAppPage, ["notifications", "clipboard-read", "clipboard-sanitized-write", "fullscreen", "media", "persistent-storage"]);
+    session.fromPartition("persist:whatsapp").setUserAgent(CHROME_UA, "pt-BR,pt");
     registerIpc();
     createWindow();
     buildMenu();

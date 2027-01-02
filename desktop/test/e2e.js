@@ -140,6 +140,10 @@ async function run() {
   assert.equal(await whatsapp.webContents.executeJavaScript("typeof window.fornumDesktop"), "undefined");
   ok("WhatsApp recebe user agent de Chrome e nenhuma API do app");
 
+  const own = await fornum.webContents.executeJavaScript("navigator.userAgent");
+  assert.match(own, /Electron\//);
+  ok("painel do Fornum usa a identificação própria do app");
+
   await sleep(800);
   shot("/tmp/desktop-app.png");
 
