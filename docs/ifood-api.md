@@ -67,8 +67,9 @@ Fontes: trechos oficiais de developer.ifood.com.br vistos pela busca (o site rec
 
 - `confirm`, `readyToPickup` e `dispatch` por POST: 202 (a página de homologação escreve PUT; o guia de implementação, POST).
 - Cancelamento antes e depois do aceite: CANCELLATION_REQUESTED e CANCELLED em cerca de 1 s.
-- CONCLUDED chegou sozinho 24 min depois da saída. Em produção, o guia fala em 4 h na entrega própria.
-- Entrega própria: depois do aceite chega DELIVERY_DROP_CODE_REQUESTED. O código do cliente vai em `POST /orders/{id}/verifyDeliveryCode` (`{"code"}`); certo, o iFood conclui o pedido.
+- CONCLUDED chegou sozinho 24 min depois da saída num pedido e até 30 min em outro. Em produção, o guia fala em 4 h na entrega própria.
+- Entrega própria: depois do aceite chega DELIVERY_DROP_CODE_REQUESTED. O código do cliente vai em `POST /orders/{id}/verifyDeliveryCode` (`{"code"}`); certo, o iFood conclui o pedido (pelo guia; falta ver com código real). Errado, respondeu 400.
+- Saída sem motoboy: o mesmo `dispatch`, 202.
 - A negociação só nasce de um pedido feito no app do iFood, com o cliente pedindo ajuda. O guia usa `/alternative`; conferir contra `/alternatives/{id}` no primeiro caso real.
 
 ## Negociação (HANDSHAKE_DISPUTE / HANDSHAKE_SETTLEMENT)
