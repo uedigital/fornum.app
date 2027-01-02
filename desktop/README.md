@@ -67,7 +67,9 @@ Sai em `desktop/dist/Fornum-Setup-<versão>.exe`. No Linux é preciso ter o wine
 
 ## Publicar uma versão
 
-Crie e envie uma tag `desktop-vX.Y.Z`. O número da tag vira a versão do app.
+Pelo site: abra [Actions > App para Windows](https://github.com/uedigital/fornum.app/actions/workflows/desktop.yml), clique em **Run workflow**, confira o número da versão e confirme. Cada versão precisa de um número novo.
+
+Pelo terminal: crie e envie uma tag `desktop-vX.Y.Z`. O número da tag vira a versão do app.
 
 ```bash
 git tag desktop-v1.0.0

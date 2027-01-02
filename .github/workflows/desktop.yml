@@ -3,6 +3,13 @@ name: App para Windows
 on:
   push:
     tags: ["desktop-v*"]
+  # botão "Run workflow" na página do Actions: gera a mesma coisa sem precisar criar a tag antes
+  workflow_dispatch:
+    inputs:
+      versao:
+        description: "Versão do app (ex.: 1.0.0)"
+        required: true
+        default: "1.0.0"
 
 permissions:
   contents: write
@@ -10,6 +17,8 @@ permissions:
 jobs:
   instalador:
     runs-on: windows-latest
+    env:
+      TAG: ${{ github.event_name == 'workflow_dispatch' && format('desktop-v{0}', inputs.versao) || github.ref_name }}
     defaults:
       run:
         shell: bash
@@ -24,15 +33,16 @@ jobs:
       - run: npm ci
       - run: npm test
       - name: Usar a versão da tag
-        run: npm version "${GITHUB_REF_NAME#desktop-v}" --no-git-tag-version --allow-same-version
+        run: npm version "${TAG#desktop-v}" --no-git-tag-version --allow-same-version
       - run: npm run dist
       - name: Publicar no Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          version="${GITHUB_REF_NAME#desktop-v}"
-          gh release create "$GITHUB_REF_NAME" \
+          version="${TAG#desktop-v}"
+          gh release create "$TAG" \
             --title "Fornum para Windows $version" \
             --notes "Baixe o arquivo Fornum-Setup-$version.exe e execute." \
             --latest \
+            --target "$GITHUB_SHA" \
             dist/Fornum-Setup-*.exe dist/Fornum-Setup-*.exe.blockmap dist/latest.yml
